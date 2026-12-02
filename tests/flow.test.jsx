@@ -20,6 +20,19 @@ test('student login starts the shared pre-assessment without path selection', ()
   expect(JSON.parse(localStorage.getItem('ctAdapt.session')).activityPath).toBe('renato');
 });
 
+test('opening the root path shows login even when a previous phase is stored', () => {
+  localStorage.setItem('ctAdapt.session', JSON.stringify({
+    isActive: true,
+    studentId: 'R01',
+  }));
+  localStorage.setItem('ctAdapt.phase', 'pre-assessment');
+
+  render(<App />);
+
+  expect(window.location.pathname).toBe('/login');
+  expect(screen.getByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+});
+
 test('researcher login opens the dashboard directly', () => {
   render(<App />);
   fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {

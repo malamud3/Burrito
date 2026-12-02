@@ -31,7 +31,7 @@ export default function AppRouter() {
         {LEGACY_REDIRECTS.map(({ path, to }) => (
           <Route key={path} path={path} element={<Navigate to={to} replace />} />
         ))}
-        <Route path="/" element={<Navigate to={rootPath} replace />} />
+        <Route path="/" element={<Navigate to={getPathForPhase(Phase.LOGIN)} replace />} />
         <Route path="*" element={<Navigate to={rootPath} replace />} />
       </Routes>
     </div>

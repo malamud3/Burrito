@@ -2269,3 +2269,414 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 
 .dashboard-timeline-title { margin-bottom: 12px; }
+
+.function-notebook {
+    display: grid;
+    gap: 18px;
+    margin-top: 20px;
+    padding: clamp(16px, 2.5vw, 24px);
+    border: 1px solid #e4e1d8;
+    border-radius: 18px;
+    background: #faf9f6;
+}
+.renato-one-page-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+    gap: 16px;
+    direction: rtl;
+}
+.renato-one-page-workspace > * { min-width: 0; }
+.function-notebook-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+.renato-work-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-block: 14px;
+}
+.renato-work-shortcuts a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid #d5d0c4;
+    border-radius: 9px;
+    background: #f8f6ef;
+    color: #405e49;
+    font-weight: 700;
+    text-decoration: none;
+}
+.renato-work-shortcuts a:hover { background: #e6ede3; }
+.renato-work-shortcuts a:focus-visible {
+    outline: 3px solid #91a68d;
+    outline-offset: 2px;
+}
+.function-notebook-heading h4 {
+    margin: 0 0 5px;
+    color: #29372d;
+    font-size: 1.12rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+}
+.function-notebook-heading p {
+    margin: 0;
+    color: #69736b;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+/* לא רלוונטי לשלב זה: עיצוב דף הכתיבה הישן אינו בשימוש בממשק הנוכחי.
+.function-notebook-page-label {
+    color: var(--text2);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.function-notebook-page {
+    display: block;
+    width: 100%;
+    min-height: 320px;
+    padding: clamp(18px, 3vw, 30px);
+    border: 1px solid #d7d4ca;
+    border-radius: 3px;
+    background-color: #fff;
+    background-image: linear-gradient(#fff 31px, #e9e9e4 32px);
+    background-size: 100% 32px;
+    box-shadow: 0 4px 14px rgba(48, 47, 42, 0.08);
+    color: #242820;
+    font-size: 1rem;
+    line-height: 2rem;
+    resize: vertical;
+}
+.function-notebook-page::placeholder,
+*/
+.function-notebook-box textarea::placeholder {
+    color: #8b8b83;
+}
+.function-notebook-boxes {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    max-width: 100%;
+}
+.function-notebook-box {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: min(260px, 100%);
+    min-height: 180px;
+    max-width: min(100%, 960px);
+    margin-inline: auto;
+    padding: 14px;
+    overflow: auto;
+    resize: both;
+    border: 1px solid #e2e5df;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 5px 18px rgba(41, 55, 45, 0.07);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.function-notebook-box.is-selected {
+    border-color: #7c997f;
+    box-shadow: 0 0 0 3px rgba(102, 131, 107, 0.12), 0 8px 22px rgba(41, 55, 45, 0.08);
+}
+.function-notebook-box-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+/* לא רלוונטי לשלב זה: כותרת h5 הוחלפה בכפתור בחירת תיבה.
+.function-notebook-box-heading h5 {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--text);
+    font-size: 0.84rem;
+}
+*/
+.function-notebook-select-box {
+    flex: 0 1 auto;
+    max-width: 32%;
+    min-height: 38px;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #58645a;
+    font-weight: 700;
+    font-size: 0.93rem;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease;
+}
+.function-notebook-select-box:hover { background: #f2f5f0; }
+.function-notebook-name-field {
+    display: grid;
+    flex: 1 1 260px;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 0 10px;
+    min-width: min(230px, 100%);
+    margin: 0;
+    color: #68736a;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.function-notebook-optional {
+    color: #899189;
+    font-weight: 400;
+}
+.function-notebook-name-field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    padding: 8px 11px;
+    border: 1px solid #e5e9e3;
+    border-radius: 9px;
+    background: #fbfcfa;
+    color: #29372d;
+    font-size: 0.88rem;
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.function-notebook-name-field input::placeholder { color: #9aa198; }
+.function-notebook-name-field input:focus-visible {
+    border-color: #7c997f;
+    outline: 3px solid rgba(102, 131, 107, 0.2);
+    outline-offset: 1px;
+    background: #fff;
+}
+.function-notebook-select-box[aria-pressed="true"] {
+    background: #edf3ec;
+    color: #385840;
+}
+.function-notebook-select-box:focus-visible,
+.function-notebook-remove-box:focus-visible {
+    outline: 3px solid #91a68d;
+    outline-offset: 2px;
+}
+.function-notebook-remove-box {
+    display: inline-grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: #7a827b;
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.function-notebook-remove-box:hover {
+    border-color: #eed1ce;
+    background: #fff4f2;
+    color: #a44840;
+}
+.function-notebook-empty {
+    margin: 0;
+    padding: 20px;
+    border: 1px dashed #d7ddd5;
+    border-radius: 12px;
+    color: #69736b;
+    font-size: 0.9rem;
+    text-align: center;
+}
+.function-notebook-symbol-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding-inline: 3px;
+}
+.function-notebook-math-group,
+.function-notebook-fraction-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 56px;
+    padding: 5px 8px;
+    border: 1px solid #e6eae4;
+    border-radius: 12px;
+    background: #fbfcfa;
+}
+.function-notebook-symbol-label {
+    margin-inline-end: 2px;
+    color: #707a71;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.function-notebook-symbol-button {
+    display: inline-grid;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #e1e7df;
+    border-radius: 8px;
+    background: #f7f9f6;
+    color: #405e49;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.function-notebook-symbol-button.is-expression {
+    width: auto;
+    min-width: 56px;
+    padding-inline: 10px;
+    font-size: 0.84rem;
+    white-space: nowrap;
+}
+.function-notebook-symbol-button:hover {
+    border-color: #b7c8b7;
+    background: #edf3ec;
+    color: #294d32;
+}
+.function-notebook-symbol-button:focus-visible {
+    outline: 3px solid #91a68d;
+    outline-offset: 2px;
+}
+.function-notebook-fraction-glyph {
+    display: grid;
+    width: 14px;
+    grid-template-rows: 1fr 1px 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: 1px;
+    font-size: 0.68rem;
+    line-height: 1;
+}
+.function-notebook-fraction-glyph-bar {
+    width: 13px;
+    height: 1px;
+    background: currentColor;
+}
+.function-notebook-fraction-trigger {
+    flex: 0 0 auto;
+}
+.function-notebook-fraction-builder:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    width: min(100%, 560px);
+    max-width: 560px;
+    align-self: flex-start;
+    padding: 14px;
+    border: 1px solid #e5e9e3;
+    border-radius: 12px;
+    background: #f8faf7;
+}
+.function-notebook-fraction-fields {
+    display: grid;
+    flex: 1 1 240px;
+    gap: 5px;
+    max-width: 420px;
+}
+.function-notebook-fraction-fields label {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    color: #68736a;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+.function-notebook-fraction-fields input {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    padding: 8px 11px;
+    border: 1px solid #e1e7df;
+    border-radius: 8px;
+    background: #fff;
+    color: #29372d;
+    font-size: 0.92rem;
+}
+.function-notebook-fraction-fields input:focus-visible {
+    border-color: #7c997f;
+    outline: 3px solid rgba(102, 131, 107, 0.2);
+    outline-offset: 1px;
+}
+.function-notebook-fraction-bar {
+    width: 100%;
+    height: 2px;
+    background: #65766a;
+}
+.function-notebook-fraction-help {
+    flex: 1 1 100%;
+    margin: 0;
+    color: #788178;
+    font-size: 0.78rem;
+}
+.function-notebook-fraction-insert {
+    min-height: 38px;
+    padding: 8px 13px;
+    border: 1px solid #cbd9c9;
+    border-radius: 8px;
+    background: #edf3ec;
+    color: #385840;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease;
+}
+.function-notebook-fraction-insert:hover:not(:disabled) {
+    border-color: #9fb49f;
+    background: #e2ece1;
+}
+.function-notebook-fraction-insert:focus-visible {
+    outline: 3px solid #91a68d;
+    outline-offset: 2px;
+}
+.function-notebook-fraction-insert:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.function-notebook-box textarea {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 90px;
+    padding: 14px 16px;
+    border: 1px solid #edf0eb;
+    border-radius: 10px;
+    background: #fff;
+    color: #242820;
+    font-size: 1rem;
+    line-height: 1.85;
+    resize: none;
+}
+/* לא רלוונטי לשלב זה: textarea של דף הכתיבה הישן אינה בשימוש. */
+/* .function-notebook-page:focus-visible, */
+.function-notebook-box textarea:focus-visible {
+    outline: 3px solid #91a68d;
+    outline-offset: 2px;
+}
+@media (max-width: 520px) {
+    .function-notebook-heading { flex-direction: column; }
+    .function-notebook-heading > button { width: 100%; }
+    .function-notebook-box {
+        max-width: 100%;
+        min-width: 0;
+        padding: 10px;
+    }
+    .function-notebook-select-box { max-width: none; }
+    .function-notebook-name-field { flex-basis: 100%; }
+}
+@media (max-width: 860px) {
+    .renato-one-page-workspace { grid-template-columns: minmax(0, 1fr); }
+}

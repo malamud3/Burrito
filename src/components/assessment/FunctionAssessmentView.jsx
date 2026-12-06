@@ -18,25 +18,33 @@ export default function FunctionAssessmentView({
   onChange,
   onSubmit,
   submitLabel,
+  showProgress = true,
+  questionContent,
+  submitBeforeQuestionKey,
+  children,
 }) {
   return (
     <LearningScreen wide className="transfer-assessment-screen" dir="rtl">
-      <ProgressBar />
+      {showProgress && <ProgressBar />}
       <ScreenTitle eyebrow={eyebrow} title={title} />
       <AssessmentIntroCard
         description={description}
         assessmentFunction={assessmentFunction}
         ariaLabel={functionAriaLabel}
       />
-      <AssessmentQuestionForm
-        questions={questions}
-        answers={answers}
-        idPrefix={idPrefix}
-        ariaLabel={questionsAriaLabel}
-        onChange={onChange}
-        onSubmit={onSubmit}
-        submitLabel={submitLabel}
-      />
+      {children ?? (
+        <AssessmentQuestionForm
+          questions={questions}
+          answers={answers}
+          idPrefix={idPrefix}
+          ariaLabel={questionsAriaLabel}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          submitLabel={submitLabel}
+          questionContent={questionContent}
+          submitBeforeQuestionKey={submitBeforeQuestionKey}
+        />
+      )}
     </LearningScreen>
   );
 }

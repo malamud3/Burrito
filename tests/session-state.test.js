@@ -37,11 +37,137 @@ test('normalizes legacy and partial session data with complete defaults', () => 
     renatoWork: {
       cards: { domain: { order: 1, answer: 'x ≠ 1' } },
       graphStrokes: [{ points: [1, 2] }],
+      workspace: {
+        text: 'תחום ההגדרה:\nx ≠ 1',
+        pageHeight: 520,
+        boxes: [{
+          id: 'student-answer',
+          label: 'טיוטה',
+          name: '',
+          text: 'תחום ההגדרה:\nx ≠ 1',
+          width: null,
+          height: 520,
+        }],
+        selectedBoxId: 'student-answer',
+      },
     },
     graphWork: { graphStrokes: [{ points: [1, 2] }] },
     answers: { main: '', transfer: '' },
   });
   expect(normalizeSessionState(null)).toBeNull();
+});
+
+test('restores a starter box and preserves additional saved writing boxes', () => {
+  const session = normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        text: 'נגזרת: ...',
+        pageHeight: 700,
+        boxes: [{ id: 'box-1', text: 'אסימפטוטות', width: 540, height: 360 }],
+      },
+    },
+  });
+
+  expect(session.renatoWork.workspace).toEqual({
+    text: 'נגזרת: ...\n\nתיבה 2:\nאסימפטוטות',
+    pageHeight: 700,
+    boxes: [
+      {
+        id: 'student-answer',
+        label: 'טיוטה',
+        name: '',
+        text: 'נגזרת: ...',
+        width: null,
+        height: 700,
+      },
+      {
+        id: 'box-1',
+        label: 'תיבה 2',
+        name: '',
+        text: 'אסימפטוטות',
+        width: 540,
+        height: 360,
+      },
+    ],
+    selectedBoxId: 'student-answer',
+  });
+
+  const normalized = normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        pageHeight: 2000,
+        boxes: [{ id: 'box-2', width: 1200, height: 100 }],
+      },
+    },
+  });
+  expect(normalized.renatoWork.workspace).toMatchObject({
+    text: '',
+    pageHeight: 1200,
+    boxes: [{
+      id: 'student-answer',
+      label: 'טיוטה',
+      name: '',
+      text: '',
+      width: null,
+      height: 1200,
+    }],
+  });
+});
+
+test('preserves legacy pre-assessment answers in the draft workspace', () => {
+  const session = normalizeSessionState({
+    preAssessment: {
+      domain: 'x ≠ 3, 5',
+      derivative: 'נגזרת קודמת',
+    },
+    renatoWork: {
+      workspace: {
+        text: '',
+        boxes: [{ id: 'student-answer', text: '', height: 520 }],
+      },
+    },
+  });
+
+  expect(session.renatoWork.workspace.boxes).toHaveLength(1);
+  expect(session.renatoWork.workspace.boxes).toMatchObject([
+    {
+      label: 'טיוטה',
+      text: 'א. מצאו את תחום ההגדרה.\nx ≠ 3, 5\n\nב. מצאו את הנגזרת.\nנגזרת קודמת',
+    },
+  ]);
+});
+
+test('restores the selected box without duplicating text mirrored for legacy sessions', () => {
+  const session = normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        text: 'דרך ראשית\n\nהסבר משלים:\nהערה נוספת',
+        selectedBoxId: 'box-2',
+        boxes: [
+          {
+            id: 'student-answer',
+            label: 'תשובת התלמיד',
+            text: 'דרך ראשית',
+            width: null,
+            height: 520,
+          },
+          {
+            id: 'box-2',
+            label: 'תיבה 2',
+            name: 'הסבר משלים',
+            text: 'הערה נוספת',
+            width: 600,
+            height: 360,
+          },
+        ],
+      },
+    },
+  });
+
+  expect(session.renatoWork.workspace.boxes).toHaveLength(2);
+  expect(session.renatoWork.workspace.selectedBoxId).toBe('box-2');
+  expect(session.renatoWork.workspace.boxes[1].name).toBe('הסבר משלים');
+  expect(session.renatoWork.workspace.text).toBe('דרך ראשית\n\nהסבר משלים:\nהערה נוספת');
 });
 
 test('drops the legacy prefilled sign table from restored Renato work', () => {

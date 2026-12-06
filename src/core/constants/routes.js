@@ -13,6 +13,14 @@ export const PHASE_PATHS = Object.freeze({
   [Phase.DASHBOARD]: '/researcher',
 });
 
+export const FIRST_EXAM_ONLY_PATHS = Object.freeze({
+  LOGIN: '/first-exam',
+  EXAM: '/first-exam/test',
+  COMPLETION: '/first-exam/complete',
+});
+
+export const PRE_ASSESSMENT_COMPLETION_PATH = '/pre-test/complete';
+
 export const PATH_PHASES = Object.freeze(
   Object.fromEntries(
     Object.entries(PHASE_PATHS).map(([phase, path]) => [path, phase]),

@@ -1,6 +1,9 @@
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
-import { createEmptyFunctionAssessment } from '../constants/functionAssessments';
+import {
+  createEmptyFunctionAssessment,
+  FUNCTION_ASSESSMENT_QUESTIONS,
+} from '../constants/functionAssessments';
 
 export const createInitialSessionState = () => ({
   studentId: '',
@@ -8,6 +11,7 @@ export const createInitialSessionState = () => ({
   group: null,
   mode: Mode.STUDENT,
   activityPath: ActivityPath.RENATO,
+  assessmentOnly: false,
   isActive: false,
   startTime: null,
   learningStartedAt: null,
@@ -78,6 +82,19 @@ export const createInitialSessionState = () => ({
     },
     valueCache: {},
     cacheNotification: null,
+    workspace: {
+      text: '',
+      pageHeight: 520,
+      boxes: [{
+        id: 'student-answer',
+        label: 'טיוטה',
+        name: '',
+        text: '',
+        width: null,
+        height: 520,
+      }],
+      selectedBoxId: 'student-answer',
+    },
     grid: true,
     graphStrokes: [],
     drawMode: false,
@@ -92,9 +109,135 @@ export function normalizeSessionState(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
 
   const initial = createInitialSessionState();
+  const savedWorkspace = parsed.renatoWork?.workspace || {};
+  const legacyNotebookEntries = [
+    ['תחום ההגדרה', parsed.renatoWork?.cards?.domain?.answer],
+    ['נגזרת', parsed.renatoWork?.cards?.extrema?.derivative],
+    ['ערכים חשודים לקיצון', parsed.renatoWork?.cards?.extrema?.suspectedX],
+    ['נקודות קיצון', parsed.renatoWork?.cards?.extrema?.points],
+    ['אסימפטוטות אנכיות', parsed.renatoWork?.cards?.asymptotes?.vertical],
+    ['אסימפטוטה אופקית', parsed.renatoWork?.cards?.asymptotes?.horizontal],
+    ['חיתוך עם ציר y', parsed.renatoWork?.cards?.intercepts?.yAxis],
+    ['חיתוך עם ציר x', parsed.renatoWork?.cards?.intercepts?.xAxis],
+    ['סימן הנגזרת', parsed.renatoWork?.signBehavior],
+    ['הערת עיבוד — תחום', parsed.studyPrompts?.domain],
+    ['הערת עיבוד — קיצון', parsed.studyPrompts?.extrema],
+    ['הערת עיבוד — אסימפטוטות', parsed.studyPrompts?.asymptotes],
+    ['הערת עיבוד — חיתוכים', parsed.studyPrompts?.intercepts],
+  ]
+    .filter(([, value]) => typeof value === 'string' && value.trim())
+    .map(([label, value]) => `${label}:\n${value.trim()}`);
+  const legacyPreAssessmentText = FUNCTION_ASSESSMENT_QUESTIONS
+    .map(({ key, label }) => [label, parsed.preAssessment?.[key]])
+    .filter(([, value]) => typeof value === 'string' && value.trim())
+    .map(([label, value]) => `${label}\n${value.trim()}`)
+    .join('\n\n');
+  const hasSavedWorkspace = Object.prototype.hasOwnProperty.call(
+    parsed.renatoWork || {},
+    'workspace',
+  );
+  const savedNotebookText = [
+    typeof savedWorkspace.text === 'string' ? savedWorkspace.text.trim() : '',
+    ...(!hasSavedWorkspace ? legacyNotebookEntries : []),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const savedPageHeight = Number.isFinite(savedWorkspace.pageHeight)
+    ? Math.max(300, Math.min(1200, savedWorkspace.pageHeight))
+    : initial.renatoWork.workspace.pageHeight;
+  const savedNotebookBoxes = Array.isArray(savedWorkspace.boxes)
+    ? savedWorkspace.boxes.filter(
+      (box) => box && typeof box === 'object' && typeof box.text === 'string',
+    )
+    : [];
+  const savedBoxesText = savedNotebookBoxes
+    .map((box, index) => {
+      const text = box.text.trim();
+      if (!text) return '';
+      const name = typeof box.name === 'string' ? box.name.trim() : '';
+      if (index === 0 && !name) return text;
+      const fallbackLabel = typeof box.label === 'string' && box.label.trim()
+        ? box.label
+        : `תיבה ${index + 1}`;
+      const label = name || fallbackLabel;
+      return `${label}:\n${text}`;
+    })
+    .filter(Boolean)
+    .join('\n\n');
+  const hasSavedWorkspaceContent = Boolean(
+    savedBoxesText || (hasSavedWorkspace && savedNotebookText),
+  );
+  const restoredNotebookText = hasSavedWorkspaceContent
+    ? savedNotebookText
+    : [savedNotebookText, legacyPreAssessmentText].filter(Boolean).join('\n\n');
+  const notebookBoxes = [];
+  const hasSeparateSavedText = restoredNotebookText
+    && restoredNotebookText !== savedBoxesText;
+  if (hasSeparateSavedText || savedNotebookBoxes.length === 0) {
+    notebookBoxes.push({
+      id: 'student-answer',
+      label: 'טיוטה',
+      name: '',
+      text: restoredNotebookText,
+      width: null,
+      height: savedPageHeight,
+    });
+  }
+  const usedBoxIds = new Set(notebookBoxes.map((box) => box.id));
+  savedNotebookBoxes.forEach((box, index) => {
+    if (
+      hasSeparateSavedText
+      && index === 0
+      && box.id === 'student-answer'
+      && !box.text.trim()
+    ) {
+      return;
+    }
+    let id = typeof box.id === 'string' && box.id.trim()
+      ? box.id
+      : `notebook-box-${index + 1}`;
+    while (usedBoxIds.has(id)) id = `${id}-${index + 1}`;
+    usedBoxIds.add(id);
+    notebookBoxes.push({
+      id,
+      label: box.id === 'student-answer' || box.label === 'תשובת התלמיד'
+        ? 'טיוטה'
+        : (typeof box.label === 'string' && box.label.trim()
+          ? box.label
+          : (notebookBoxes.length === 0 ? 'טיוטה' : `תיבה ${notebookBoxes.length + 1}`)),
+      name: typeof box.name === 'string' ? box.name : '',
+      text: box.text,
+      width: Number.isFinite(box.width)
+        ? Math.max(260, Math.min(1000, box.width))
+        : null,
+      height: Number.isFinite(box.height)
+        ? Math.max(180, Math.min(1200, box.height))
+        : 360,
+    });
+  });
+  if (notebookBoxes.length === 0) {
+    notebookBoxes.push({
+      ...initial.renatoWork.workspace.boxes[0],
+      height: savedPageHeight,
+    });
+  }
+  const selectedBoxId = notebookBoxes.some(
+    ({ id }) => id === savedWorkspace.selectedBoxId,
+  )
+    ? savedWorkspace.selectedBoxId
+    : notebookBoxes[0].id;
+  const migratedNotebookText = notebookBoxes
+    .map(({ label, name, text }, index) => {
+      if (!text.trim()) return '';
+      const heading = name.trim() || (index === 0 ? '' : label);
+      return heading ? `${heading}:\n${text.trim()}` : text.trim();
+    })
+    .filter(Boolean)
+    .join('\n\n');
   return {
     ...initial,
     ...parsed,
+    assessmentOnly: parsed.assessmentOnly === true,
     sessionId: parsed.sessionId || `session_${parsed.startTime || Date.now()}`,
     activityPath: ActivityPath.RENATO,
     graphWork: {
@@ -145,6 +288,12 @@ export function normalizeSessionState(parsed) {
       ...Object.fromEntries(
         Object.entries(parsed.renatoWork || {}).filter(([key]) => key !== 'table'),
       ),
+      workspace: {
+        text: migratedNotebookText,
+        pageHeight: notebookBoxes[0].height,
+        boxes: notebookBoxes,
+        selectedBoxId,
+      },
       cards: {
         ...initial.renatoWork.cards,
         ...(parsed.renatoWork?.cards || {}),
@@ -248,6 +397,11 @@ export function sessionReducer(state, action) {
       return {
         ...state,
         preAssessment: { ...state.preAssessment, ...action.payload },
+      };
+    case 'SUBMIT_PRE_ASSESSMENT':
+      return {
+        ...state,
+        preAssessmentSubmittedAt: state.preAssessmentSubmittedAt || action.payload,
       };
     case 'UPDATE_STUDY_PROMPT':
       return {

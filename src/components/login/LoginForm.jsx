@@ -12,7 +12,6 @@ const MODE_OPTIONS = [
 ];
 
 export default function LoginForm({
-  durationMinutes,
   studentId,
   mode,
   onStudentIdChange,
@@ -26,7 +25,7 @@ export default function LoginForm({
         <h2 id="login-form-title">מתחילים כאן</h2>
       </div>
       <p className="login-subtitle">
-        הזינו קוד. לאחר הבוחן המקדים תתחיל פעילות רנאטו המתמקדת בחשיבה חישובית.
+        הזינו קוד כדי להתחיל את הבוחן המקדים.
       </p>
 
       <TextInputField
@@ -51,7 +50,7 @@ export default function LoginForm({
       />
 
       {mode === Mode.STUDENT && (
-        <LoginResearchNotice durationMinutes={durationMinutes} />
+        <LoginResearchNotice />
       )}
 
       <ScreenActions className="login-actions">

@@ -1,6 +1,9 @@
 import { LogActionType, Mode, Phase } from '../core/types/enums';
 import { STUDY_DURATION_SECONDS } from '../core/constants/study';
-import { PHASE_PATHS } from '../core/constants/routes';
+import {
+  PHASE_PATHS,
+  PRE_ASSESSMENT_COMPLETION_PATH,
+} from '../core/constants/routes';
 
 export const LEARNING_PHASES = Object.freeze([
   Phase.RENATO,
@@ -31,6 +34,14 @@ function hasTransferSubmission(logs, sessionId) {
   return logs.some(
     (entry) =>
       entry.actionType === LogActionType.TRANSFER_SUBMIT &&
+      entry.data?.sessionId === sessionId,
+  );
+}
+
+export function hasPreAssessmentSubmission(logs, sessionId) {
+  return logs.some(
+    (entry) =>
+      entry.actionType === LogActionType.PRE_ASSESSMENT_SUBMIT &&
       entry.data?.sessionId === sessionId,
   );
 }
@@ -67,6 +78,12 @@ export function getRedirect({
   }
   if (phase === Phase.PRE_ASSESSMENT && session.learningStartedAt) {
     return learningPath;
+  }
+  if (
+    phase === Phase.PRE_ASSESSMENT &&
+    hasPreAssessmentSubmission(logs, session.sessionId)
+  ) {
+    return PRE_ASSESSMENT_COMPLETION_PATH;
   }
   if (isLearningPhase(phase) && !session.learningStartedAt) {
     return getPathForPhase(Phase.PRE_ASSESSMENT);

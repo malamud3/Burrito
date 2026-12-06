@@ -1,12 +1,11 @@
 import React from 'react';
 
-export default function LoginResearchNotice({ durationMinutes }) {
+export default function LoginResearchNotice() {
   return (
     <aside className="login-research-notice" role="note">
       <strong>איך זה עובד?</strong>
       <span>
-        מתחילים בבוחן מקדים, ממשיכים למסלול שבחרתם למשך {durationMinutes} דקות,
-        ומסיימים בבוחן העברה.
+        ממלאים את הבוחן, משתמשים בלוח השרטוט בשאלת הגרף ומגישים. בשלב זה לא עוברים למסלול למידה.
       </span>
       <span>
         זו הדגמה מקומית בלבד. הנתונים נשמרים בדפדפן ואינם מתואמים בין מכשירים.

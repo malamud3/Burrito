@@ -7,7 +7,13 @@ import { getPathForPhase } from '../coordinator/phaseCoordinator';
 import AppHeader from '../components/layout/AppHeader';
 import LearningTimeoutController from './LearningTimeoutController';
 import PhaseRoute from './PhaseRoute';
-import { APP_ROUTES, LEGACY_REDIRECTS } from './routeConfig';
+import {
+  APP_ROUTES,
+  FIRST_EXAM_ONLY_REDIRECTS,
+  FIRST_EXAM_ONLY_ROUTES,
+  LEGACY_REDIRECTS,
+  PRE_ASSESSMENT_COMPLETION_ROUTES,
+} from './routeConfig';
 
 export default function AppRouter() {
   const { session } = useSessionContext();
@@ -21,6 +27,15 @@ export default function AppRouter() {
       <LearningTimeoutController />
       <AppHeader />
       <Routes>
+        {FIRST_EXAM_ONLY_ROUTES.map(({ path, Screen }) => (
+          <Route key={path} path={path} element={<Screen />} />
+        ))}
+        {FIRST_EXAM_ONLY_REDIRECTS.map(({ path, to }) => (
+          <Route key={path} path={path} element={<Navigate to={to} replace />} />
+        ))}
+        {PRE_ASSESSMENT_COMPLETION_ROUTES.map(({ path, Screen }) => (
+          <Route key={path} path={path} element={<Screen />} />
+        ))}
         {APP_ROUTES.map(({ phase, path, Screen }) => (
           <Route
             key={phase}

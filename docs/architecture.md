@@ -63,24 +63,23 @@ flowchart TD
 
 המקור המרכזי להגדרת המסכים הפעילים הוא [`src/app/routeConfig.js`](../src/app/routeConfig.js). [`src/app/AppRouter.jsx`](../src/app/AppRouter.jsx) יוצר מהם את ה־React routes ומטפל בכתובת הבית ובכתובות לא מוכרות. מפת השלב־לכתובת נמצאת ב־[`src/core/constants/routes.js`](../src/core/constants/routes.js). `screenRegistry.js` נשאר כייצוא תאימות שמפנה ל־registry הזה, ולא כמקום נוסף להגדרת routes.
 
-המסלול הרגיל הוא:
+הזרימה הפעילה כרגע היא:
 
 1. **כניסה** (`/login`) — נוצר סשן משתתף או חוקר.
-2. **בוחן מקדים** (`/pre-test`) — תשובות המשתתף נשמרות; בהגשה נשמרת הקצאת המסלול ומתחיל טיימר הלמידה.
-3. **למידה** — אחד משני מסלולים בני חמישה שלבים: קלאסי (`/activities/classic/...`) או רנאטו (`/renato/...`). לשניהם מטרות לימודיות, שאלות וכלי שרטוט משותפים, עם הבדלים בדרך הצגת משימות העיבוד.
-4. **בוחן העברה** (`/transfer-test`) — מוצג לאחר סיום הלמידה או תום מגבלת הזמן. `PhaseRoute` ו־`routeGuards.js` מונעים דילוג לא מורשה; מעבר פנימי מסיום הלמידה מסומן בניתוב.
-5. **סיום** (`/complete`) — מוצג לאחר הגשת בוחן ההעברה.
-6. **לוח חוקר** (`/researcher`) — צפייה בלוגים, סיכומים וניקוד ידני, וכן ייצוא נתונים.
+2. **בוחן מקדים** (`/pre-test`) — הטיוטה וכלי השרטוט נשמרים. בהגשה נרשם אירוע `pre_assessment_submit` ונפתח מסך הסיום (`/pre-test/complete`); טיימר הלמידה אינו מתחיל.
+3. **לוח חוקר** (`/researcher`) — צפייה בלוגים, סיכומים וניקוד ידני, וכן ייצוא נתונים.
 
-`PhaseProvider` מסנכרן בין הכתובת לבין השלב הנוכחי, שומר את השלב בדפדפן ומספק פעולות ניווט. `usePhaseNavigation` מרכז מעברים שמייצרים אירועי לוג. `LearningTimeoutController` עוקב אחר 30 דקות הלמידה ומעביר לבוחן ההעברה בתום הזמן.
+מסלולי הלמידה הקלאסי ורנאטו, בוחן ההעברה ומסך `/complete` נשארו בקוד; הם אינם המשך של זרימת הבוחן המקדים הפעילה כרגע.
+
+`PhaseProvider` מסנכרן בין הכתובת לבין השלב הנוכחי, שומר את השלב בדפדפן ומספק פעולות ניווט. `usePhaseNavigation` מרכז מעברים שמייצרים אירועי לוג. `LearningTimeoutController` נשאר עבור מסלולי הלמידה שבקוד; הוא אינו מופעל בזרימת הבוחן הפעילה.
 
 ### מחזור חיים של נתונים ואירועים
 
 | פעולה | עדכון מצב/ניווט | אירועים עיקריים |
 |---|---|---|
-| פתיחת בוחן מקדים | `PreAssessmentScreen` קורא ועורך את `session.preAssessment` | `pre_assessment_start`, `edit` |
-| הגשת בוחן מקדים | הקצאת מסלול, קביעת `learningStartedAt` וניווט לשלב הלמידה | `pre_assessment_submit`, `activity_start`, `learning_start` |
-| עבודה במסלול | שמירת תשובות, משימות עיבוד וגרף בסשן | `edit`, `phase_change`, פעולות כלי לפי הצורך |
+| פתיחת בוחן מקדים | `PreAssessmentScreen` עורך את טיוטת הכתיבה ואת הגרף בסשן | `pre_assessment_start`, `edit` |
+| הגשת בוחן מקדים | שמירת חותמת הגשה, טיוטה ונתוני השרטוט; ניווט ל־`/pre-test/complete` | `pre_assessment_submit` |
+| עבודה במסלול רנאטו | שמירת תיבות כתיבה מרובות וגרף בסשן | `edit`, `phase_change`, פעולות כלי לפי הצורך |
 | סיום או timeout | קביעת `learningEndedAt` וניווט לבוחן ההעברה | `activity_complete` או `time_limit_reached`, ואז `learning_complete` |
 | הגשת בוחן העברה | שמירת תשובות והתקדמות למסך הסיום | `transfer_assessment_start`, `edit`, `transfer_submit` |
 | ניקוד/ייצוא חוקר | נתוני ניקוד מתווספים להיסטוריית האירועים; הייצוא נגזר מהלוגים | `assessment_score` |
@@ -91,13 +90,13 @@ flowchart TD
 
 | שלב | נתיב או תבנית | מסך |
 |---|---|---|
-| כניסה ובוחן מקדים | `/login`, `/pre-test` | `LoginScreen`, `PreAssessmentScreen` |
+| כניסה ובוחן מקדים | `/login`, `/pre-test`, `/pre-test/complete` | `LoginScreen`, `PreAssessmentScreen`, `PreAssessmentCompletionScreen` |
 | מסלול קלאסי — לפי סדר הלמידה | `/activities/classic` → `/activities/classic/extrema` → `/activities/classic/asymptotes` → `/activities/classic/intercepts` → `/activities/classic/graph` | `ClassicScreen` ותתי־המסכים שלו |
-| מסלול רנאטו — לפי סדר הלמידה | `/renato/domain` → `/renato/extrema` → `/renato/asymptotes` → `/renato/intercepts` → `/renato/graph` | `RenatoScreen` ותתי־המסכים שלו |
+| מסלול רנאטו — מסך חקירה אחד | `/renato/domain` (וגם נתיבי התאימות הישנים) | `RenatoScreen`: פונקציה, סביבת כתיבה וכלי שרטוט |
 | בוחן העברה וסיום | `/transfer-test`, `/complete` | `TransferAssessmentScreen`, `CompletionScreen` |
 | חוקר | `/researcher` | `ResearcherDashboard` |
 
-`/renato` הוא נתיב תאימות שמפנה אל `/renato/domain`; הוא אינו שלב נוסף.
+`/renato` הוא נתיב תאימות שמפנה אל `/renato/domain`; הוא אינו שלב נוסף. גרסת הבחינה החלופית מוגדרת ב־`FIRST_EXAM_ONLY_ROUTES` תחת `/first-exam`, `/first-exam/test` ו־`/first-exam/complete`; גם היא כוללת טיוטה חופשית וכלי שרטוט ומסתיימת אחרי ההגשה.
 
 ה־guards בודקים את קיום הסשן, מצב החוקר, התחלת/סיום הלמידה, מגבלת הזמן, המסלול שהוקצה והגשת בוחן ההעברה. לדוגמה, פתיחה ישירה של בוחן ההעברה אינה עוקפת את הזרימה: לפני למידה המשתתף יופנה לבוחן המקדים, במהלך למידה למסלול שלו, וכניסה ישירה לאחר סיום תנותב לכניסה. המעבר מתוך הזרימה מסומן ב־React Router state.
 
@@ -105,7 +104,7 @@ flowchart TD
 
 ## מצב, לוגים ושמירה
 
-`SessionContext` משתמש ב־`sessionReducer` שב־[`src/core/session/sessionState.js`](../src/core/session/sessionState.js) כדי לעדכן סשן באופן מרוכז: פרטי משתתף, המסלול, תשובות, תשובות עבודה, מצב הגרף, נתוני הבוחנים וזמני התחלה וסיום. `SessionStorage` טוען ושומר את הסשן ב־`localStorage` תחת `ctAdapt.session`.
+`SessionContext` משתמש ב־`sessionReducer` שב־[`src/core/session/sessionState.js`](../src/core/session/sessionState.js) כדי לעדכן סשן באופן מרוכז: פרטי משתתף, המסלול, תשובות, סביבת הכתיבה (`renatoWork.workspace`), מצב הגרף, נתוני הבוחנים וזמני התחלה וסיום. סביבת הכתיבה במסכי רנאטו והבחינה מתחילה בתיבת „טיוטה” אחת ושומרת לכל תיבה את הטקסט והגודל, וכן את התיבה שנבחרה. טקסט מסשנים ישנים נשמר בתיבה הראשונית בעת שחזור. `SessionStorage` טוען ושומר את הסשן ב־`localStorage` תחת `ctAdapt.session`.
 
 `LogContext` מנהל רצף אירועים עם חותמות זמן ומזהי סשן, ושומר אותו תחת `ctAdapt.logs`. `useLogger` מצרף לאירועים את פרטי הסשן הנוכחי. שירותי האנליטיקה, הניקוד והייצוא צורכים את הלוגים; [`src/services/ExportService.js`](../src/services/ExportService.js) מייצר קובצי JSON ו־CSV. שלב הניווט נשמר תחת `ctAdapt.phase`, ונתוני הקצאת מסלול תחת `ctAdapt.allocation`.
 

@@ -7,7 +7,7 @@ function graphCoordinates(x, y) {
   return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
 }
 
-export default function FunctionGraph({ work, onUpdate }) {
+export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }) {
   const [showCrossingNote, setShowCrossingNote] = useState(false);
   const [draftStroke, setDraftStroke] = useState('');
   const strokeRef = useRef('');
@@ -162,11 +162,13 @@ export default function FunctionGraph({ work, onUpdate }) {
         ))}
         {draftStroke && <path d={draftStroke} className="renato-student-stroke is-draft" />}
       </svg>
-      <p className="renato-drawing-hint">
-        {work.drawMode
-          ? 'מצב שרטוט פעיל — ציירו על מערכת הצירים; השרטוט נשמר אוטומטית.'
-          : 'לחצו על „שרטוט ביד חופשית” כדי לצייר על מערכת הצירים.'}
-      </p>
+      {showDrawingHint && (
+        <p className="renato-drawing-hint">
+          {work.drawMode
+            ? 'מצב שרטוט פעיל — ציירו על מערכת הצירים; השרטוט נשמר אוטומטית.'
+            : 'לחצו על „שרטוט ביד חופשית” כדי לצייר על מערכת הצירים.'}
+        </p>
+      )}
     </section>
   );
 }

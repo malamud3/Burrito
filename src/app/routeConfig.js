@@ -1,5 +1,9 @@
 import { Phase } from '../core/types/enums';
-import { PHASE_PATHS } from '../core/constants/routes';
+import {
+  FIRST_EXAM_ONLY_PATHS,
+  PHASE_PATHS,
+  PRE_ASSESSMENT_COMPLETION_PATH,
+} from '../core/constants/routes';
 import LoginScreen from '../components/screens/LoginScreen';
 import PreAssessmentScreen from '../components/screens/PreAssessmentScreen';
 import RenatoScreen, {
@@ -11,6 +15,12 @@ import RenatoScreen, {
 import TransferAssessmentScreen from '../components/screens/TransferAssessmentScreen';
 import CompletionScreen from '../components/screens/CompletionScreen';
 import ResearcherDashboard from '../components/screens/ResearcherDashboard';
+import {
+  FirstExamOnlyCompletionScreen,
+  FirstExamOnlyLoginScreen,
+  FirstExamOnlyScreen,
+} from '../components/screens/FirstExamOnlyScreens';
+import { PreAssessmentCompletionScreen } from '../components/screens/PreAssessmentScreen';
 
 export const APP_ROUTES = Object.freeze([
   { phase: Phase.LOGIN, path: PHASE_PATHS[Phase.LOGIN], Screen: LoginScreen },
@@ -27,6 +37,23 @@ export const APP_ROUTES = Object.freeze([
 
 export const LEGACY_REDIRECTS = Object.freeze([
   { path: '/renato', to: PHASE_PATHS[Phase.RENATO] },
+]);
+
+export const FIRST_EXAM_ONLY_ROUTES = Object.freeze([
+  { path: FIRST_EXAM_ONLY_PATHS.LOGIN, Screen: FirstExamOnlyLoginScreen },
+  { path: FIRST_EXAM_ONLY_PATHS.EXAM, Screen: FirstExamOnlyScreen },
+  { path: FIRST_EXAM_ONLY_PATHS.COMPLETION, Screen: FirstExamOnlyCompletionScreen },
+]);
+
+export const PRE_ASSESSMENT_COMPLETION_ROUTES = Object.freeze([
+  {
+    path: PRE_ASSESSMENT_COMPLETION_PATH,
+    Screen: PreAssessmentCompletionScreen,
+  },
+]);
+
+export const FIRST_EXAM_ONLY_REDIRECTS = Object.freeze([
+  { path: '/first-exam/*', to: FIRST_EXAM_ONLY_PATHS.LOGIN },
 ]);
 
 export const SCREEN_REGISTRY = Object.freeze(

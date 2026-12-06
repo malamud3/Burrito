@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 import TextAreaField from '../form/TextAreaField';
 import ScreenCard from '../layout/ScreenCard';
 import ScreenActions from '../layout/ScreenActions';
@@ -12,25 +12,37 @@ export default function AssessmentQuestionForm({
   onChange,
   onSubmit,
   submitLabel,
+  questionContent = {},
+  submitBeforeQuestionKey = null,
 }) {
+  const hasSubmitPosition = questions.some(
+    ({ key }) => key === submitBeforeQuestionKey,
+  );
+  const submitAction = (
+    <ScreenActions centered>
+      <ActionButton onClick={onSubmit}>
+        {submitLabel}
+      </ActionButton>
+    </ScreenActions>
+  );
+
   return (
     <ScreenCard aria-label={ariaLabel}>
       {questions.map(({ key, label, rows }) => (
-        <TextAreaField
-          key={key}
-          id={`${idPrefix}-${key}`}
-          label={label}
-          rows={rows}
-          dir="auto"
-          value={answers[key]}
-          onChange={(value) => onChange(key, value)}
-        />
+        <Fragment key={key}>
+          <TextAreaField
+            id={`${idPrefix}-${key}`}
+            label={label}
+            rows={rows}
+            dir="auto"
+            value={answers[key]}
+            onChange={(value) => onChange(key, value)}
+          />
+          {hasSubmitPosition && key === submitBeforeQuestionKey && submitAction}
+          {questionContent[key]}
+        </Fragment>
       ))}
-      <ScreenActions centered>
-        <ActionButton onClick={onSubmit}>
-          {submitLabel}
-        </ActionButton>
-      </ScreenActions>
+      {!hasSubmitPosition && submitAction}
     </ScreenCard>
   );
 }

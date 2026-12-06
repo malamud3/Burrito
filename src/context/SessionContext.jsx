@@ -30,11 +30,11 @@ export function SessionProvider({ children }) {
 
   const actions = useMemo(
     () => ({
-      initSession: (studentId, _activityPath, mode) => {
+      initSession: (studentId, _activityPath, mode, assessmentOnly = false) => {
         const sessionId = generateId('session');
         dispatch({
           type: 'INIT_SESSION',
-          payload: { studentId, sessionId, mode },
+          payload: { studentId, sessionId, mode, assessmentOnly: assessmentOnly === true },
         });
         return sessionId;
       },
@@ -68,6 +68,8 @@ export function SessionProvider({ children }) {
       },
       updatePreAssessment: (patch) =>
         dispatch({ type: 'UPDATE_PRE_ASSESSMENT', payload: patch }),
+      markPreAssessmentSubmitted: (submittedAt = Date.now()) =>
+        dispatch({ type: 'SUBMIT_PRE_ASSESSMENT', payload: submittedAt }),
       updateStudyPrompt: (key, value) =>
         dispatch({ type: 'UPDATE_STUDY_PROMPT', payload: { key, value } }),
       resetSession: () => dispatch({ type: 'RESET_SESSION' }),

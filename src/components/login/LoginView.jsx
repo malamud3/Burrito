@@ -7,7 +7,7 @@ export default function LoginView(props) {
   return (
     <LearningScreen wide className="login-screen" dir="rtl">
       <div className="login-layout">
-        <LoginStory durationMinutes={props.durationMinutes} />
+        <LoginStory />
         <LoginForm {...props} />
       </div>
     </LearningScreen>

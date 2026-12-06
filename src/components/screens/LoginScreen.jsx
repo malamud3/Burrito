@@ -4,7 +4,6 @@ import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
 import { LogActionType, Mode } from '../../core/types/enums';
-import { STUDY_DURATION_MINUTES } from '../../core/constants/study';
 import LoginView from '../login/LoginView';
 
 export default function LoginScreen() {
@@ -41,7 +40,6 @@ export default function LoginScreen() {
 
   return (
     <LoginView
-      durationMinutes={STUDY_DURATION_MINUTES}
       studentId={studentId}
       mode={mode}
       onStudentIdChange={setStudentId}

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useSessionContext } from '../../context/SessionContext';
 import { usePhaseContext } from '../../context/PhaseContext';
 import { PHASE_CONFIG } from '../../core/constants/phases';
+import { PRE_ASSESSMENT_COMPLETION_PATH } from '../../core/constants/routes';
 import { Mode, Phase } from '../../core/types/enums';
 import { STUDY_DURATION_SECONDS } from '../../core/constants/study';
 import { formatTime } from '../../core/utils/timeFormatter';
@@ -33,8 +35,14 @@ function StudyTimer({ startedAt }) {
 export default function AppHeader() {
   const { session } = useSessionContext();
   const { currentPhase } = usePhaseContext();
+  const { pathname } = useLocation();
 
-  if (currentPhase === Phase.LOGIN || currentPhase === Phase.DASHBOARD) {
+  if (
+    pathname.startsWith('/first-exam') ||
+    pathname === PRE_ASSESSMENT_COMPLETION_PATH ||
+    currentPhase === Phase.LOGIN ||
+    currentPhase === Phase.DASHBOARD
+  ) {
     return null;
   }
 

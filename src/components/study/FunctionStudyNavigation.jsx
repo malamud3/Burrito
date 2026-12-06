@@ -3,7 +3,6 @@ import React from 'react';
 export default function FunctionStudyNavigation({
   steps,
   currentStep,
-  statuses,
   onSelect,
 }) {
   return (
@@ -17,10 +16,9 @@ export default function FunctionStudyNavigation({
           onClick={() => onSelect(index)}
         >
           <span>
-            {step.graph ? 'פתרון מסכם' : `שלב ${index + 1} · ${statuses[index]}`}
+            {step.graph ? 'פתרון מסכם' : `שלב ${index + 1}`}
           </span>
           <strong>{step.title}</strong>
-          {step.graph && <span>{statuses[index]}</span>}
         </button>
       ))}
     </nav>

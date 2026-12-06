@@ -1,15 +1,13 @@
 import React from 'react';
 import StudyHint from '../math/StudyHint';
-import FunctionStudyFields from './FunctionStudyFields';
-import FunctionProcessTask from './FunctionProcessTask';
+import FunctionNotebook from './FunctionNotebook';
 
 export default function FunctionStudyStepCard({
   id,
   title,
-  fields,
   hints,
   onHintReveal,
-  processTask,
+  notebook,
 }) {
   return (
     <article className={`renato-card renato-card-${id}`}>
@@ -19,9 +17,8 @@ export default function FunctionStudyStepCard({
           <h3>{title}</h3>
         </div>
       </header>
-      <FunctionStudyFields fields={fields} />
-      {processTask && <FunctionProcessTask task={processTask} />}
       {hints && <StudyHint hints={hints} onReveal={onHintReveal} />}
+      <FunctionNotebook {...notebook} />
     </article>
   );
 }

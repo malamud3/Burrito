@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -7,6 +7,7 @@ import { FIRST_EXAM_ONLY_PATHS } from '../../core/constants/routes';
 import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import { LogActionType, Mode } from '../../core/types/enums';
 import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
+import { generateLogId } from '../../core/utils/idGenerator';
 import { useLogger } from '../../hooks/useLogger';
 import ActionButton from '../ui/ActionButton';
 import TextInputField from '../form/TextInputField';
@@ -113,14 +114,18 @@ export function FirstExamOnlyScreen() {
     updateGraphWork,
     updateRenatoWork,
     markPreAssessmentSubmitted,
+    saveSessionNow,
   } = useSessionContext();
   const { logs } = useLogContext();
-  const { log } = useLogger();
+  const { log, logAndSync } = useLogger();
   const { show } = useNotification();
   const navigate = useNavigate();
   const graphWork = session.graphWork;
   const workspace = session.renatoWork.workspace;
   const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionEventIdRef = useRef(null);
 
   useEffect(() => {
     if (session.assessmentOnly !== true || !session.isActive || submitted) return;
@@ -159,23 +164,45 @@ export function FirstExamOnlyScreen() {
     log(LogActionType.EDIT, { field: 'firstExam.graph', ...patch });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
     const hasDraft = workspace.boxes.some((box) => box.text.trim());
     if (!hasDraft) {
       show('נא לכתוב טיוטה לפני הגשת הבוחן.', '⚠️');
       return;
     }
 
-    markPreAssessmentSubmitted();
-    log(LogActionType.PRE_ASSESSMENT_SUBMIT, {
-      schemaVersion: 1,
-      functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-      activityVariant: 'first-exam-only',
-      assessment: { draft: workspace.text },
-      graph: graphWork,
-      workspace,
-    });
-    navigate(FIRST_EXAM_ONLY_PATHS.COMPLETION, { replace: true });
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    const submittedAt = Date.now();
+    if (!submissionEventIdRef.current) {
+      submissionEventIdRef.current = generateLogId();
+    }
+
+    try {
+      await logAndSync(
+        LogActionType.PRE_ASSESSMENT_SUBMIT,
+        {
+          schemaVersion: 2,
+          submittedAt,
+          functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+          activityVariant: 'first-exam-only',
+          assessment: { draft: workspace.text },
+          graph: graphWork,
+          workspace,
+        },
+        null,
+        submissionEventIdRef.current,
+      );
+      markPreAssessmentSubmitted(submittedAt);
+      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
+      navigate(FIRST_EXAM_ONLY_PATHS.COMPLETION, { replace: true });
+    } catch (error) {
+      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -191,7 +218,8 @@ export function FirstExamOnlyScreen() {
       onWorkspaceBlur={handleWorkspaceBlur}
       onGraphUpdate={handleGraphUpdate}
       onSubmit={handleSubmit}
-      submitLabel="הגשת הבחינה"
+      submitDisabled={isSubmitting}
+      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבחינה'}
     />
   );
 }

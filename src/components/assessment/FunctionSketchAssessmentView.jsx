@@ -18,6 +18,7 @@ export default function FunctionSketchAssessmentView({
   onGraphUpdate,
   onSubmit,
   submitLabel,
+  submitDisabled = false,
 }) {
   return (
     <FunctionAssessmentView
@@ -40,7 +41,9 @@ export default function FunctionSketchAssessmentView({
           showDrawingHint={false}
         />
         <ScreenActions centered>
-          <ActionButton onClick={onSubmit}>{submitLabel}</ActionButton>
+          <ActionButton onClick={onSubmit} disabled={submitDisabled}>
+            {submitLabel}
+          </ActionButton>
         </ScreenActions>
       </ScreenCard>
     </FunctionAssessmentView>

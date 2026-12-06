@@ -12,6 +12,7 @@ export default function AssessmentQuestionForm({
   onChange,
   onSubmit,
   submitLabel,
+  submitDisabled = false,
   questionContent = {},
   submitBeforeQuestionKey = null,
 }) {
@@ -20,7 +21,7 @@ export default function AssessmentQuestionForm({
   );
   const submitAction = (
     <ScreenActions centered>
-      <ActionButton onClick={onSubmit}>
+      <ActionButton onClick={onSubmit} disabled={submitDisabled}>
         {submitLabel}
       </ActionButton>
     </ScreenActions>

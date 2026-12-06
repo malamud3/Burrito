@@ -1,19 +1,23 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
 import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
 import { useLogger } from '../../hooks/useLogger';
 import { LogActionType } from '../../core/types/enums';
+import { generateLogId } from '../../core/utils/idGenerator';
 import { FUNCTION_ASSESSMENT_QUESTIONS, TRANSFER_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import FunctionAssessmentView from '../assessment/FunctionAssessmentView';
 
 export default function TransferAssessmentScreen() {
   const { session, updateTransferAssessment } = useSessionContext();
   const { logs } = useLogContext();
-  const { log } = useLogger();
+  const { log, logAndSync } = useLogger();
   const { goToCompletion } = usePhaseNavigation();
   const { show } = useNotification();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionEventIdRef = useRef(null);
   const answers = session.transferAssessment;
   const isComplete = FUNCTION_ASSESSMENT_QUESTIONS.every(({ key }) => answers[key].trim());
 
@@ -36,19 +40,41 @@ export default function TransferAssessmentScreen() {
     log(LogActionType.EDIT, { field: `transferAssessment.${key}`, value });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
     if (!isComplete) {
       show('יש להשלים את כל סעיפי הבוחן לפני ההגשה.', '⚠️');
       return;
     }
 
-    log(LogActionType.TRANSFER_SUBMIT, {
-      schemaVersion: 1,
-      activityPath: session.activityPath,
-      functionExpression: TRANSFER_ASSESSMENT_FUNCTION.expression,
-      assessment: answers,
-    });
-    goToCompletion();
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    const submittedAt = Date.now();
+    if (!submissionEventIdRef.current) {
+      submissionEventIdRef.current = generateLogId();
+    }
+
+    try {
+      await logAndSync(
+        LogActionType.TRANSFER_SUBMIT,
+        {
+          schemaVersion: 1,
+          submittedAt,
+          activityPath: session.activityPath,
+          functionExpression: TRANSFER_ASSESSMENT_FUNCTION.expression,
+          assessment: answers,
+        },
+        null,
+        submissionEventIdRef.current,
+      );
+      await saveSessionNow();
+      goToCompletion();
+    } catch (error) {
+      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (

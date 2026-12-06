@@ -17,6 +17,7 @@ export default function FunctionAssessmentView({
   onChange,
   onSubmit,
   submitLabel,
+  submitDisabled = false,
   showProgress = true,
   questionContent,
   submitBeforeQuestionKey,
@@ -40,6 +41,7 @@ export default function FunctionAssessmentView({
           onChange={onChange}
           onSubmit={onSubmit}
           submitLabel={submitLabel}
+          submitDisabled={submitDisabled}
           questionContent={questionContent}
           submitBeforeQuestionKey={submitBeforeQuestionKey}
         />

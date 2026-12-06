@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useSessionContext } from '../../context/SessionContext';
 import { useLogContext } from '../../context/LogContext';
@@ -12,6 +12,7 @@ import {
   PRE_ASSESSMENT_COMPLETION_PATH,
 } from '../../core/constants/routes';
 import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
+import { generateLogId } from '../../core/utils/idGenerator';
 import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
 import LearningScreen from '../layout/LearningScreen';
 import ScreenCard from '../layout/ScreenCard';
@@ -22,14 +23,18 @@ export default function PreAssessmentScreen() {
     updateGraphWork,
     updateRenatoWork,
     markPreAssessmentSubmitted,
+    saveSessionNow,
   } = useSessionContext();
   const { logs } = useLogContext();
-  const { log } = useLogger();
+  const { log, logAndSync } = useLogger();
   const { show } = useNotification();
   const navigate = useNavigate();
   const graphWork = session.graphWork;
   const workspace = session.renatoWork.workspace;
   const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionEventIdRef = useRef(null);
 
   useEffect(() => {
     const alreadyLogged = logs.some(
@@ -58,7 +63,8 @@ export default function PreAssessmentScreen() {
     log(LogActionType.EDIT, { field: 'preAssessment.graph', ...patch });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
     const hasDraft = workspace.boxes.some((box) => box.text.trim());
     if (!hasDraft) {
       show('נא לכתוב טיוטה לפני הגשת הבוחן.', '⚠️');
@@ -69,17 +75,36 @@ export default function PreAssessmentScreen() {
       return;
     }
 
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     const submittedAt = Date.now();
-    markPreAssessmentSubmitted(submittedAt);
-    log(LogActionType.PRE_ASSESSMENT_SUBMIT, {
-      schemaVersion: 1,
-      submittedAt,
-      functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-      assessment: { draft: workspace.text },
-      graph: graphWork,
-      workspace,
-    });
-    navigate(PRE_ASSESSMENT_COMPLETION_PATH, { replace: true });
+    if (!submissionEventIdRef.current) {
+      submissionEventIdRef.current = generateLogId();
+    }
+
+    try {
+      await logAndSync(
+        LogActionType.PRE_ASSESSMENT_SUBMIT,
+        {
+          schemaVersion: 2,
+          submittedAt,
+          functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+          assessment: { draft: workspace.text },
+          graph: graphWork,
+          workspace,
+        },
+        null,
+        submissionEventIdRef.current,
+      );
+      markPreAssessmentSubmitted(submittedAt);
+      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
+      navigate(PRE_ASSESSMENT_COMPLETION_PATH, { replace: true });
+    } catch (error) {
+      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   if (session.assessmentOnly) {
@@ -102,7 +127,8 @@ export default function PreAssessmentScreen() {
       onWorkspaceBlur={handleWorkspaceBlur}
       onGraphUpdate={handleGraphUpdate}
       onSubmit={handleSubmit}
-      submitLabel="הגשת הבוחן"
+      submitDisabled={isSubmitting}
+      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבוחן'}
     />
   );
 }

@@ -10,20 +10,20 @@
 
 ```bash
 npm install
-createdb burrito
-cp .env.example .env
-npm run auth:hash-password # לבחור סיסמת חוקר; להעתיק את ה-hash אל .env
-```
-
-עדכנו ב־`.env` את `DATABASE_URL`, צרו `SESSION_SECRET` (למשל `openssl rand -base64 32`),
-הגדירו את `STUDENT_ACCESS_CODES` ואת `RESEARCHER_USERNAME`, והדביקו את ה־bcrypt hash
-שנוצר בשדה `RESEARCHER_PASSWORD_HASH`. אין לשתף או להוסיף את `.env` ל־Git.
-
-```bash
+npm run dev:setup # יוצר .env מקומי ומשלים רק ערכים חסרים
 npm run db:migrate # יצירת/עדכון טבלאות PostgreSQL
 npm run dev        # API ב־:3001 ו־Vite ב־:5173
-npm test           # בדיקות client ושרת
-npm run build      # בניית ה־client ל־dist/
+```
+
+`npm run dev:setup` מניח PostgreSQL מקומי זמין ומגדיר כברירת מחדל את קודי המשתתפים
+`R01`–`R05` ואת פרטי החוקר המקומיים `researcher` / `BurritoDevPassword123!`.
+הסקריפט לא דורס ערכים קיימים ולא ריקים ב־`.env`; עדכנו שם את `DATABASE_URL` לפי
+ההתקנה המקומית או מסד נתונים בענן במידת הצורך. `.env` מוחרג מ־Git ואין לשתף אותו.
+להגדרות מפורטות ראו [.env.example](./.env.example).
+
+```bash
+npm test    # בדיקות client ושרת
+npm run build # בניית ה־client ל־dist/
 ```
 
 ה־client שולח בקשות `/api` דרך proxy של Vite לשרת. קודי התלמידים וסיסמת החוקר מאומתים

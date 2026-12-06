@@ -8,6 +8,7 @@
     "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
     "dev:client": "vite",
     "dev:server": "node --watch server/index.js",
+    "dev:setup": "node server/scripts/setup-local-env.js",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

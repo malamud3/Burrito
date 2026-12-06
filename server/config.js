@@ -13,7 +13,9 @@ export function loadConfig(env = process.env) {
   ];
   const missing = required.filter((key) => !env[key]?.trim());
   if (missing.length) {
-    throw new Error(`Missing required server configuration: ${missing.join(', ')}`);
+    throw new Error(
+      `Missing required server configuration: ${missing.join(', ')}. Run "npm run dev:setup" to initialize a local .env file.`,
+    );
   }
   if (env.SESSION_SECRET.length < 32) {
     throw new Error('SESSION_SECRET must contain at least 32 characters');
@@ -34,7 +36,9 @@ export function loadConfig(env = process.env) {
     studentAccessCodes: new Set(studentAccessCodes),
     researcherUsername: env.RESEARCHER_USERNAME.trim(),
     researcherPasswordHash,
-    clientOrigins: new Set(splitList(env.CLIENT_ORIGINS || 'http://localhost:5173')),
+    clientOrigins: new Set(splitList(
+      env.CLIENT_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173',
+    )),
     port: Number.parseInt(env.PORT || '3001', 10),
     production: env.NODE_ENV === 'production',
   };

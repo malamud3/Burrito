@@ -41,7 +41,7 @@ export const appTheme = createTheme({
     borderRadius: 12,
   },
   typography: {
-    fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+    fontFamily: "'Heebo', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Arial, sans-serif",
     button: {
       fontWeight: 600,
       textTransform: 'none',

@@ -21,21 +21,46 @@ function GraphHarness() {
 }
 
 function drawStroke(graph, startX, endX) {
-  fireEvent.pointerDown(graph, {
+  firePointerEvent(graph, 'pointerdown', {
     pointerId: 1,
     button: 0,
     clientX: startX,
     clientY: 40,
   });
-  fireEvent.pointerMove(graph, {
+  firePointerEvent(graph, 'pointermove', {
     pointerId: 1,
     clientX: endX,
     clientY: 90,
   });
-  fireEvent.pointerUp(graph, {
+  firePointerEvent(graph, 'pointerup', {
     pointerId: 1,
     clientX: endX,
     clientY: 90,
+  });
+}
+
+function firePointerEvent(graph, type, properties) {
+  const event = new Event(type, { bubbles: true });
+  Object.assign(event, properties);
+  fireEvent(graph, event);
+}
+
+function drawPoints(graph, points) {
+  const [first, ...rest] = points;
+  firePointerEvent(graph, 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: first.x,
+    clientY: first.y,
+  });
+  rest.forEach(({ x, y }) => {
+    firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: x, clientY: y });
+  });
+  const last = points[points.length - 1];
+  firePointerEvent(graph, 'pointerup', {
+    pointerId: 1,
+    clientX: last.x,
+    clientY: last.y,
   });
 }
 
@@ -46,6 +71,10 @@ test('draws dashed strokes and undoes strokes one at a time', () => {
   fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
   drawStroke(graph, 30, 120);
   expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    'M 30.0 40.0 L 120.0 90.0',
+  );
   expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
 
   fireEvent.click(screen.getByRole('button', { name: 'סגנון קו: מלא' }));
@@ -111,8 +140,44 @@ test('renders saved graphs read-only with unique SVG pattern ids', () => {
   expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
   expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
 
-  fireEvent.pointerDown(graphs[0], { pointerId: 1, button: 0, clientX: 30, clientY: 40 });
-  fireEvent.pointerMove(graphs[0], { pointerId: 1, clientX: 120, clientY: 90 });
-  fireEvent.pointerUp(graphs[0], { pointerId: 1, clientX: 120, clientY: 90 });
+  firePointerEvent(graphs[0], 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: 30,
+    clientY: 40,
+  });
+  firePointerEvent(graphs[0], 'pointermove', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
+  firePointerEvent(graphs[0], 'pointerup', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
   expect(updateCount).toBe(0);
+});
+
+test('smooths multi-point strokes, shows live coordinates, and supports Ctrl+Z', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: 315, clientY: 147 });
+  expect(screen.getByText('(1.0, 1.0)')).toBeInTheDocument();
+
+  drawPoints(graph, [
+    { x: 30, y: 40 },
+    { x: 60, y: 70 },
+    { x: 100, y: 110 },
+  ]);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    expect.stringContaining(' Q '),
+  );
+
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'ביטול השרטוט האחרון' })).toBeDisabled();
 });

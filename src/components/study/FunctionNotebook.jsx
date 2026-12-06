@@ -167,6 +167,16 @@ export default function FunctionNotebook({
     }
   };
 
+  const getSelectedText = (box) => {
+    if (!box) return '';
+    const textarea = textareas.current.get(box.id);
+    const selection = textarea === document.activeElement
+      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
+      : savedSelections.current.get(box.id);
+    if (!selection || selection.start === selection.end) return '';
+    return box.text.slice(selection.start, selection.end);
+  };
+
   const rememberBoxSize = (boxId, event) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     resizeStartSizes.current.set(boxId, {
@@ -221,6 +231,7 @@ export default function FunctionNotebook({
             key={activeBox.id}
             boxId={activeBox.id}
             displayName={getDisplayName(activeBox)}
+            selectedText={fractionEditorOpen ? getSelectedText(activeBox) : ''}
             fractionEditorOpen={fractionEditorOpen}
             onCloseFractionEditor={() => setFractionEditorOpen(false)}
             onInsertText={(text) => insertText(activeBox.id, text)}

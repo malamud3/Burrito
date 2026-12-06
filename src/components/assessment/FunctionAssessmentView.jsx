@@ -22,15 +22,22 @@ export default function FunctionAssessmentView({
   questionContent,
   submitBeforeQuestionKey,
   children,
+  className = '',
+  stickyIntro = false,
 }) {
   return (
-    <LearningScreen wide className="transfer-assessment-screen" dir="rtl">
+    <LearningScreen
+      wide
+      className={['transfer-assessment-screen', className].filter(Boolean).join(' ')}
+      dir="rtl"
+    >
       {showProgress && <ProgressBar />}
       <ScreenTitle eyebrow={eyebrow} title={title} />
       <AssessmentIntroCard
         description={description}
         assessmentFunction={assessmentFunction}
         ariaLabel={functionAriaLabel}
+        sticky={stickyIntro}
       />
       {children ?? (
         <AssessmentQuestionForm

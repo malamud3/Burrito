@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 const GRAPH_WIDTH = 700;
 const GRAPH_HEIGHT = 420;
@@ -11,6 +11,29 @@ const GRAPH_STROKE_COLORS = [
 
 function graphCoordinates(x, y) {
   return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
+}
+
+function svgToMathCoordinates(svgX, svgY) {
+  return {
+    x: Number(((svgX / 70) - 3.5).toFixed(1)),
+    y: Number((4.5 - (svgY / 42)).toFixed(1)),
+  };
+}
+
+function buildSmoothSvgPath(points) {
+  if (points.length < 2) return '';
+  if (points.length === 2) {
+    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+  }
+
+  let path = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const midpointX = (points[index].x + points[index + 1].x) / 2;
+    const midpointY = (points[index].y + points[index + 1].y) / 2;
+    path += ` Q ${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)} ${midpointX.toFixed(1)} ${midpointY.toFixed(1)}`;
+  }
+  const lastPoint = points[points.length - 1];
+  return `${path} L ${lastPoint.x.toFixed(1)} ${lastPoint.y.toFixed(1)}`;
 }
 
 function getStrokeColor(colorId) {
@@ -28,7 +51,8 @@ export default function FunctionGraph({
   const smallGridId = `${uid}-small-grid`;
   const majorGridId = `${uid}-major-grid`;
   const [draftStroke, setDraftStroke] = useState('');
-  const strokeRef = useRef('');
+  const [cursorCoords, setCursorCoords] = useState(null);
+  const pointsRef = useRef([]);
   const isDrawing = useRef(false);
   const graphStrokes = work.graphStrokes || [];
   const graphStrokeStyles = work.graphStrokeStyles || [];
@@ -48,30 +72,37 @@ export default function FunctionGraph({
   };
 
   const startDrawing = (event) => {
-    if (!work.drawMode || (event.button !== undefined && event.button !== 0)) return;
-    const { x, y } = getGraphPoint(event);
+    if (readOnly || !work.drawMode || (event.button !== undefined && event.button !== 0)) return;
+    const point = getGraphPoint(event);
     isDrawing.current = true;
-    strokeRef.current = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
-    setDraftStroke(strokeRef.current);
+    pointsRef.current = [point];
+    setDraftStroke(`M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
+    setCursorCoords(svgToMathCoordinates(point.x, point.y));
     if (event.currentTarget.setPointerCapture && Number.isInteger(event.pointerId)) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
   };
 
   const continueDrawing = (event) => {
+    const point = getGraphPoint(event);
+    if (work.drawMode && !readOnly) {
+      setCursorCoords(svgToMathCoordinates(point.x, point.y));
+    }
     if (!isDrawing.current) return;
-    const { x, y } = getGraphPoint(event);
-    strokeRef.current += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
-    setDraftStroke(strokeRef.current);
+
+    const previousPoint = pointsRef.current[pointsRef.current.length - 1];
+    if (Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) < 2.5) return;
+    pointsRef.current.push(point);
+    setDraftStroke(buildSmoothSvgPath(pointsRef.current));
   };
 
   const finishDrawing = () => {
     if (!isDrawing.current) return;
     isDrawing.current = false;
-    const completedStroke = strokeRef.current;
-    strokeRef.current = '';
+    const completedStroke = buildSmoothSvgPath(pointsRef.current);
+    pointsRef.current = [];
     setDraftStroke('');
-    if (completedStroke.includes(' L ')) {
+    if (completedStroke) {
       const existingStyles = graphStrokes.map((_, index) => (
         graphStrokeStyles[index] === 'dashed' ? 'dashed' : 'solid'
       ));
@@ -86,14 +117,33 @@ export default function FunctionGraph({
     }
   };
 
-  const undoLastStroke = () => {
+  const undoLastStroke = useCallback(() => {
     const nextStrokes = graphStrokes.slice(0, -1);
     onUpdate({
       graphStrokes: nextStrokes,
       graphStrokeStyles: graphStrokeStyles.slice(0, nextStrokes.length),
       graphStrokeColors: graphStrokeColors.slice(0, nextStrokes.length),
     });
-  };
+  }, [graphStrokes, graphStrokeColors, graphStrokeStyles, onUpdate]);
+
+  useEffect(() => {
+    if (readOnly || !work.drawMode || !graphStrokes.length) return undefined;
+    const handleKeyDown = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      event.preventDefault();
+      undoLastStroke();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [graphStrokes.length, readOnly, undoLastStroke, work.drawMode]);
 
   return (
     <section className="renato-panel renato-graph-panel">
@@ -177,77 +227,85 @@ export default function FunctionGraph({
         </div>
       </div>}
 
-      <svg
-        className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
-        direction="ltr"
-        viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
-        role="img"
-        aria-label={readOnly
-          ? 'שרטוט הפונקציה של התלמיד'
-          : 'לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע.'}
-        onPointerDown={readOnly ? undefined : startDrawing}
-        onPointerMove={readOnly ? undefined : continueDrawing}
-        onPointerUp={readOnly ? undefined : finishDrawing}
-        onPointerCancel={readOnly ? undefined : finishDrawing}
-      >
-        <defs>
-          <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
-            <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
-          </pattern>
-          <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
-            <rect width="70" height="42" fill={`url(#${smallGridId})`} />
-            <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
-          </pattern>
-        </defs>
-        {work.grid && (
-          <rect
-            width={GRAPH_WIDTH}
-            height={GRAPH_HEIGHT}
-            fill={`url(#${majorGridId})`}
-          />
+      <div className="renato-board-stage">
+        {!readOnly && work.drawMode && cursorCoords && (
+          <span className="renato-cursor-coords" dir="ltr" aria-hidden="true">
+            ({cursorCoords.x.toFixed(1)}, {cursorCoords.y.toFixed(1)})
+          </span>
         )}
-        <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
-        <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
-        <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
-        <line x1="245" y1="12" x2="245" y2="408" className="renato-axis" />
-        <polygon points="245,7 240,17 250,17" className="renato-axis-arrow" />
-        <polygon points="245,413 240,403 250,403" className="renato-axis-arrow" />
-        <text x="675" y="178" className="renato-axis-label">x</text>
-        <text x="256" y="22" className="renato-axis-label">y</text>
-        {[-3, -2, -1, 1, 2, 3, 4, 5, 6].map((x) => {
-          const point = graphCoordinates(x, 0);
-          return (
-            <g key={`xtick-${x}`}>
-              <line x1={point.x} y1="185" x2={point.x} y2="193" className="renato-tick" />
-              <text x={point.x} y="205" className="renato-tick-label" textAnchor="middle">{x}</text>
-            </g>
-          );
-        })}
-        {[-5, -4, -3, -2, -1, 1, 2, 3, 4].map((y) => {
-          const point = graphCoordinates(0, y);
-          return (
-            <g key={`ytick-${y}`}>
-              <line x1="241" y1={point.y} x2="249" y2={point.y} className="renato-tick" />
-              <text x="233" y={point.y + 3} className="renato-tick-label" textAnchor="end">{y}</text>
-            </g>
-          );
-        })}
-        {graphStrokes.map((stroke, index) => (
-          <path
-            key={`student-stroke-${index}`}
-            d={stroke}
-            className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
-            style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
-          />
-        ))}
-        {draftStroke && (
-          <path
-            d={draftStroke}
-            className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
-            style={{ stroke: getStrokeColor(activeStrokeColor) }}
-          />
-        )}
-      </svg>
+        <svg
+          className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
+          direction="ltr"
+          viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
+          role="img"
+          aria-label={readOnly
+            ? 'שרטוט הפונקציה של התלמיד'
+            : 'לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע.'}
+          onPointerDown={readOnly ? undefined : startDrawing}
+          onPointerMove={readOnly ? undefined : continueDrawing}
+          onPointerUp={readOnly ? undefined : finishDrawing}
+          onPointerCancel={readOnly ? undefined : finishDrawing}
+          onPointerLeave={readOnly ? undefined : () => setCursorCoords(null)}
+        >
+          <defs>
+            <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
+              <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
+            </pattern>
+            <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
+              <rect width="70" height="42" fill={`url(#${smallGridId})`} />
+              <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
+            </pattern>
+          </defs>
+          {work.grid && (
+            <rect
+              width={GRAPH_WIDTH}
+              height={GRAPH_HEIGHT}
+              fill={`url(#${majorGridId})`}
+            />
+          )}
+          <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
+          <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
+          <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
+          <line x1="245" y1="12" x2="245" y2="408" className="renato-axis" />
+          <polygon points="245,7 240,17 250,17" className="renato-axis-arrow" />
+          <polygon points="245,413 240,403 250,403" className="renato-axis-arrow" />
+          <text x="675" y="178" className="renato-axis-label">x</text>
+          <text x="256" y="22" className="renato-axis-label">y</text>
+          {[-3, -2, -1, 1, 2, 3, 4, 5, 6].map((x) => {
+            const point = graphCoordinates(x, 0);
+            return (
+              <g key={`xtick-${x}`}>
+                <line x1={point.x} y1="185" x2={point.x} y2="193" className="renato-tick" />
+                <text x={point.x} y="205" className="renato-tick-label" textAnchor="middle">{x}</text>
+              </g>
+            );
+          })}
+          {[-5, -4, -3, -2, -1, 1, 2, 3, 4].map((y) => {
+            const point = graphCoordinates(0, y);
+            return (
+              <g key={`ytick-${y}`}>
+                <line x1="241" y1={point.y} x2="249" y2={point.y} className="renato-tick" />
+                <text x="233" y={point.y + 3} className="renato-tick-label" textAnchor="end">{y}</text>
+              </g>
+            );
+          })}
+          {graphStrokes.map((stroke, index) => (
+            <path
+              key={`student-stroke-${index}`}
+              d={stroke}
+              className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
+              style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
+            />
+          ))}
+          {draftStroke && (
+            <path
+              d={draftStroke}
+              className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
+              style={{ stroke: getStrokeColor(activeStrokeColor) }}
+            />
+          )}
+        </svg>
+      </div>
       {!readOnly && showDrawingHint && (
         <p className="renato-drawing-hint">
           {work.drawMode

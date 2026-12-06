@@ -273,10 +273,28 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 1' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן מינוס (-) לתיבה תיבה 1' }))
     .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן מינוס (-) לתיבה תיבה 1' }))
+    .toHaveTextContent('−');
   expect(screen.getByRole('button', { name: 'הוספת סימן חילוק (/) לתיבה תיבה 1' }))
     .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן חילוק (/) לתיבה תיבה 1' }))
+    .toHaveTextContent('÷');
   expect(screen.getByRole('button', { name: 'הוספת סימן כפל (*) לתיבה תיבה 1' }))
     .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן כפל (*) לתיבה תיבה 1' }))
+    .toHaveTextContent('×');
+  expect(screen.getByRole('button', {
+    name: 'הוספת סימן חזקה שנייה (²) לתיבה תיבה 1',
+  })).toHaveTextContent('x²');
+  expect(screen.getByRole('button', {
+    name: 'הוספת סימן שונה מ (≠) לתיבה תיבה 1',
+  })).toBeInTheDocument();
+  expect(screen.getByRole('button', {
+    name: 'הוספת סימן אינסוף (∞) לתיבה תיבה 1',
+  })).toBeInTheDocument();
+  expect(screen.getByRole('button', {
+    name: 'הוספת סימן שואף ל (→) לתיבה תיבה 1',
+  })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן x שווה (x=) לתיבה תיבה 1' }))
     .toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן h של x שווה (h(x)=) לתיבה תיבה 1' }))
@@ -340,8 +358,13 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   fireEvent.change(numeratorField, { target: { value: 'x+1' } });
   fireEvent.change(denominatorField, { target: { value: 'x-2' } });
   expect(insertFractionButton).toBeEnabled();
+  const fractionPreview = screen.getByRole('math', { name: 'שבר: x+1 חלקי x-2' });
+  expect(fractionPreview.querySelector('.function-notebook-fraction-preview-numerator'))
+    .toHaveTextContent('x+1');
+  expect(fractionPreview.querySelector('.function-notebook-fraction-preview-denominator'))
+    .toHaveTextContent('x-2');
   fireEvent.click(insertFractionButton);
-  expect(firstNumberedBox).toHaveValue("x+h'(x)=2(x+1)/(x-2)");
+  expect(firstNumberedBox.value).toContain('\u2007x+1\n─────\n\u2007x-2');
   fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
   const nextNumeratorField = screen.getByLabelText('מונה לתיבה תיבה 1');
   const nextDenominatorField = screen.getByLabelText('מכנה לתיבה תיבה 1');
@@ -350,7 +373,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(document.activeElement).toBe(nextDenominatorField);
   fireEvent.change(nextDenominatorField, { target: { value: '4' } });
   fireEvent.keyDown(nextDenominatorField, { key: 'Enter' });
-  expect(firstNumberedBox).toHaveValue("x+h'(x)=2(x+1)/(x-2)(3)/(4)");
+  expect(firstNumberedBox.value).toContain('\u2007\u20073\n─────\n\u2007\u20074');
   fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
     target: { value: 'הסבר משלים' },
   });
@@ -407,4 +430,41 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(savedWorkspace.boxes).toHaveLength(1);
   expect(savedWorkspace.boxes[0].text).toBe('בדיקת נגזרת ותחום');
   expect(savedWorkspace.text).toBe('בדיקת נגזרת ותחום');
+});
+
+test('fraction editor prefills selected text and closes with Escape or outside click', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R06', {
+    isActive: true,
+    studentId: 'R06',
+    sessionId: 'session-fraction-selection',
+    mode: 'student',
+    activityPath: 'renato',
+    learningStartedAt: Date.now(),
+  });
+  window.history.replaceState({}, '', '/renato/domain');
+  render(<App />);
+
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  const box = screen.getByRole('textbox', { name: 'תיבה 1' });
+  fireEvent.change(box, { target: { value: 'x + 1 + x' } });
+  box.focus();
+  box.setSelectionRange(0, 5);
+  fireEvent.select(box);
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
+
+  const numerator = screen.getByLabelText('מונה לתיבה תיבה 1');
+  const denominator = screen.getByLabelText('מכנה לתיבה תיבה 1');
+  expect(numerator).toHaveValue('x + 1');
+  expect(document.activeElement).toBe(denominator);
+
+  fireEvent.keyDown(denominator, { key: 'Escape' });
+  expect(screen.queryByRole('group', { name: 'בניית שבר לתיבה תיבה 1' }))
+    .not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
+  expect(screen.getByLabelText('מונה לתיבה תיבה 1')).toHaveValue('x + 1');
+  fireEvent.mouseDown(document.body);
+  expect(screen.queryByRole('group', { name: 'בניית שבר לתיבה תיבה 1' }))
+    .not.toBeInTheDocument();
 });

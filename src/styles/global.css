@@ -1,38 +1,6 @@
         /* ===== RESET & BASE ===== */
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-        :root {
-            --bg: #0f1117;
-            --surface: #1a1d27;
-            --surface2: #232733;
-            --surface3: #2c3040;
-            --border: #363b4a;
-            --text: #e4e6ed;
-            --text2: #9ba1b0;
-            --primary: #6c8cff;
-            --primary-dim: #4a6adb;
-            --success: #4ade80;
-            --warning: #fbbf24;
-            --danger: #f87171;
-            --accent1: #a78bfa;
-            --accent2: #38bdf8;
-            --accent3: #fb923c;
-            --radius: 12px;
-            --radius-sm: 8px;
-            --shadow: 0 4px 24px rgba(0,0,0,0.3);
-            --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            line-height: 1.6;
-            min-height: 100vh;
-        }
-
-        
-
         .container { max-width: 900px; width: 100%; margin: 0 auto; }
         .container-wide { max-width: 1200px; width: 100%; margin: 0 auto; }
 
@@ -402,9 +370,10 @@ body {
         radial-gradient(ellipse at 50% -18%, rgba(214, 222, 203, 0.62), transparent 48%),
         var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Arial, sans-serif;
+    font-family: 'Heebo', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Arial, sans-serif;
     font-size: 16px;
     line-height: 1.7;
+    min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
 }
@@ -1528,24 +1497,30 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .function-notebook-fraction-trigger {
     flex: 0 0 auto;
 }
+.function-notebook-fraction-tools { position: relative; }
+.function-notebook-fraction-trigger.is-active {
+    border-color: var(--primary);
+    background: #e2ece1;
+    color: #294d32;
+}
 .function-notebook-fraction-builder:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 12px;
-    width: min(100%, 560px);
-    max-width: 560px;
-    align-self: flex-start;
+    position: absolute;
+    top: calc(100% + 8px);
+    inset-inline-end: 0;
+    z-index: 30;
+    display: grid;
+    gap: 10px;
+    width: min(320px, 86vw);
     padding: 14px;
-    border: 1px solid #e5e9e3;
-    border-radius: 12px;
-    background: #f8faf7;
+    border: 1px solid #cbd6c9;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 14px 36px rgba(41, 55, 45, 0.16);
 }
 .function-notebook-fraction-fields {
     display: grid;
-    flex: 1 1 240px;
     gap: 5px;
-    max-width: 420px;
+    width: 100%;
 }
 .function-notebook-fraction-fields label {
     display: grid;
@@ -1554,6 +1529,8 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     color: #68736a;
     font-size: 0.78rem;
     font-weight: 600;
+    direction: rtl;
+    text-align: right;
 }
 .function-notebook-fraction-fields input {
     width: 100%;
@@ -1577,11 +1554,54 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     background: #65766a;
 }
 .function-notebook-fraction-help {
-    flex: 1 1 100%;
     margin: 0;
     color: #788178;
     font-size: 0.78rem;
 }
+.function-notebook-fraction-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #edf0eb;
+}
+.function-notebook-fraction-preview {
+    display: inline-grid;
+    min-width: 52px;
+    grid-template-rows: auto auto;
+    justify-items: stretch;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #f3f5f1;
+    color: #385840;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+}
+.function-notebook-fraction-preview-numerator {
+    padding: 0 6px 2px;
+    border-bottom: 1px solid currentColor;
+    white-space: nowrap;
+}
+.function-notebook-fraction-preview-denominator {
+    padding: 2px 6px 0;
+    white-space: nowrap;
+}
+.function-notebook-fraction-actions { display: flex; gap: 6px; }
+.function-notebook-fraction-cancel {
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #68736a;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.function-notebook-fraction-cancel:hover { background: #f2f4f0; color: #29372d; }
 .function-notebook-fraction-insert {
     min-height: 38px;
     padding: 8px 13px;
@@ -1666,4 +1686,94 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.btn-secondary {
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid #c3d2c0;
+    border-radius: 10px;
+    background: #eaf1e8;
+    color: #35543e;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background var(--transition), border-color var(--transition), transform var(--transition);
+}
+.btn-secondary:hover {
+    border-color: #8ea98c;
+    background: #dde8da;
+    transform: translateY(-1px);
+}
+.btn-secondary:focus-visible {
+    outline: 3px solid rgba(85, 116, 94, 0.3);
+    outline-offset: 2px;
+}
+
+.learning-screen:not(.dashboard-screen):not(.login-screen).sketch-assessment-screen {
+    width: min(100%, 1340px);
+    max-width: 1340px;
+}
+.assessment-intro-card.is-sticky {
+    position: sticky;
+    top: 10px;
+    z-index: 15;
+    padding: 14px 20px;
+    background: rgba(249, 247, 240, 0.94);
+    backdrop-filter: blur(10px);
+}
+.assessment-intro-card.is-sticky .assessment-intro-description {
+    margin-bottom: 10px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+.assessment-intro-card.is-sticky .assessment-function-banner {
+    min-height: auto;
+    margin-bottom: 0;
+    padding: 12px 20px;
+}
+.learning-screen .sketch-workspace-card { padding: clamp(16px, 2.2vw, 24px); }
+.sketch-split-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    align-items: start;
+    gap: 20px;
+    direction: rtl;
+}
+.sketch-notebook-column,
+.sketch-graph-column { min-width: 0; }
+.sketch-notebook-column .function-notebook { margin-top: 0; }
+.sketch-graph-column { position: sticky; top: 155px; }
+.sketch-submit-bar {
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+}
+.sketch-submit-bar .btn { min-width: 220px; min-height: 50px; font-size: 1rem; }
+
+.renato-board-stage { position: relative; }
+.renato-cursor-coords {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    padding: 3px 8px;
+    border: 1px solid #d5d0c4;
+    border-radius: 99px;
+    background: rgba(251, 250, 246, 0.92);
+    color: #385840;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    font-weight: 600;
+    pointer-events: none;
+}
+.renato-drawing-board.is-drawing {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.14);
+}
+
+@media (max-width: 1023px) {
+    .sketch-split-layout { grid-template-columns: minmax(0, 1fr); }
+    .sketch-graph-column { position: static; }
+    .assessment-intro-card.is-sticky { position: static; }
 }

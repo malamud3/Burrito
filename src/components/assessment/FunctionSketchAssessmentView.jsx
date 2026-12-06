@@ -28,19 +28,27 @@ export default function FunctionSketchAssessmentView({
       assessmentFunction={assessmentFunction}
       functionAriaLabel={functionAriaLabel}
       showProgress={false}
+      className="sketch-assessment-screen"
+      stickyIntro
     >
-      <ScreenCard aria-label="טיוטה ושרטוט הפונקציה">
-        <FunctionNotebook
-          workspace={workspace}
-          onWorkspaceChange={onWorkspaceChange}
-          onBlur={onWorkspaceBlur}
-        />
-        <FunctionGraph
-          work={graphWork}
-          onUpdate={onGraphUpdate}
-          showDrawingHint={false}
-        />
-        <ScreenActions centered>
+      <ScreenCard className="sketch-workspace-card" aria-label="טיוטה ושרטוט הפונקציה">
+        <div className="sketch-split-layout">
+          <div className="sketch-notebook-column">
+            <FunctionNotebook
+              workspace={workspace}
+              onWorkspaceChange={onWorkspaceChange}
+              onBlur={onWorkspaceBlur}
+            />
+          </div>
+          <div className="sketch-graph-column">
+            <FunctionGraph
+              work={graphWork}
+              onUpdate={onGraphUpdate}
+              showDrawingHint={false}
+            />
+          </div>
+        </div>
+        <ScreenActions centered className="sketch-submit-bar">
           <ActionButton onClick={onSubmit} disabled={submitDisabled}>
             {submitLabel}
           </ActionButton>

@@ -90,7 +90,8 @@ export default function TransferAssessmentScreen() {
       questionsAriaLabel="שאלות בוחן ההעברה"
       onChange={handleChange}
       onSubmit={handleSubmit}
-      submitLabel="הגשת הבוחן וסיום"
+      submitDisabled={isSubmitting}
+      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבוחן וסיום'}
     />
   );
 }

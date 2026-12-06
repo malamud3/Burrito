@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
 import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';

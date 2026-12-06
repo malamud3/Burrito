@@ -1,4 +1,3 @@
-import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
 import { usePhaseContext } from '../context/PhaseContext';

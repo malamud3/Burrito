@@ -31,7 +31,3 @@ export function selectAnalogTask(group, detectedSkill, sessionIndex = 0) {
     matchesDetectedSkill: task.id === ANALOG_PROBLEMS[detectedSkill]?.id,
   };
 }
-
-export function registerSelectionStrategy(group, strategy) {
-  selectionStrategies[group] = strategy;
-}

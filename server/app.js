@@ -4,6 +4,7 @@ import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
 const MAX_IMPORT_EVENTS = 20_000;
@@ -113,6 +114,9 @@ export function createApp({ repository, sessionStore, config }) {
 
   const app = express();
   app.disable('x-powered-by');
+  if (config.production) {
+    app.set('trust proxy', 1);
+  }
   app.use(helmet());
   app.use(express.json({ limit: '10mb', strict: true }));
   app.use(session({
@@ -159,14 +163,30 @@ export function createApp({ repository, sessionStore, config }) {
         throw new HttpError(401, 'קוד הכניסה אינו תקין.');
       }
 
-      const sessionId = `session_${crypto.randomUUID()}`;
       const assessmentOnly = body.assessmentOnly === true;
-      await repository.createParticipantSession({
-        sessionId,
-        participantCode: code,
-        activityPath: 'renato',
-        assessmentOnly,
-      });
+      const generatedSessionId = `session_${crypto.randomUUID()}`;
+      let sessionId = generatedSessionId;
+      let resumed = false;
+      let existingState = null;
+
+      if (typeof repository.getOrCreateParticipantSession === 'function') {
+        const result = await repository.getOrCreateParticipantSession({
+          sessionId: generatedSessionId,
+          participantCode: code,
+          activityPath: 'renato',
+          assessmentOnly,
+        });
+        sessionId = result.session.session_id;
+        resumed = result.resumed;
+        existingState = result.resumed ? result.session.state : null;
+      } else {
+        await repository.createParticipantSession({
+          sessionId,
+          participantCode: code,
+          activityPath: 'renato',
+          assessmentOnly,
+        });
+      }
       await regenerateSession(req);
       req.session.auth = {
         role: 'student',
@@ -174,10 +194,12 @@ export function createApp({ repository, sessionStore, config }) {
         sessionId,
         assessmentOnly,
       };
-      return res.status(201).json({
+      return res.status(resumed ? 200 : 201).json({
         user: { role: 'student', participantCode: code },
         sessionId,
         assessmentOnly,
+        session: existingState,
+        resumed,
       });
     }
 
@@ -292,6 +314,13 @@ export function createApp({ repository, sessionStore, config }) {
         throw new HttpError(403, 'חוקרים יכולים לשמור רק אירועי ניקוד.');
       }
       if (!event.sessionId) throw new HttpError(400, 'אירוע ניקוד חייב לכלול מזהה סשן.');
+      event = {
+        ...event,
+        data: {
+          ...event.data,
+          raterId: auth.username,
+        },
+      };
     }
     const inserted = await repository.appendEvent(event);
     return res.status(inserted ? 201 : 200).json({ inserted });
@@ -311,6 +340,10 @@ export function createApp({ repository, sessionStore, config }) {
     const result = await repository.importLegacy({ importId, session, events });
     return res.json(result);
   }));
+
+  api.get('/researcher/answer-keys', requireAuth, requireResearcher, (req, res) => (
+    res.json({ answerKeys: ASSESSMENT_ANSWER_KEYS })
+  ));
 
   app.use('/api', api);
   app.use((req, res) => res.status(404).json({ message: 'הנתיב לא נמצא.' }));

@@ -1,4 +1,3 @@
-import React from 'react';
 import MuiButton from '@mui/material/Button';
 
 const TONE_CONFIG = {

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createApp } from './app.js';
+import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const makeRepository = () => {
   const sessions = new Map();
@@ -14,7 +15,49 @@ const makeRepository = () => {
     sessions,
     events,
     async createParticipantSession(input) {
-      sessions.set(input.sessionId, { ...input, state: {} });
+      sessions.set(input.sessionId, {
+        sessionId: input.sessionId,
+        participantCode: input.participantCode,
+        activityPath: input.activityPath,
+        assessmentOnly: input.assessmentOnly,
+        state: {},
+      });
+    },
+    async getOrCreateParticipantSession(input) {
+      const existing = [...sessions.values()].find((session) => (
+        session.participantCode === input.participantCode
+        && session.assessmentOnly === input.assessmentOnly
+      ));
+      if (existing) {
+        return {
+          session: {
+            session_id: existing.sessionId,
+            participant_code: existing.participantCode,
+            activity_path: existing.activityPath,
+            assessment_only: existing.assessmentOnly,
+            state: existing.state,
+          },
+          resumed: true,
+        };
+      }
+      const session = {
+        sessionId: input.sessionId,
+        participantCode: input.participantCode,
+        activityPath: input.activityPath,
+        assessmentOnly: input.assessmentOnly,
+        state: {},
+      };
+      sessions.set(session.sessionId, session);
+      return {
+        session: {
+          session_id: session.sessionId,
+          participant_code: session.participantCode,
+          activity_path: session.activityPath,
+          assessment_only: session.assessmentOnly,
+          state: session.state,
+        },
+        resumed: false,
+      };
     },
     async getParticipantSession(sessionId) {
       return sessions.get(sessionId) || null;
@@ -27,7 +70,7 @@ const makeRepository = () => {
     },
     async appendEvent(event) {
       if (events.has(event.id)) return false;
-      events.set(event.id, event);
+      events.set(event.id, { ...event, createdAt: new Date().toISOString() });
       return true;
     },
     async listEvents({ sessionId } = {}) {
@@ -37,6 +80,7 @@ const makeRepository = () => {
           id: event.id,
           timestamp: event.timestamp,
           isoTime: event.isoTime,
+          serverReceivedAt: event.createdAt,
           actionType: event.actionType,
           skill: event.skill,
           data: event.data,
@@ -143,6 +187,7 @@ describe('server API', () => {
       studentId: 'R01',
     });
     expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
+    expect((await student.get('/api/logs')).body.logs[0].serverReceivedAt).toBeTruthy();
     const forgedScore = await student
       .post('/api/logs')
       .set(apiHeaders)
@@ -225,9 +270,56 @@ describe('server API', () => {
         id: 'researcher-score',
         timestamp: Date.now(),
         actionType: 'assessment_score',
-        data: { sessionId: 'legacy-session', score: 2 },
+        data: { sessionId: 'legacy-session', score: 2, raterId: 'spoofed' },
       });
     expect(scoreEvent.status).toBe(201);
+    expect(repository.events.get('researcher-score').data.raterId).toBe('researcher');
+  });
+
+  test('resumes the existing participant session and its saved state', async () => {
+    const first = await student
+      .post('/api/auth/login')
+      .set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+    const sessionId = first.body.sessionId;
+    const savedState = { sessionId, preAssessmentSubmittedAt: 1234 };
+    repository.sessions.get(sessionId).state = savedState;
+
+    const second = await student
+      .post('/api/auth/login')
+      .set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({
+      sessionId,
+      resumed: true,
+      session: savedState,
+    });
+  });
+
+  test('serves assessment answer keys to researchers only', async () => {
+    expect((await request(app).get('/api/researcher/answer-keys').set(apiHeaders)).status)
+      .toBe(401);
+
+    await student
+      .post('/api/auth/login')
+      .set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+    expect((await student.get('/api/researcher/answer-keys').set(apiHeaders)).status).toBe(403);
+
+    await researcher
+      .post('/api/auth/login')
+      .set(apiHeaders)
+      .send({
+        role: 'researcher',
+        username: 'researcher',
+        password: 'correct horse battery staple',
+      });
+    const response = await researcher.get('/api/researcher/answer-keys').set(apiHeaders);
+    expect(response.status).toBe(200);
+    expect(response.body.answerKeys).toEqual(ASSESSMENT_ANSWER_KEYS);
   });
 
   test('rejects state-changing requests without the expected origin and request header', async () => {

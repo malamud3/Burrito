@@ -1,4 +1,3 @@
-import React from 'react';
 import ActionButton from '../ui/ActionButton';
 import AppBadge from '../ui/AppBadge';
 

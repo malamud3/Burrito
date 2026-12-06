@@ -1,4 +1,3 @@
-import React from 'react';
 
 export default function ScreenActions({ className = '', centered = false, children }) {
   const classes = [

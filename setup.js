@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { ASSESSMENT_ANSWER_KEYS } from './server/constants/assessmentAnswerKeys.js';
 
 if (typeof window !== 'undefined') {
   window.scrollTo = () => {};
@@ -8,6 +9,8 @@ if (typeof window !== 'undefined') {
     auth: null,
     session: null,
     logs: [],
+    failedSubmissionRequests: 0,
+    submissionAttempts: [],
   };
   const response = (status, body = null) => ({
     status,
@@ -29,6 +32,8 @@ if (typeof window !== 'undefined') {
     state.auth = null;
     state.session = null;
     state.logs = [];
+    state.failedSubmissionRequests = 0;
+    state.submissionAttempts = [];
     vi.stubGlobal('fetch', async (url, options = {}) => {
       const path = new URL(url, window.location.origin).pathname.replace(/^\/api/, '');
       const method = options.method || 'GET';
@@ -55,6 +60,8 @@ if (typeof window !== 'undefined') {
             user: { role: 'student', participantCode: body.code },
             sessionId,
             assessmentOnly: state.auth.assessmentOnly,
+            session: null,
+            resumed: false,
           });
         }
         if (
@@ -80,17 +87,33 @@ if (typeof window !== 'undefined') {
       if (path === '/session') return response(200, { session: state.session });
       if (path === '/logs' && method === 'POST') {
         const event = { ...body };
+        if (event.actionType === 'pre_assessment_submit') {
+          state.submissionAttempts.push(event.id);
+          if (state.failedSubmissionRequests > 0) {
+            state.failedSubmissionRequests -= 1;
+            return response(500, { message: 'שגיאת שרת.' });
+          }
+        }
         if (state.auth.role === 'student') {
           event.data = {
             ...event.data,
             studentId: state.auth.participantCode,
             sessionId: state.auth.sessionId,
           };
+        } else if (event.actionType === 'assessment_score') {
+          event.data = { ...event.data, raterId: state.auth.username };
         }
-        if (!state.logs.some((entry) => entry.id === event.id)) state.logs.push(event);
-        return response(201, { inserted: true });
+        const inserted = !state.logs.some((entry) => entry.id === event.id);
+        if (inserted) state.logs.push(event);
+        return response(inserted ? 201 : 200, { inserted });
       }
       if (path === '/logs') return response(200, { logs: state.logs });
+      if (path === '/researcher/answer-keys' && method === 'GET') {
+        if (state.auth.role !== 'researcher') {
+          return response(403, { message: 'הפעולה זמינה לחוקר/ת בלבד.' });
+        }
+        return response(200, { answerKeys: ASSESSMENT_ANSWER_KEYS });
+      }
       if (path === '/researcher/import-local' && method === 'POST') {
         return response(200, {
           importedEvents: body.logs?.length || 0,

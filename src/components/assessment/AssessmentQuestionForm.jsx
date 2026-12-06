@@ -1,4 +1,4 @@
-import React, { Fragment } from 'react';
+import { Fragment } from 'react';
 import TextAreaField from '../form/TextAreaField';
 import ScreenCard from '../layout/ScreenCard';
 import ScreenActions from '../layout/ScreenActions';

@@ -1,4 +1,3 @@
-import React from 'react';
 import LearningScreen from '../layout/LearningScreen';
 import StatCard from './StatCard';
 import SegmentedTabs from '../ui/SegmentedTabs';

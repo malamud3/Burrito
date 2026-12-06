@@ -3,7 +3,6 @@
 // Composition root for all providers.
 // ============================================================
 
-import React from 'react';
 import { NotificationProvider } from './NotificationContext';
 import { SessionProvider } from './SessionContext';
 import { LogProvider } from './LogContext';

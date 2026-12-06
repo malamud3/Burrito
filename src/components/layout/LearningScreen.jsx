@@ -1,4 +1,3 @@
-import React from 'react';
 
 export default function LearningScreen({ className = '', children, dir, wide = false }) {
   const containerClass = wide ? 'container-wide' : 'container';

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatTimeForLog } from '../../core/utils/timeFormatter';
 
 const PAGE_SIZE = 250;

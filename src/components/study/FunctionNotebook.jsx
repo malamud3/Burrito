@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { generateId } from '../../core/utils/idGenerator';
 import FunctionNotebookToolbar from './FunctionNotebookToolbar';
 
@@ -23,7 +23,39 @@ export default function FunctionNotebook({
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const textareas = useRef(new Map());
   const savedSelections = useRef(new Map());
-  const [fractionBoxId, setFractionBoxId] = useState(null);
+  const resizeStartSizes = useRef(new Map());
+  const [fractionEditorOpen, setFractionEditorOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [focusBoxId, setFocusBoxId] = useState(null);
+  const [activeBoxId, setActiveBoxId] = useState(
+    workspace.selectedBoxId || boxes[0]?.id || null,
+  );
+  const activeBoxIdRef = useRef(activeBoxId);
+  const activeBox = boxes.find(({ id }) => id === activeBoxId)
+    || boxes.find(({ id }) => id === workspace.selectedBoxId)
+    || boxes[0]
+    || null;
+
+  useEffect(() => {
+    if (!focusBoxId) return undefined;
+
+    const focusNewBox = () => {
+      const textarea = textareas.current.get(focusBoxId);
+      if (!textarea) return;
+      textarea.focus();
+      setFocusBoxId(null);
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      const frame = requestAnimationFrame(focusNewBox);
+      return () => {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+      };
+    }
+
+    focusNewBox();
+    return undefined;
+  }, [boxes.length, focusBoxId]);
 
   const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
     const text = nextBoxes
@@ -45,9 +77,12 @@ export default function FunctionNotebook({
   };
 
   const selectBox = (boxId) => {
-    if (workspace.selectedBoxId !== boxId) {
-      onWorkspaceChange({ selectedBoxId: boxId });
-    }
+    activeBoxIdRef.current = boxId;
+    setActiveBoxId(boxId);
+    if (workspace.selectedBoxId === boxId) return;
+    setFractionEditorOpen(false);
+    setConfirmDeleteId(null);
+    onWorkspaceChange({ selectedBoxId: boxId });
   };
 
   const addBox = () => {
@@ -59,7 +94,12 @@ export default function FunctionNotebook({
       width: null,
       height: 360,
     };
+    setFractionEditorOpen(false);
+    setConfirmDeleteId(null);
+    activeBoxIdRef.current = box.id;
+    setActiveBoxId(box.id);
     updateBoxes([...boxes, box], box.id);
+    setFocusBoxId(box.id);
   };
 
   const removeBox = (boxId) => {
@@ -68,10 +108,24 @@ export default function FunctionNotebook({
 
     const index = boxes.indexOf(boxToRemove);
     const nextBoxes = boxes.filter((box) => box.id !== boxId);
-    const nextSelectedBoxId = workspace.selectedBoxId === boxId
+    const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
       ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
       : workspace.selectedBoxId;
+    setConfirmDeleteId(null);
+    setFractionEditorOpen(false);
+    if (activeBoxId === boxId) {
+      activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
+      setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
+    }
     updateBoxes(nextBoxes, nextSelectedBoxId);
+  };
+
+  const requestRemoveBox = (boxId) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box || box.label === 'טיוטה') return;
+    setFractionEditorOpen(false);
+    if (box.text.trim()) setConfirmDeleteId(boxId);
+    else removeBox(boxId);
   };
 
   const updateBox = (boxId, patch) => {
@@ -104,6 +158,7 @@ export default function FunctionNotebook({
 
     if (textarea) {
       const restoreCaret = () => {
+        if (activeBoxIdRef.current !== boxId) return;
         textarea.focus();
         textarea.setSelectionRange(nextCaret, nextCaret);
       };
@@ -112,16 +167,27 @@ export default function FunctionNotebook({
     }
   };
 
-  const saveBoxSize = (boxId, event) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
+  const rememberBoxSize = (boxId, event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    resizeStartSizes.current.set(boxId, {
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+    });
+  };
+
+  const saveBoxSizeAfterResize = (boxId, event) => {
+    const startSize = resizeStartSizes.current.get(boxId);
+    resizeStartSizes.current.delete(boxId);
+    if (!startSize) return;
+
     const bounds = event.currentTarget.getBoundingClientRect();
     const width = Math.round(bounds.width);
     const height = Math.round(bounds.height);
-    const currentWidth = box.width ?? width;
-    if (width !== currentWidth || height !== box.height) {
-      updateBox(boxId, { width, height });
-    }
+    if (width === startSize.width && height === startSize.height) return;
+
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box || (width === box.width && height === box.height)) return;
+    updateBox(boxId, { width, height });
   };
 
   return (
@@ -145,37 +211,53 @@ export default function FunctionNotebook({
         </button>
       </header>
 
+      {activeBox && (
+        <div className="function-notebook-sticky-bar">
+          <div className="function-notebook-active-target" aria-live="polite">
+            <span>כתיבה ב:</span>
+            <strong>{getDisplayName(activeBox)}</strong>
+          </div>
+          <FunctionNotebookToolbar
+            key={activeBox.id}
+            boxId={activeBox.id}
+            displayName={getDisplayName(activeBox)}
+            fractionEditorOpen={fractionEditorOpen}
+            onCloseFractionEditor={() => setFractionEditorOpen(false)}
+            onInsertText={(text) => insertText(activeBox.id, text)}
+            onSelectBox={() => selectBox(activeBox.id)}
+            onToggleFractionEditor={() => setFractionEditorOpen((isOpen) => !isOpen)}
+          />
+        </div>
+      )}
+
       {boxes.length > 0 ? (
         <div className="function-notebook-boxes">
           {boxes.map((box) => {
-            const isSelected = workspace.selectedBoxId === box.id;
+            const isSelected = activeBox?.id === box.id;
             const isDraftBox = box.label === 'טיוטה';
             const displayName = getDisplayName(box);
             const nameFieldId = `notebook-name-${box.id}`;
-            const isFractionEditorOpen = fractionBoxId === box.id;
+            const isConfirmingDelete = confirmDeleteId === box.id;
             return (
               <section
                 key={box.id}
                 className={`function-notebook-box${isSelected ? ' is-selected' : ''}`}
                 aria-label={displayName}
-                onPointerUp={(event) => saveBoxSize(box.id, event)}
+                onMouseDown={() => selectBox(box.id)}
+                onPointerDown={(event) => rememberBoxSize(box.id, event)}
+                onPointerUp={(event) => saveBoxSizeAfterResize(box.id, event)}
+                onPointerCancel={() => resizeStartSizes.current.delete(box.id)}
                 style={{
                   width: box.width ? `${box.width}px` : '100%',
                   height: `${box.height}px`,
                 }}
               >
                 <header className="function-notebook-box-heading">
-                  <button
-                    type="button"
-                    className="function-notebook-select-box"
-                    aria-pressed={isSelected}
-                    onClick={() => selectBox(box.id)}
-                  >
-                    {displayName}
-                  </button>
                   {!isDraftBox && (
                     <label className="function-notebook-name-field" htmlFor={nameFieldId}>
-                      <span>שם התיבה <span className="function-notebook-optional">(לא חובה)</span></span>
+                      <span>
+                        שם התיבה <span className="function-notebook-optional">(לא חובה)</span>
+                      </span>
                       <input
                         id={nameFieldId}
                         type="text"
@@ -189,28 +271,41 @@ export default function FunctionNotebook({
                       />
                     </label>
                   )}
-                  {!isDraftBox && (
+                  {isConfirmingDelete ? (
+                    <div
+                      className="function-notebook-delete-confirm"
+                      role="alertdialog"
+                      aria-labelledby={`notebook-delete-message-${box.id}`}
+                    >
+                      <p id={`notebook-delete-message-${box.id}`}>
+                        למחוק את „{displayName}”? לא ניתן לשחזר את התוכן.
+                      </p>
+                      <button
+                        type="button"
+                        className="function-notebook-delete-cancel"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        className="function-notebook-delete-confirm-button"
+                        onClick={() => removeBox(box.id)}
+                      >
+                        מחיקה
+                      </button>
+                    </div>
+                  ) : !isDraftBox && (
                     <button
                       type="button"
                       className="function-notebook-remove-box"
                       aria-label={`מחיקת ${displayName}`}
-                      onClick={() => removeBox(box.id)}
+                      onClick={() => requestRemoveBox(box.id)}
                     >
                       <span aria-hidden="true">×</span>
                     </button>
                   )}
                 </header>
-                <FunctionNotebookToolbar
-                  boxId={box.id}
-                  displayName={displayName}
-                  fractionEditorOpen={isFractionEditorOpen}
-                  onCloseFractionEditor={() => setFractionBoxId(null)}
-                  onInsertText={(text) => insertText(box.id, text)}
-                  onSelectBox={() => selectBox(box.id)}
-                  onToggleFractionEditor={() => setFractionBoxId(
-                    isFractionEditorOpen ? null : box.id,
-                  )}
-                />
                 <textarea
                   ref={(element) => {
                     if (element) textareas.current.set(box.id, element);

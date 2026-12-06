@@ -1,4 +1,3 @@
-import React from 'react';
 import ScreenCard from '../layout/ScreenCard';
 import FunctionFraction from '../math/FunctionFraction';
 

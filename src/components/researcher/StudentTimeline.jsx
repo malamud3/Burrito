@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { computePhaseDurations } from '../../services/LogAnalyticsService';
 import { PHASE_CONFIG } from '../../core/constants/phases';
 import { formatTime } from '../../core/utils/timeFormatter';

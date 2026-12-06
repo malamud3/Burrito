@@ -1,4 +1,3 @@
-import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
 import { useLogContext } from '../context/LogContext';

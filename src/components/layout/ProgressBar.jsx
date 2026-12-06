@@ -1,4 +1,3 @@
-import React from 'react';
 import { usePhaseContext } from '../../context/PhaseContext';
 import { PHASE_CONFIG } from '../../core/constants/phases';
 

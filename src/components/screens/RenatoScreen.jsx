@@ -1,4 +1,3 @@
-import React from 'react';
 import { useSessionContext } from '../../context/SessionContext';
 import { LogActionType } from '../../core/types/enums';
 import { RENATO_FUNCTION } from '../../core/constants/renato';

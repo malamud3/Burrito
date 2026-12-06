@@ -1,4 +1,3 @@
-import React from 'react';
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
 import { appTheme } from './appTheme';
 

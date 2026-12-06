@@ -3,7 +3,7 @@
 // React adapter for session state and intent-revealing actions.
 // ============================================================
 
-import React, {
+import {
   createContext,
   useContext,
   useReducer,
@@ -11,6 +11,7 @@ import React, {
   useEffect,
   useRef,
   useState,
+  useCallback,
 } from 'react';
 import { Mode } from '../core/types/enums';
 import {
@@ -33,12 +34,67 @@ export function SessionProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const { show } = useNotification();
   const saveErrorShown = useRef(false);
+  const latestStateRef = useRef(state);
+  const authRef = useRef(auth);
+  const debounceTimerRef = useRef(null);
+  const inFlightSaveRef = useRef(null);
+  const pendingSaveRef = useRef(false);
+  const skipNextAutoSaveRef = useRef(false);
+
+  latestStateRef.current = state;
+  authRef.current = auth;
+
+  const persistSessionSerialized = useCallback(async (explicitState = null) => {
+    if (explicitState !== null) {
+      latestStateRef.current = explicitState;
+    }
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    const currentAuth = authRef.current;
+    if (currentAuth?.role !== Mode.STUDENT || !latestStateRef.current.sessionId) {
+      return;
+    }
+
+    if (inFlightSaveRef.current) {
+      pendingSaveRef.current = true;
+      await inFlightSaveRef.current.catch(() => {});
+      if (pendingSaveRef.current) {
+        pendingSaveRef.current = false;
+        await persistSessionSerialized();
+      }
+      return;
+    }
+
+    const snapshot = latestStateRef.current;
+    const requestPromise = apiRequest('/session', {
+      method: 'PUT',
+      body: { session: snapshot },
+    })
+      .then(() => {
+        saveErrorShown.current = false;
+      })
+      .finally(() => {
+        inFlightSaveRef.current = null;
+      });
+
+    inFlightSaveRef.current = requestPromise;
+    await requestPromise;
+
+    if (pendingSaveRef.current) {
+      pendingSaveRef.current = false;
+      await persistSessionSerialized();
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
     apiRequest('/auth/me')
       .then(({ user, session: storedSession, sessionId, assessmentOnly }) => {
         if (!active || !user) return;
+        skipNextAutoSaveRef.current = true;
         if (user.role === Mode.STUDENT) {
           const restored = storedSession?.sessionId
             ? normalizeSessionState(storedSession)
@@ -81,23 +137,26 @@ export function SessionProvider({ children }) {
 
   useEffect(() => {
     if (isLoading || auth?.role !== Mode.STUDENT || !state.sessionId) return undefined;
-    const timer = setTimeout(() => {
-      apiRequest('/session', {
-        method: 'PUT',
-        body: { session: state },
-      })
-        .then(() => {
-          saveErrorShown.current = false;
-        })
-        .catch((error) => {
-          if (!saveErrorShown.current) {
-            show(`לא ניתן לשמור את הסשן בשרת: ${error.message}`, '⚠️', 6000);
-            saveErrorShown.current = true;
-          }
-        });
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return undefined;
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      persistSessionSerialized().catch((error) => {
+        if (!saveErrorShown.current) {
+          show(`לא ניתן לשמור את הסשן בשרת: ${error.message}`, '⚠️', 6000);
+          saveErrorShown.current = true;
+        }
+      });
     }, 350);
-    return () => clearTimeout(timer);
-  }, [auth, isLoading, show, state]);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [auth, isLoading, persistSessionSerialized, show, state]);
 
   const actions = useMemo(
     () => ({
@@ -111,19 +170,24 @@ export function SessionProvider({ children }) {
         });
         let nextState;
         if (mode === Mode.STUDENT) {
+          const restored = result.resumed && result.session?.sessionId
+            ? normalizeSessionState(result.session)
+            : createInitialSessionState();
           nextState = {
-            ...createInitialSessionState(),
+            ...restored,
             studentId: result.user.participantCode,
             sessionId: result.sessionId,
             mode: Mode.STUDENT,
             assessmentOnly: result.assessmentOnly === true,
             isActive: true,
-            startTime: Date.now(),
+            startTime: restored.startTime || Date.now(),
           };
-          await apiRequest('/session', {
-            method: 'PUT',
-            body: { session: nextState },
-          });
+          if (!result.resumed) {
+            await apiRequest('/session', {
+              method: 'PUT',
+              body: { session: nextState },
+            });
+          }
         } else {
           nextState = {
             ...createInitialSessionState(),
@@ -133,6 +197,9 @@ export function SessionProvider({ children }) {
             startTime: Date.now(),
           };
         }
+        skipNextAutoSaveRef.current = true;
+        latestStateRef.current = nextState;
+        authRef.current = result.user;
         dispatch({ type: 'HYDRATE_SESSION', payload: nextState });
         setAuth(result.user);
         setIsLoading(false);
@@ -143,6 +210,7 @@ export function SessionProvider({ children }) {
         setAuth(null);
         dispatch({ type: 'RESET_SESSION' });
       },
+      saveSessionNow: (overrideState = null) => persistSessionSerialized(overrideState),
       setAnswer: (key, value) =>
         dispatch({ type: 'SET_ANSWER', payload: { key, value } }),
       setDetectedDifficulty: (difficulty) =>
@@ -179,7 +247,7 @@ export function SessionProvider({ children }) {
         dispatch({ type: 'UPDATE_STUDY_PROMPT', payload: { key, value } }),
       resetSession: () => dispatch({ type: 'RESET_SESSION' }),
     }),
-    [],
+    [persistSessionSerialized],
   );
 
   const value = useMemo(

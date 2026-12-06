@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
@@ -216,7 +215,7 @@ test('opening the first-exam URL without a session does not create orphan assess
   )).toBe(false);
 });
 
-test('Renato starts with one writing box and allows adding, resizing, and deleting boxes', async () => {
+test('Renato writing notebook shares its toolbar and manages box creation, resizing, and deletion', async () => {
   globalThis.__burritoTestApi.authenticateStudent('R03', {
     isActive: true,
     studentId: 'R03',
@@ -240,7 +239,7 @@ test('Renato starts with one writing box and allows adding, resizing, and deleti
   const firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
   expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('');
   expect(screen.getAllByRole('textbox')).toHaveLength(3);
-  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).not.toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 1' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן מינוס (-) לתיבה תיבה 1' }))
     .toBeInTheDocument();
@@ -255,6 +254,34 @@ test('Renato starts with one writing box and allows adding, resizing, and deleti
   expect(screen.getByRole('button', {
     name: "הוספת סימן נגזרת h של x שווה (h'(x)=) לתיבה תיבה 1",
   })).toBeInTheDocument();
+  const firstBoxCard = firstNumberedBox.closest('.function-notebook-box');
+  const makeBounds = (width, height) => ({
+    width,
+    height,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  const boundsSpy = vi.spyOn(firstBoxCard, 'getBoundingClientRect');
+  boundsSpy.mockReturnValue(makeBounds(400, 360));
+  fireEvent.pointerDown(firstBoxCard);
+  boundsSpy.mockReturnValue(makeBounds(500, 400));
+  fireEvent.pointerUp(firstBoxCard);
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
+      .toMatchObject({ width: 500, height: 400 });
+  });
+  boundsSpy.mockReturnValue(makeBounds(450, 400));
+  fireEvent.pointerDown(firstBoxCard);
+  fireEvent.pointerUp(firstBoxCard);
+  expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
+    .toMatchObject({ width: 500, height: 400 });
+  boundsSpy.mockRestore();
+
   fireEvent.change(firstNumberedBox, { target: { value: 'x2' } });
   firstNumberedBox.focus();
   firstNumberedBox.setSelectionRange(1, 1);
@@ -301,10 +328,31 @@ test('Renato starts with one writing box and allows adding, resizing, and deleti
   fireEvent.change(firstNumberedBox, { target: { value: 'אסימפטוטות' } });
   expect(screen.queryByText('שינוי גודל')).not.toBeInTheDocument();
   expect(screen.queryAllByRole('slider')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'הסבר משלים' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  expect(screen.getByText('הסבר משלים')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
+    .toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה הסבר משלים' }));
+  fireEvent.change(screen.getByLabelText('מונה לתיבה הסבר משלים'), {
+    target: { value: 'שבר לא גמור' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'מחיקת הסבר משלים' }));
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+  const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+  vi.stubGlobal('requestAnimationFrame', undefined);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  const secondNumberedBox = screen.getByRole('textbox', { name: 'תיבה 2' });
+  await waitFor(() => expect(document.activeElement).toBe(secondNumberedBox));
+  vi.stubGlobal('requestAnimationFrame', originalRequestAnimationFrame);
+
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
+    .not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 2' }))
+    .toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 2' }));
+  expect(screen.getByLabelText('מונה לתיבה תיבה 2')).toHaveValue('');
 
   window.history.replaceState({}, '', '/renato/graph');
   fireEvent.popState(window);
@@ -315,6 +363,9 @@ test('Renato starts with one writing box and allows adding, resizing, and deleti
   expect(screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'מחיקת הסבר משלים' }));
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'מחיקה' }));
+  fireEvent.click(screen.getByRole('button', { name: 'מחיקת תיבה 2' }));
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   expect(screen.getByRole('textbox', { name: 'טיוטה' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'הסבר משלים' })).not.toBeInTheDocument();

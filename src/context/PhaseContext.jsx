@@ -3,7 +3,7 @@
 // Single Responsibility: which phase (screen) is active.
 // ============================================================
 
-import React, {
+import {
   createContext,
   useContext,
   useState,

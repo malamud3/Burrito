@@ -1,4 +1,3 @@
-import React from 'react';
 import { Mode } from '../../core/types/enums';
 import TextInputField from '../form/TextInputField';
 import SelectField from '../form/SelectField';

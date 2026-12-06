@@ -2,6 +2,7 @@ const toLogEntry = (row) => ({
   id: row.event_id,
   timestamp: Number(row.timestamp_ms),
   isoTime: row.iso_time,
+  serverReceivedAt: row.created_at ? new Date(row.created_at).toISOString() : null,
   actionType: row.action_type,
   skill: row.skill,
   data: row.data,
@@ -9,6 +10,56 @@ const toLogEntry = (row) => ({
 
 export function createRepository(pool) {
   return {
+    async getOrCreateParticipantSession({
+      sessionId,
+      participantCode,
+      activityPath = 'renato',
+      assessmentOnly = false,
+    }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'SELECT pg_advisory_xact_lock(hashtext($1))',
+          [`participant:${participantCode}:${assessmentOnly}`],
+        );
+        const existing = await client.query(
+          `SELECT session_id, participant_code, activity_path, assessment_only, state
+           FROM participant_sessions
+           WHERE participant_code = $1 AND assessment_only = $2
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [participantCode, assessmentOnly],
+        );
+        if (existing.rowCount) {
+          await client.query('COMMIT');
+          return { session: existing.rows[0], resumed: true };
+        }
+        await client.query(
+          `INSERT INTO participant_sessions
+            (session_id, participant_code, activity_path, assessment_only)
+           VALUES ($1, $2, $3, $4)`,
+          [sessionId, participantCode, activityPath, assessmentOnly],
+        );
+        await client.query('COMMIT');
+        return {
+          session: {
+            session_id: sessionId,
+            participant_code: participantCode,
+            activity_path: activityPath,
+            assessment_only: assessmentOnly,
+            state: {},
+          },
+          resumed: false,
+        };
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
     async createParticipantSession({
       sessionId,
       participantCode,
@@ -73,12 +124,12 @@ export function createRepository(pool) {
     async listEvents({ sessionId = null } = {}) {
       const result = sessionId
         ? await pool.query(
-          `SELECT event_id, timestamp_ms, iso_time, action_type, skill, data
+          `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data
            FROM event_logs WHERE session_id = $1 ORDER BY timestamp_ms, event_id`,
           [sessionId],
         )
         : await pool.query(
-          `SELECT event_id, timestamp_ms, iso_time, action_type, skill, data
+          `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data
            FROM event_logs ORDER BY timestamp_ms, event_id`,
         );
       return result.rows.map(toLogEntry);

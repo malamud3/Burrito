@@ -1,4 +1,3 @@
-import React from 'react';
 import ActionButton from '../ui/ActionButton';
 import FunctionGraph from '../math/FunctionGraph';
 import FunctionNotebook from '../study/FunctionNotebook';

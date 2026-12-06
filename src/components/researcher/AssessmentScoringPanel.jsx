@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FUNCTION_ASSESSMENT_QUESTIONS } from '../../core/constants/functionAssessments';
 import {
   ASSESSMENT_RUBRIC_VERSION,

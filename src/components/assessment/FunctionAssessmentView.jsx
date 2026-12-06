@@ -1,4 +1,3 @@
-import React from 'react';
 import ProgressBar from '../layout/ProgressBar';
 import LearningScreen from '../layout/LearningScreen';
 import ScreenTitle from '../layout/ScreenTitle';

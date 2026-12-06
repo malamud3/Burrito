@@ -58,6 +58,12 @@ export function getAssessmentScoringRecords(logs) {
       const sessionId = submission.data.sessionId;
       const assessmentType = SUBMISSION_TYPES[submission.actionType];
       const scoreEntry = savedScores.get(key);
+      const draft = typeof submission.data.assessment?.draft === 'string'
+        ? submission.data.assessment.draft
+        : '';
+      const workspace = submission.data.workspace || null;
+      const graph = submission.data.graph || null;
+      const isFreeFormDraft = Boolean(workspace || graph || draft);
       const scores = Object.fromEntries(
         FUNCTION_ASSESSMENT_QUESTIONS.map(({ key: questionKey }) => [
           questionKey,
@@ -72,6 +78,10 @@ export function getAssessmentScoringRecords(logs) {
         assessmentLabel: ASSESSMENT_LABELS[assessmentType],
         functionExpression: submission.data.functionExpression || '',
         submittedAt: submission.timestamp,
+        draft,
+        workspace,
+        graph,
+        isFreeFormDraft,
         answers: Object.fromEntries(
           FUNCTION_ASSESSMENT_QUESTIONS.map(({ key: questionKey }) => [
             questionKey,

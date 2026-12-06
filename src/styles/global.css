@@ -1637,3 +1637,33 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 @media (max-width: 860px) {
     .renato-one-page-workspace { grid-template-columns: minmax(0, 1fr); }
 }
+
+.assessment-student-submission {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0 24px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface2);
+}
+.assessment-submission-boxes {
+  display: grid;
+  gap: 12px;
+}
+.assessment-submission-box {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.assessment-submission-box h4 {
+  margin: 0 0 6px;
+  font-size: 0.92rem;
+  color: var(--primary);
+}
+.assessment-submission-box blockquote {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

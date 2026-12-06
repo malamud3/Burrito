@@ -6,21 +6,42 @@ import {
   ASSESSMENT_SCORE_ANCHORS,
   ASSESSMENT_SCORE_MAX,
 } from '../../core/constants/assessmentRubric';
-import { ASSESSMENT_ANSWER_KEYS } from '../../core/constants/assessmentAnswerKeys';
 import { LogActionType } from '../../core/types/enums';
 import { calculateAssessmentScore, getAssessmentScoringRecords } from '../../services/AssessmentScoringService';
 import { useLogContext } from '../../context/LogContext';
+import { useNotification } from '../../context/NotificationContext';
+import { apiRequest } from '../../services/apiClient';
+import FunctionGraph from '../math/FunctionGraph';
 
 const blankScores = () => Object.fromEntries(
   FUNCTION_ASSESSMENT_QUESTIONS.map(({ key }) => [key, '']),
 );
 
 export default function AssessmentScoringPanel({ logs }) {
-  const { addLog } = useLogContext();
+  const { addLogAndSync } = useLogContext();
+  const { show } = useNotification();
   const records = useMemo(() => getAssessmentScoringRecords(logs), [logs]);
   const [selectedId, setSelectedId] = useState('');
   const selected = records.find((record) => record.id === selectedId) || records[0] || null;
   const [draftScores, setDraftScores] = useState(blankScores);
+  const [answerKeys, setAnswerKeys] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/researcher/answer-keys')
+      .then(({ answerKeys: loadedAnswerKeys }) => {
+        if (active) setAnswerKeys(loadedAnswerKeys);
+      })
+      .catch((error) => {
+        if (active) {
+          show(`לא ניתן לטעון את מפתח התשובות מהשרת: ${error.message}`, '⚠️', 6000);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [show]);
 
   useEffect(() => {
     if (!selected) {
@@ -61,19 +82,27 @@ export default function AssessmentScoringPanel({ logs }) {
     setDraftScores((current) => ({ ...current, [key]: value }));
   };
 
-  const handleSave = () => {
-    if (!selected || !complete) return;
+  const handleSave = async () => {
+    if (!selected || !complete || isSaving) return;
     const scores = Object.fromEntries(
       Object.entries(draftScores).map(([key, score]) => [key, Number(score)]),
     );
-    addLog(LogActionType.ASSESSMENT_SCORE, {
-      sessionId: selected.sessionId,
-      assessmentType: selected.assessmentType,
-      rubricVersion: ASSESSMENT_RUBRIC_VERSION,
-      scores,
-      total: calculateAssessmentScore(scores),
-      maxScore: ASSESSMENT_SCORE_MAX,
-    });
+    setIsSaving(true);
+    try {
+      await addLogAndSync(LogActionType.ASSESSMENT_SCORE, {
+        sessionId: selected.sessionId,
+        assessmentType: selected.assessmentType,
+        rubricVersion: ASSESSMENT_RUBRIC_VERSION,
+        scores,
+        total: calculateAssessmentScore(scores),
+        maxScore: ASSESSMENT_SCORE_MAX,
+      });
+      show('הניקוד נשמר בשרת.', '✅');
+    } catch (error) {
+      show(`לא ניתן לשמור את הניקוד בשרת: ${error.message}`, '⚠️', 6000);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   if (!records.length) {
@@ -121,18 +150,49 @@ export default function AssessmentScoringPanel({ logs }) {
             )}
           </div>
 
+          {selected.isFreeFormDraft && (
+            <section className="assessment-student-submission" aria-label="עבודת התלמיד שהוגשה">
+              <h3>טיוטת הפתרון של התלמיד</h3>
+              {selected.workspace?.boxes?.length ? (
+                <div className="assessment-submission-boxes">
+                  {selected.workspace.boxes
+                    .filter((box) => box.text?.trim())
+                    .map((box) => (
+                      <article key={box.id} className="assessment-submission-box">
+                        <h4>{box.name?.trim() || box.label}</h4>
+                        <blockquote>{box.text}</blockquote>
+                      </article>
+                    ))}
+                </div>
+              ) : (
+                <blockquote>{selected.draft || 'לא נכתבה טיוטה.'}</blockquote>
+              )}
+
+              <h3>שרטוט הפונקציה של התלמיד</h3>
+              {selected.graph?.graphStrokes?.length ? (
+                <FunctionGraph work={selected.graph} readOnly />
+              ) : (
+                <p>התלמיד לא שרטט קווים על מערכת הצירים.</p>
+              )}
+            </section>
+          )}
+
           {FUNCTION_ASSESSMENT_QUESTIONS.map(({ key, label }) => (
             <div className="assessment-score-row" key={key}>
               <div>
                 <h3>{label}</h3>
                 <p>{ASSESSMENT_RUBRIC_CRITERIA[key]}</p>
-                <blockquote>{selected.answers[key] || 'לא נמסרה תשובה.'}</blockquote>
-                <details className="assessment-answer-key">
-                  <summary>מפתח תשובה ומדיניות ניקוד</summary>
-                  <p><strong>תשובה צפויה:</strong> {ASSESSMENT_ANSWER_KEYS[selected.assessmentType][key].expected}</p>
-                  <p><strong>2 נקודות:</strong> {ASSESSMENT_ANSWER_KEYS[selected.assessmentType][key].fullCredit}</p>
-                  <p><strong>1 נקודה:</strong> {ASSESSMENT_ANSWER_KEYS[selected.assessmentType][key].partialCredit}</p>
-                </details>
+                {(!selected.isFreeFormDraft || selected.answers[key]) && (
+                  <blockquote>{selected.answers[key] || 'לא נמסרה תשובה.'}</blockquote>
+                )}
+                {answerKeys?.[selected.assessmentType]?.[key] && (
+                  <details className="assessment-answer-key">
+                    <summary>מפתח תשובה ומדיניות ניקוד</summary>
+                    <p><strong>תשובה צפויה:</strong> {answerKeys[selected.assessmentType][key].expected}</p>
+                    <p><strong>2 נקודות:</strong> {answerKeys[selected.assessmentType][key].fullCredit}</p>
+                    <p><strong>1 נקודה:</strong> {answerKeys[selected.assessmentType][key].partialCredit}</p>
+                  </details>
+                )}
               </div>
               <label>
                 ציון
@@ -152,8 +212,12 @@ export default function AssessmentScoringPanel({ logs }) {
 
           <div className="assessment-scoring-footer">
             <strong>סך הכול: {total}/{ASSESSMENT_SCORE_MAX}</strong>
-            <button className="btn btn-primary" onClick={handleSave} disabled={!complete}>
-              שמירת ניקוד
+            <button
+              className="btn btn-primary"
+              onClick={handleSave}
+              disabled={!complete || isSaving}
+            >
+              {isSaving ? 'שומר...' : 'שמירת ניקוד'}
             </button>
             {selected.scoredAt && (
               <span>

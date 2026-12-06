@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { detectDifficulty, inferWeakestSkill } from '../src/services/DifficultyDetectionService';
 import { selectAnalogTask } from '../src/services/AnalogTaskSelector';
 import { computeLearningDurations, computePhaseDurations } from '../src/services/LogAnalyticsService';
@@ -5,11 +6,12 @@ import {
   logsToAssessmentScoresCSV,
   logsToCSV,
   logsToJSON,
+  downloadJSON,
 } from '../src/services/ExportService';
 import { CTSkill, LogActionType, Group } from '../src/core/types/enums';
 import { getAssessmentScoringRecords } from '../src/services/AssessmentScoringService';
 import { FUNCTION_ASSESSMENT_QUESTIONS } from '../src/core/constants/functionAssessments';
-import { ASSESSMENT_ANSWER_KEYS } from '../src/core/constants/assessmentAnswerKeys';
+import { ASSESSMENT_ANSWER_KEYS } from '../server/constants/assessmentAnswerKeys.js';
 
 const toolState = (o = {}) => ({
   decomposition: { steps: [{ id: 1, value: '' }] },
@@ -90,6 +92,35 @@ test('JSON export preserves matched study-prompt responses', () => {
   expect(exported.session.studyPrompts).toEqual({ domain: 'ordered steps' });
 });
 
+test('download URLs stay valid until the browser has started the download', () => {
+  const createObjectURL = vi.fn(() => 'blob:test-export');
+  const revokeObjectURL = vi.fn();
+  const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+  vi.useFakeTimers();
+
+  try {
+    downloadJSON([], { studentId: 'P01' });
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(999);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-export');
+  } finally {
+    vi.useRealTimers();
+    anchorClick.mockRestore();
+    if (createDescriptor) Object.defineProperty(URL, 'createObjectURL', createDescriptor);
+    else delete URL.createObjectURL;
+    if (revokeDescriptor) Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor);
+    else delete URL.revokeObjectURL;
+  }
+});
+
 test('assessment scoring records are deidentified and use the latest manual score', () => {
   const assessment = Object.fromEntries(
     FUNCTION_ASSESSMENT_QUESTIONS.map(({ key }, index) => [key, `answer ${index}`]),
@@ -137,6 +168,31 @@ test('assessment scoring records are deidentified and use the latest manual scor
   expect(record.answers.domain).toBe('answer 0');
   expect(record).not.toHaveProperty('studentId');
   expect(record).not.toHaveProperty('activityPath');
+});
+
+test('assessment scoring records preserve free-form drafts, workspaces, and graphs', () => {
+  const workspace = {
+    boxes: [{ id: 'box-1', label: 'תיבה 1', name: 'פתרון', text: 'שלבי החישוב' }],
+  };
+  const graph = { graphStrokes: ['M 1 1 L 2 2'], grid: true };
+  const logs = [{
+    ...log(LogActionType.PRE_ASSESSMENT_SUBMIT, null, 1000),
+    data: {
+      sessionId: 'session-draft',
+      functionExpression: 'h(x)',
+      assessment: { draft: 'טיוטת פתרון' },
+      workspace,
+      graph,
+    },
+  }];
+
+  const [record] = getAssessmentScoringRecords(logs);
+  expect(record).toMatchObject({
+    draft: 'טיוטת פתרון',
+    workspace,
+    graph,
+    isFreeFormDraft: true,
+  });
 });
 
 test('both form-specific answer keys cover all scored items', () => {

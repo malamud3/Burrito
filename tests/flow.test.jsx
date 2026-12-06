@@ -47,8 +47,8 @@ test('pre-assessment collects one draft and the graph, then ends without startin
   });
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
 
+  expect(await screen.findByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/pre-test/complete');
-  expect(screen.getByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
   await waitFor(() => {
     expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeGreaterThan(0);
   });
@@ -71,6 +71,36 @@ test('pre-assessment collects one draft and the graph, then ends without startin
   fireEvent.popState(window);
   expect(window.location.pathname).toBe('/pre-test/complete');
   expect(screen.getByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
+});
+
+test('failed pre-assessment submission stays on the form and can be retried idempotently', async () => {
+  render(<App />);
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
+  fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {
+    target: { value: 'R05' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /התחל\/י בוחן מקדים/ }));
+  await screen.findByRole('heading', { name: 'בוחן מקדים' });
+  fireEvent.change(screen.getByRole('textbox', { name: 'טיוטה' }), {
+    target: { value: 'טיוטה לשמירה' },
+  });
+
+  globalThis.__burritoTestApi.state.failedSubmissionRequests = 1;
+  fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+
+  expect(await screen.findByText(/לא ניתן לשמור את ההגשה בשרת/)).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/pre-test');
+  expect(globalThis.__burritoTestApi.state.logs.some(
+    (entry) => entry.actionType === 'pre_assessment_submit',
+  )).toBe(false);
+  expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  expect(await screen.findByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/pre-test/complete');
+  expect(globalThis.__burritoTestApi.state.submissionAttempts).toHaveLength(2);
+  expect(globalThis.__burritoTestApi.state.submissionAttempts[1])
+    .toBe(globalThis.__burritoTestApi.state.submissionAttempts[0]);
 });
 
 test('opening the root path shows login without an authenticated server session', async () => {
@@ -174,8 +204,8 @@ test('first-exam-only route submits the first assessment and ends without learni
   });
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבחינה' }));
 
-  expect(window.location.pathname).toBe('/first-exam/complete');
   expect(await screen.findByRole('heading', { name: 'הבחינה הוגשה' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/first-exam/complete');
   await waitFor(() => {
     expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeGreaterThan(0);
   });

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 const GRAPH_WIDTH = 700;
 const GRAPH_HEIGHT = 420;
@@ -18,7 +18,15 @@ function getStrokeColor(colorId) {
     || GRAPH_STROKE_COLORS[0].value;
 }
 
-export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }) {
+export default function FunctionGraph({
+  work,
+  onUpdate = () => {},
+  showDrawingHint = true,
+  readOnly = false,
+}) {
+  const uid = useId();
+  const smallGridId = `${uid}-small-grid`;
+  const majorGridId = `${uid}-major-grid`;
   const [draftStroke, setDraftStroke] = useState('');
   const strokeRef = useRef('');
   const isDrawing = useRef(false);
@@ -89,32 +97,34 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
 
   return (
     <section className="renato-panel renato-graph-panel">
-      <div className="renato-panel-heading">
-        <div>
-          <h2>שרטוט הפונקציה</h2>
-          <p>שרטטו את הפונקציה על מערכת הצירים לפי המסקנות שלכם.</p>
+      {!readOnly && (
+        <div className="renato-panel-heading">
+          <div>
+            <h2>שרטוט הפונקציה</h2>
+            <p>שרטטו את הפונקציה על מערכת הצירים לפי המסקנות שלכם.</p>
+          </div>
+          <div className="renato-graph-controls">
+            <button
+              className="renato-secondary-button"
+              onClick={() => onUpdate({ grid: !work.grid })}
+              aria-pressed={work.grid}
+            >
+              {work.grid ? 'רקע משובץ' : 'רקע חלק'}
+            </button>
+            <button
+              className="renato-secondary-button"
+              onClick={() => onUpdate({
+                graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
+              })}
+              aria-pressed={activeStrokeStyle === 'dashed'}
+            >
+              סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
+            </button>
+          </div>
         </div>
-        <div className="renato-graph-controls">
-          <button
-            className="renato-secondary-button"
-            onClick={() => onUpdate({ grid: !work.grid })}
-            aria-pressed={work.grid}
-          >
-            {work.grid ? 'רקע משובץ' : 'רקע חלק'}
-          </button>
-          <button
-            className="renato-secondary-button"
-            onClick={() => onUpdate({
-              graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
-            })}
-            aria-pressed={activeStrokeStyle === 'dashed'}
-          >
-            סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
-          </button>
-        </div>
-      </div>
+      )}
 
-      <div className="renato-plot-steps">
+      {!readOnly && <div className="renato-plot-steps">
         <div className="renato-graph-drawing-actions" role="group" aria-label="פעולות שרטוט">
           <button
             className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
@@ -165,29 +175,37 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <svg
-        className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode ? ' is-drawing' : ''}`}
+        className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
         direction="ltr"
         viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
         role="img"
-        aria-label="לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע."
-        onPointerDown={startDrawing}
-        onPointerMove={continueDrawing}
-        onPointerUp={finishDrawing}
-        onPointerCancel={finishDrawing}
+        aria-label={readOnly
+          ? 'שרטוט הפונקציה של התלמיד'
+          : 'לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע.'}
+        onPointerDown={readOnly ? undefined : startDrawing}
+        onPointerMove={readOnly ? undefined : continueDrawing}
+        onPointerUp={readOnly ? undefined : finishDrawing}
+        onPointerCancel={readOnly ? undefined : finishDrawing}
       >
         <defs>
-          <pattern id="function-graph-small-grid" width="17.5" height="21" patternUnits="userSpaceOnUse">
+          <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
             <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
           </pattern>
-          <pattern id="function-graph-major-grid" width="70" height="42" patternUnits="userSpaceOnUse">
-            <rect width="70" height="42" fill="url(#function-graph-small-grid)" />
+          <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
+            <rect width="70" height="42" fill={`url(#${smallGridId})`} />
             <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
           </pattern>
         </defs>
-        {work.grid && <rect width={GRAPH_WIDTH} height={GRAPH_HEIGHT} fill="url(#function-graph-major-grid)" />}
+        {work.grid && (
+          <rect
+            width={GRAPH_WIDTH}
+            height={GRAPH_HEIGHT}
+            fill={`url(#${majorGridId})`}
+          />
+        )}
         <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
         <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
         <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
@@ -230,7 +248,7 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
           />
         )}
       </svg>
-      {showDrawingHint && (
+      {!readOnly && showDrawingHint && (
         <p className="renato-drawing-hint">
           {work.drawMode
             ? 'מצב שרטוט פעיל — ציירו על מערכת הצירים; השרטוט נשמר אוטומטית.'

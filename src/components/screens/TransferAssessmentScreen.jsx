@@ -10,7 +10,7 @@ import { FUNCTION_ASSESSMENT_QUESTIONS, TRANSFER_ASSESSMENT_FUNCTION } from '../
 import FunctionAssessmentView from '../assessment/FunctionAssessmentView';
 
 export default function TransferAssessmentScreen() {
-  const { session, updateTransferAssessment } = useSessionContext();
+  const { session, updateTransferAssessment, saveSessionNow } = useSessionContext();
   const { logs } = useLogContext();
   const { log, logAndSync } = useLogger();
   const { goToCompletion } = usePhaseNavigation();

@@ -83,3 +83,36 @@ test('keeps the selected color on each stroke when the color changes', () => {
   expect(strokes[0]).toHaveStyle({ stroke: '#315f9b' });
   expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
 });
+
+test('renders saved graphs read-only with unique SVG pattern ids', () => {
+  let updateCount = 0;
+  const work = {
+    grid: true,
+    drawMode: true,
+    graphStrokes: ['M 10 10 L 30 30'],
+    graphStrokeStyles: ['solid'],
+    graphStrokeColors: ['blue'],
+  };
+  const onUpdate = () => { updateCount += 1; };
+
+  render(
+    <>
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+    </>,
+  );
+
+  const graphs = screen.getAllByRole('img', { name: 'שרטוט הפונקציה של התלמיד' });
+  expect(graphs).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'ביטול השרטוט האחרון' })).not.toBeInTheDocument();
+  expect(document.querySelectorAll('.renato-panel-heading')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
+  expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
+  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
+
+  fireEvent.pointerDown(graphs[0], { pointerId: 1, button: 0, clientX: 30, clientY: 40 });
+  fireEvent.pointerMove(graphs[0], { pointerId: 1, clientX: 120, clientY: 90 });
+  fireEvent.pointerUp(graphs[0], { pointerId: 1, clientX: 120, clientY: 90 });
+  expect(updateCount).toBe(0);
+});

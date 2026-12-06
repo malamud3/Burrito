@@ -57,6 +57,38 @@ test('normalizes legacy and partial session data with complete defaults', () => 
   expect(normalizeSessionState(null)).toBeNull();
 });
 
+test('preserves selected and per-stroke styles while migrating legacy graph settings', () => {
+  const session = normalizeSessionState({
+    graphWork: {
+      graphStrokeStyle: 'solid',
+      graphStrokeStyles: ['solid', 'dashed'],
+      graphStrokeColor: 'green',
+      graphStrokeColors: ['blue', 'green'],
+      graphStrokes: ['M 0 0 L 10 10', 'M 10 10 L 20 20'],
+    },
+  });
+  expect(session.graphWork).toMatchObject({
+    graphStrokeStyle: 'solid',
+    graphStrokeStyles: ['solid', 'dashed'],
+    graphStrokeColor: 'green',
+    graphStrokeColors: ['blue', 'green'],
+  });
+
+  const legacySession = normalizeSessionState({
+    graphWork: {
+      graphAsymptoteStyle: 'dashed',
+      graphStrokes: ['M 0 0 L 10 10'],
+    },
+  });
+  expect(legacySession.graphWork).toMatchObject({
+    graphStrokeStyle: 'dashed',
+    graphStrokeStyles: ['solid'],
+    graphStrokeColor: 'rust',
+    graphStrokeColors: ['rust'],
+  });
+  expect(legacySession.graphWork).not.toHaveProperty('graphAsymptoteStyle');
+});
+
 test('restores a starter box and preserves additional saved writing boxes', () => {
   const session = normalizeSessionState({
     renatoWork: {

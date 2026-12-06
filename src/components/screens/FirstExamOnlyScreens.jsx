@@ -17,7 +17,8 @@ import ScreenActions from '../layout/ScreenActions';
 
 export function FirstExamOnlyLoginScreen() {
   const [studentId, setStudentId] = useState('');
-  const { session, initSession } = useSessionContext();
+  const [isStarting, setIsStarting] = useState(false);
+  const { session, login } = useSessionContext();
   const { addLog, logs } = useLogContext();
   const { show } = useNotification();
   const navigate = useNavigate();
@@ -29,24 +30,35 @@ export function FirstExamOnlyLoginScreen() {
     return <Navigate to={FIRST_EXAM_ONLY_PATHS.EXAM} replace />;
   }
 
-  const handleStart = () => {
+  const handleStart = async () => {
     const participantId = studentId.trim();
     if (!participantId) {
       show('נא להזין קוד תלמיד/ה', '⚠️');
       return;
     }
 
-    const sessionId = initSession(participantId, 'renato', Mode.STUDENT, true);
-    addLog(LogActionType.ACTIVITY_START, {
-      schemaVersion: 1,
-      studentId: participantId,
-      sessionId,
-      activityPath: 'renato',
-      activityVariant: 'first-exam-only',
-      mode: Mode.STUDENT,
-    });
-    navigate(FIRST_EXAM_ONLY_PATHS.EXAM, { replace: true });
-    show('הפגישה החלה. בהצלחה!', '🚀');
+    setIsStarting(true);
+    try {
+      const result = await login({
+        mode: Mode.STUDENT,
+        studentId: participantId,
+        assessmentOnly: true,
+      });
+      addLog(LogActionType.ACTIVITY_START, {
+        schemaVersion: 1,
+        studentId: participantId,
+        sessionId: result.sessionId,
+        activityPath: 'renato',
+        activityVariant: 'first-exam-only',
+        mode: Mode.STUDENT,
+      });
+      navigate(FIRST_EXAM_ONLY_PATHS.EXAM, { replace: true });
+      show('הפגישה החלה. בהצלחה!', '🚀');
+    } catch (error) {
+      show(error.message, '⚠️', 6000);
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   return (
@@ -85,7 +97,9 @@ export function FirstExamOnlyLoginScreen() {
             placeholder="הכנס קוד משתתף/ת"
           />
           <ScreenActions className="login-actions">
-            <ActionButton onClick={handleStart}>התחל/י את הבחינה</ActionButton>
+            <ActionButton onClick={handleStart} disabled={isStarting}>
+              {isStarting ? 'מתחבר/ת...' : 'התחל/י את הבחינה'}
+            </ActionButton>
           </ScreenActions>
         </section>
       </div>

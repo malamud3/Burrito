@@ -1,7 +1,6 @@
 // ============================================================
 // src/context/LogContext.jsx
-// Single Responsibility: collect the learning-trace logs.
-// A ref mirrors state so services can read the latest logs synchronously.
+// Collects in-memory events and synchronizes them with the API.
 // ============================================================
 
 import React, {
@@ -15,43 +14,57 @@ import React, {
 } from 'react';
 import { generateLogId } from '../core/utils/idGenerator';
 import { formatTimestamp } from '../core/utils/timeFormatter';
+import { apiRequest } from '../services/apiClient';
+import { useNotification } from './NotificationContext';
+import { useSessionContext } from './SessionContext';
+import { LogActionType, Mode } from '../core/types/enums';
 
 const LogContext = createContext(null);
-const STORAGE_KEY = 'ctAdapt.logs';
 
-const readStoredLogs = () => {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.warn('Failed to restore logs from localStorage', error);
-    return [];
-  }
+const mergeLogs = (...collections) => {
+  const entries = new Map();
+  collections.flat().forEach((entry) => entries.set(entry.id, entry));
+  return [...entries.values()].sort((left, right) => left.timestamp - right.timestamp);
 };
 
 export function LogProvider({ children }) {
-  const [logs, setLogs] = useState(() => readStoredLogs());
+  const [logs, setLogs] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const logsRef = useRef(logs);
+  const authRef = useRef(null);
+  const pendingLogs = useRef(new Map());
+  const { auth, isLoading: isSessionLoading } = useSessionContext();
+  const { show } = useNotification();
+
+  authRef.current = auth;
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-
-    try {
-      if (logs.length > 0) {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch (error) {
-      // Storage can be unavailable or full (for example in private browsing).
-      // Logging must never take down the learning flow in that case.
-      console.warn('Failed to persist logs to localStorage', error);
+    let active = true;
+    if (isSessionLoading) return () => { active = false; };
+    if (!auth) {
+      pendingLogs.current.clear();
+      logsRef.current = [];
+      setLogs([]);
+      setIsLoading(false);
+      return () => { active = false; };
     }
-  }, [logs]);
+
+    setIsLoading(true);
+    apiRequest('/logs')
+      .then(({ logs: remoteLogs }) => {
+        if (!active) return;
+        const unconfirmed = [...pendingLogs.current.values()];
+        logsRef.current = mergeLogs(remoteLogs, unconfirmed);
+        setLogs(logsRef.current);
+      })
+      .catch((error) => {
+        if (active) show(`לא ניתן לטעון את הלוגים מהשרת: ${error.message}`, '⚠️', 6000);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
+  }, [auth, isSessionLoading, show]);
 
   const addLog = useCallback((actionType, data = {}, skill = null) => {
     const entry = {
@@ -62,28 +75,35 @@ export function LogProvider({ children }) {
       skill,
       data,
     };
-    logsRef.current = [...logsRef.current, entry];
+    logsRef.current = mergeLogs(logsRef.current, [entry]);
     setLogs(logsRef.current);
+
+    const auth = authRef.current;
+    if (
+      auth?.role === Mode.STUDENT
+      || (auth?.role === Mode.RESEARCHER && actionType === LogActionType.ASSESSMENT_SCORE)
+    ) {
+      pendingLogs.current.set(entry.id, entry);
+      apiRequest('/logs', { method: 'POST', body: entry })
+        .then(() => pendingLogs.current.delete(entry.id))
+        .catch((error) => {
+          show(`לא ניתן לשמור אירוע בשרת: ${error.message}`, '⚠️', 6000);
+        });
+    }
     return entry;
-  }, []);
+  }, [show]);
 
   const getLogs = useCallback(() => logsRef.current, []);
 
   const clearLogs = useCallback(() => {
+    pendingLogs.current.clear();
     logsRef.current = [];
     setLogs([]);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } catch (error) {
-        console.warn('Failed to clear logs from localStorage', error);
-      }
-    }
   }, []);
 
   const value = useMemo(
-    () => ({ logs, addLog, getLogs, clearLogs }),
-    [logs, addLog, getLogs, clearLogs],
+    () => ({ logs, isLoading, addLog, getLogs, clearLogs }),
+    [logs, isLoading, addLog, getLogs, clearLogs],
   );
 
   return <LogContext.Provider value={value}>{children}</LogContext.Provider>;

@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { beforeEach, expect, test } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 
 beforeEach(() => {
@@ -8,26 +8,28 @@ beforeEach(() => {
   window.history.replaceState({}, '', '/');
 });
 
-test('student login starts the shared pre-assessment without path selection', () => {
+test('student login starts the shared pre-assessment without path selection', async () => {
   render(<App />);
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
   fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {
     target: { value: 'R01' },
   });
   fireEvent.click(screen.getByRole('button', { name: /התחל\/י בוחן מקדים/ }));
 
-  expect(screen.getByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-  expect(JSON.parse(localStorage.getItem('ctAdapt.session')).activityPath).toBe('renato');
+  expect(globalThis.__burritoTestApi.state.session.activityPath).toBe('renato');
 });
 
-test('pre-assessment collects one draft and the graph, then ends without starting learning', () => {
+test('pre-assessment collects one draft and the graph, then ends without starting learning', async () => {
   render(<App />);
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
   fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {
     target: { value: 'R04' },
   });
   fireEvent.click(screen.getByRole('button', { name: /התחל\/י בוחן מקדים/ }));
 
-  expect(screen.getByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   expect(screen.getByRole('textbox', { name: 'טיוטה' })).toBeInTheDocument();
   expect(screen.queryByLabelText('שם התיבה טיוטה (לא חובה)')).not.toBeInTheDocument();
@@ -48,10 +50,12 @@ test('pre-assessment collects one draft and the graph, then ends without startin
 
   expect(window.location.pathname).toBe('/pre-test/complete');
   expect(screen.getByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
-  const session = JSON.parse(localStorage.getItem('ctAdapt.session'));
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeGreaterThan(0);
+  });
+  const session = globalThis.__burritoTestApi.state.session;
   expect(session.learningStartedAt).toBeNull();
-  expect(session.preAssessmentSubmittedAt).toBeGreaterThan(0);
-  const logs = JSON.parse(localStorage.getItem('ctAdapt.logs'));
+  const logs = globalThis.__burritoTestApi.state.logs;
   const submission = logs.find((entry) => entry.actionType === 'pre_assessment_submit');
   expect(submission.data.graph.grid).toBe(false);
   expect(submission.data.assessment.draft).toBe('טיוטת פתרון לבדיקה');
@@ -70,7 +74,7 @@ test('pre-assessment collects one draft and the graph, then ends without startin
   expect(screen.getByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
 });
 
-test('opening the root path shows login even when a previous phase is stored', () => {
+test('opening the root path shows login without an authenticated server session', async () => {
   localStorage.setItem('ctAdapt.session', JSON.stringify({
     isActive: true,
     studentId: 'R01',
@@ -79,33 +83,84 @@ test('opening the root path shows login even when a previous phase is stored', (
 
   render(<App />);
 
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/login');
-  expect(screen.getByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
 });
 
-test('researcher login opens the dashboard directly', () => {
+test('researcher login opens the dashboard directly', async () => {
   render(<App />);
-  fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {
-    target: { value: 'researcher' },
-  });
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
   fireEvent.change(screen.getByLabelText('כניסה בתור'), {
     target: { value: 'researcher' },
   });
+  fireEvent.change(screen.getByLabelText('שם משתמש'), {
+    target: { value: 'researcher' },
+  });
+  fireEvent.change(screen.getByLabelText('סיסמה'), {
+    target: { value: 'correct horse battery staple' },
+  });
   fireEvent.click(screen.getByRole('button', { name: /פתח\/י לוח בקרה/ }));
 
+  expect(await screen.findByRole('heading', { name: /לוח בקרה/ })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/researcher');
 });
 
-test('first-exam-only route submits the first assessment and ends without learning', () => {
+test('researcher can import browser data once without deleting its local backup', async () => {
+  const legacySession = {
+    sessionId: 'legacy-session',
+    studentId: 'R01',
+    mode: 'student',
+    isActive: true,
+    activityPath: 'renato',
+  };
+  const legacyLogs = [{
+    id: 'legacy-event',
+    timestamp: 100,
+    actionType: 'pre_assessment_submit',
+    data: { sessionId: 'legacy-session', studentId: 'R01' },
+  }];
+  const serializedSession = JSON.stringify(legacySession);
+  localStorage.setItem('ctAdapt.session', serializedSession);
+  localStorage.setItem('ctAdapt.logs', JSON.stringify(legacyLogs));
+  localStorage.setItem(
+    'ctAdapt.serverMigration.id',
+    '7290e6b9-370f-4e31-b79c-1ab11febd90f',
+  );
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+  render(<App />);
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
+  fireEvent.change(screen.getByLabelText('כניסה בתור'), {
+    target: { value: 'researcher' },
+  });
+  fireEvent.change(screen.getByLabelText('שם משתמש'), {
+    target: { value: 'researcher' },
+  });
+  fireEvent.change(screen.getByLabelText('סיסמה'), {
+    target: { value: 'correct horse battery staple' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /פתח\/י לוח בקרה/ }));
+
+  await screen.findByRole('heading', { name: /לוח בקרה/ });
+  fireEvent.click(screen.getByRole('button', { name: 'ייבוא נתונים מקומיים' }));
+  expect(await screen.findByText(/הייבוא הסתיים/)).toBeInTheDocument();
+  expect(localStorage.getItem('ctAdapt.session')).toBe(serializedSession);
+  expect(JSON.parse(localStorage.getItem('ctAdapt.logs'))).toEqual(legacyLogs);
+  expect(screen.queryByRole('button', { name: 'ייבוא נתונים מקומיים' })).not.toBeInTheDocument();
+  confirmSpy.mockRestore();
+});
+
+test('first-exam-only route submits the first assessment and ends without learning', async () => {
   window.history.replaceState({}, '', '/first-exam');
   render(<App />);
 
+  await screen.findByRole('heading', { name: 'מתחילים כאן' });
   fireEvent.change(screen.getByLabelText('קוד תלמיד/ה'), {
     target: { value: 'R02' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'התחל/י את הבחינה' }));
 
-  expect(screen.getByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
   const graphBoard = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
   fireEvent.click(screen.getByRole('button', { name: 'רקע משובץ' }));
   fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
@@ -121,11 +176,14 @@ test('first-exam-only route submits the first assessment and ends without learni
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבחינה' }));
 
   expect(window.location.pathname).toBe('/first-exam/complete');
-  expect(screen.getByRole('heading', { name: 'הבחינה הוגשה' })).toBeInTheDocument();
-  const session = JSON.parse(localStorage.getItem('ctAdapt.session'));
+  expect(await screen.findByRole('heading', { name: 'הבחינה הוגשה' })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeGreaterThan(0);
+  });
+  const session = globalThis.__burritoTestApi.state.session;
   expect(session.assessmentOnly).toBe(true);
   expect(session.learningStartedAt).toBeNull();
-  const submission = JSON.parse(localStorage.getItem('ctAdapt.logs')).find(
+  const submission = globalThis.__burritoTestApi.state.logs.find(
     (entry) => entry.actionType === 'pre_assessment_submit',
   );
   expect(submission.data.graph).toMatchObject({
@@ -134,7 +192,7 @@ test('first-exam-only route submits the first assessment and ends without learni
     graphStrokes: [],
   });
   expect(submission.data.assessment.draft).toBe('טיוטת בחינה');
-  expect(JSON.parse(localStorage.getItem('ctAdapt.logs')).some(
+  expect(globalThis.__burritoTestApi.state.logs.some(
     (entry) => entry.actionType === 'learning_start',
   )).toBe(false);
 
@@ -147,29 +205,30 @@ test('first-exam-only route submits the first assessment and ends without learni
   expect(screen.getByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
 });
 
-test('opening the first-exam URL without a session does not create orphan assessment logs', () => {
+test('opening the first-exam URL without a session does not create orphan assessment logs', async () => {
   window.history.replaceState({}, '', '/first-exam/test');
   render(<App />);
 
-  expect(screen.getByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
-  const logs = JSON.parse(localStorage.getItem('ctAdapt.logs') || '[]');
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+  const logs = globalThis.__burritoTestApi.state.logs;
   expect(logs.some(
     (entry) => entry.actionType === 'pre_assessment_start',
   )).toBe(false);
 });
 
-test('Renato starts with one writing box and allows adding, resizing, and deleting boxes', () => {
-  localStorage.setItem('ctAdapt.session', JSON.stringify({
+test('Renato starts with one writing box and allows adding, resizing, and deleting boxes', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R03', {
     isActive: true,
     studentId: 'R03',
     sessionId: 'session-notebook',
     mode: 'student',
     activityPath: 'renato',
     learningStartedAt: Date.now(),
-  }));
+  });
   window.history.replaceState({}, '', '/renato/domain');
   render(<App />);
 
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
   const page = screen.getByRole('textbox', { name: 'טיוטה' });
   fireEvent.change(page, { target: { value: 'בדיקת נגזרת ותחום' } });
   expect(screen.queryByRole('button', { name: 'מחיקת טיוטה' })).not.toBeInTheDocument();
@@ -260,7 +319,10 @@ test('Renato starts with one writing box and allows adding, resizing, and deleti
   expect(screen.getByRole('textbox', { name: 'טיוטה' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'הסבר משלים' })).not.toBeInTheDocument();
 
-  const savedWorkspace = JSON.parse(localStorage.getItem('ctAdapt.session')).renatoWork.workspace;
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes).toHaveLength(1);
+  });
+  const savedWorkspace = globalThis.__burritoTestApi.state.session.renatoWork.workspace;
   expect(savedWorkspace.boxes).toHaveLength(1);
   expect(savedWorkspace.boxes[0].text).toBe('בדיקת נגזרת ותחום');
   expect(savedWorkspace.text).toBe('בדיקת נגזרת ותחום');

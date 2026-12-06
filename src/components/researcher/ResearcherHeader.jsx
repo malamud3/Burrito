@@ -7,24 +7,46 @@ export default function ResearcherHeader({
   onExportJSON,
   onExportCSV,
   onExportAssessmentScores,
-  onReload,
+  onLogout,
+  onImportLegacyData,
+  migrationStatus,
+  isImporting,
+  logsLoading,
 }) {
   return (
     <header className="app-header">
       <h1>📊 לוח בקרה — חוקר/ת</h1>
       <div className="header-info">
         <AppBadge>{studentId}</AppBadge>
-        <ActionButton tone="outline" size="small" onClick={onExportJSON}>
+        {migrationStatus === 'error' && (
+          <span role="alert">לא ניתן לקרוא את הנתונים המקומיים; הם נשארו ללא שינוי.</span>
+        )}
+        <ActionButton tone="outline" size="small" onClick={onExportJSON} disabled={logsLoading}>
           ⬇️ הורד לוגים
         </ActionButton>
-        <ActionButton tone="outline" size="small" onClick={onExportCSV}>
+        <ActionButton tone="outline" size="small" onClick={onExportCSV} disabled={logsLoading}>
           ⬇️ הורד CSV
         </ActionButton>
-        <ActionButton tone="outline" size="small" onClick={onExportAssessmentScores}>
+        <ActionButton
+          tone="outline"
+          size="small"
+          onClick={onExportAssessmentScores}
+          disabled={logsLoading}
+        >
           ⬇️ הורד ציוני בוחנים
         </ActionButton>
-        <ActionButton tone="outline" size="small" onClick={onReload}>
-          ↺ משתתף/ת חדש/ה
+        {migrationStatus === 'available' && (
+          <ActionButton
+            tone="outline"
+            size="small"
+            onClick={onImportLegacyData}
+            disabled={isImporting}
+          >
+            {isImporting ? 'מייבא נתונים...' : 'ייבוא נתונים מקומיים'}
+          </ActionButton>
+        )}
+        <ActionButton tone="outline" size="small" onClick={onLogout}>
+          התנתקות
         </ActionButton>
       </div>
     </header>

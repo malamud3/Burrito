@@ -7,13 +7,19 @@ import React, {
   createContext,
   useContext,
   useReducer,
-  useCallback,
   useMemo,
   useEffect,
+  useRef,
+  useState,
 } from 'react';
-import { generateId } from '../core/utils/idGenerator';
-import { createSessionStorageInitializer, saveSession } from '../services/SessionStorage';
-import { sessionReducer } from '../core/session/sessionState';
+import { Mode } from '../core/types/enums';
+import {
+  createInitialSessionState,
+  normalizeSessionState,
+  sessionReducer,
+} from '../core/session/sessionState';
+import { apiRequest, ApiError } from '../services/apiClient';
+import { useNotification } from './NotificationContext';
 
 const SessionContext = createContext(null);
 
@@ -21,22 +27,121 @@ export function SessionProvider({ children }) {
   const [state, dispatch] = useReducer(
     sessionReducer,
     undefined,
-    createSessionStorageInitializer,
+    createInitialSessionState,
   );
+  const [auth, setAuth] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const { show } = useNotification();
+  const saveErrorShown = useRef(false);
 
   useEffect(() => {
-    saveSession(state);
-  }, [state]);
+    let active = true;
+    apiRequest('/auth/me')
+      .then(({ user, session: storedSession, sessionId, assessmentOnly }) => {
+        if (!active || !user) return;
+        if (user.role === Mode.STUDENT) {
+          const restored = storedSession?.sessionId
+            ? normalizeSessionState(storedSession)
+            : createInitialSessionState();
+          dispatch({
+            type: 'HYDRATE_SESSION',
+            payload: {
+              ...restored,
+              studentId: user.participantCode,
+              sessionId,
+              mode: Mode.STUDENT,
+              assessmentOnly: assessmentOnly === true,
+              isActive: true,
+            },
+          });
+        } else {
+          dispatch({
+            type: 'HYDRATE_SESSION',
+            payload: {
+              ...createInitialSessionState(),
+              studentId: user.username,
+              mode: Mode.RESEARCHER,
+              isActive: true,
+            },
+          });
+        }
+        setAuth(user);
+      })
+      .catch((error) => {
+        if (error instanceof ApiError && error.status === 401) return;
+        if (active) show(`לא ניתן לטעון את הסשן מהשרת: ${error.message}`, '⚠️', 6000);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [show]);
+
+  useEffect(() => {
+    if (isLoading || auth?.role !== Mode.STUDENT || !state.sessionId) return undefined;
+    const timer = setTimeout(() => {
+      apiRequest('/session', {
+        method: 'PUT',
+        body: { session: state },
+      })
+        .then(() => {
+          saveErrorShown.current = false;
+        })
+        .catch((error) => {
+          if (!saveErrorShown.current) {
+            show(`לא ניתן לשמור את הסשן בשרת: ${error.message}`, '⚠️', 6000);
+            saveErrorShown.current = true;
+          }
+        });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [auth, isLoading, show, state]);
 
   const actions = useMemo(
     () => ({
-      initSession: (studentId, _activityPath, mode, assessmentOnly = false) => {
-        const sessionId = generateId('session');
-        dispatch({
-          type: 'INIT_SESSION',
-          payload: { studentId, sessionId, mode, assessmentOnly: assessmentOnly === true },
+      login: async ({ mode, studentId, username, password, assessmentOnly = false }) => {
+        const credentials = mode === Mode.RESEARCHER
+          ? { role: Mode.RESEARCHER, username, password }
+          : { role: Mode.STUDENT, code: studentId, assessmentOnly: assessmentOnly === true };
+        const result = await apiRequest('/auth/login', {
+          method: 'POST',
+          body: credentials,
         });
-        return sessionId;
+        let nextState;
+        if (mode === Mode.STUDENT) {
+          nextState = {
+            ...createInitialSessionState(),
+            studentId: result.user.participantCode,
+            sessionId: result.sessionId,
+            mode: Mode.STUDENT,
+            assessmentOnly: result.assessmentOnly === true,
+            isActive: true,
+            startTime: Date.now(),
+          };
+          await apiRequest('/session', {
+            method: 'PUT',
+            body: { session: nextState },
+          });
+        } else {
+          nextState = {
+            ...createInitialSessionState(),
+            studentId: result.user.username,
+            mode: Mode.RESEARCHER,
+            isActive: true,
+            startTime: Date.now(),
+          };
+        }
+        dispatch({ type: 'HYDRATE_SESSION', payload: nextState });
+        setAuth(result.user);
+        setIsLoading(false);
+        return result;
+      },
+      logout: async () => {
+        await apiRequest('/auth/logout', { method: 'POST' });
+        setAuth(null);
+        dispatch({ type: 'RESET_SESSION' });
       },
       setAnswer: (key, value) =>
         dispatch({ type: 'SET_ANSWER', payload: { key, value } }),
@@ -77,7 +182,10 @@ export function SessionProvider({ children }) {
     [],
   );
 
-  const value = useMemo(() => ({ session: state, ...actions }), [state, actions]);
+  const value = useMemo(
+    () => ({ session: state, auth, isLoading, ...actions }),
+    [state, auth, isLoading, actions],
+  );
 
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

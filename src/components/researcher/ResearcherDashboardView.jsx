@@ -15,7 +15,11 @@ export default function ResearcherDashboardView({
   onExportJSON,
   onExportCSV,
   onExportAssessmentScores,
-  onReload,
+  onLogout,
+  onImportLegacyData,
+  migrationStatus,
+  isImporting,
+  logsLoading,
 }) {
   return (
     <LearningScreen wide className="dashboard-screen">
@@ -24,7 +28,11 @@ export default function ResearcherDashboardView({
         onExportJSON={onExportJSON}
         onExportCSV={onExportCSV}
         onExportAssessmentScores={onExportAssessmentScores}
-        onReload={onReload}
+        onLogout={onLogout}
+        onImportLegacyData={onImportLegacyData}
+        migrationStatus={migrationStatus}
+        isImporting={isImporting}
+        logsLoading={logsLoading}
       />
       <div className="dashboard-grid">
         {stats.map((stat) => (
@@ -32,8 +40,7 @@ export default function ResearcherDashboardView({
         ))}
       </div>
       <p className="study-protocol-note">
-        הנתונים וההקצאות נשמרים בדפדפן זה. ייצאו גיבוי לפני ניקוי נתוני הדפדפן;
-        כל סשני המשתתפים נשמרים יחד בלוגים.
+        נתוני המשתתפים נשמרים במסד הנתונים המרכזי. הורידו גיבוי לפני שימוש או שיתוף של נתוני המחקר.
       </p>
       <SegmentedTabs
         tabs={tabs}
@@ -41,7 +48,9 @@ export default function ResearcherDashboardView({
         onChange={onTabChange}
         aria-label="לשוניות לוח הבקרה"
       />
-      <ResearcherTabContent activeTab={activeTab} logs={logs} />
+      {logsLoading
+        ? <p role="status">טוען נתונים מהשרת...</p>
+        : <ResearcherTabContent activeTab={activeTab} logs={logs} />}
     </LearningScreen>
   );
 }

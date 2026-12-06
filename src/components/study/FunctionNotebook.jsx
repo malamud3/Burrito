@@ -1,29 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { generateId } from '../../core/utils/idGenerator';
-
-const MATH_SYMBOL_GROUPS = [
-  {
-    id: 'operations',
-    label: 'פעולות',
-    ariaLabel: 'פעולות חשבון',
-    symbols: [
-      { value: '+', name: 'פלוס' },
-      { value: '-', name: 'מינוס' },
-      { value: '/', name: 'חילוק' },
-      { value: '*', name: 'כפל' },
-    ],
-  },
-  {
-    id: 'expressions',
-    label: 'תבניות',
-    ariaLabel: 'תבניות פונקציה',
-    symbols: [
-      { value: 'x=', name: 'x שווה' },
-      { value: 'h(x)=', name: 'h של x שווה' },
-      { value: "h'(x)=", name: "נגזרת h של x שווה" },
-    ],
-  },
-];
+import FunctionNotebookToolbar from './FunctionNotebookToolbar';
 
 function getNextBoxLabel(boxes) {
   const existingLabels = new Set(boxes.map(({ label }) => label));
@@ -46,14 +23,7 @@ export default function FunctionNotebook({
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const textareas = useRef(new Map());
   const savedSelections = useRef(new Map());
-  const numeratorInputs = useRef(new Map());
-  const denominatorInputs = useRef(new Map());
   const [fractionBoxId, setFractionBoxId] = useState(null);
-  const [fractionValuesByBox, setFractionValuesByBox] = useState({});
-
-  useEffect(() => {
-    if (fractionBoxId) numeratorInputs.current.get(fractionBoxId)?.focus();
-  }, [fractionBoxId]);
 
   const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
     const text = nextBoxes
@@ -142,28 +112,6 @@ export default function FunctionNotebook({
     }
   };
 
-  const updateFractionPart = (boxId, part, value) => {
-    setFractionValuesByBox((currentValues) => ({
-      ...currentValues,
-      [boxId]: {
-        numerator: currentValues[boxId]?.numerator || '',
-        denominator: currentValues[boxId]?.denominator || '',
-        [part]: value,
-      },
-    }));
-  };
-
-  const insertFraction = (boxId) => {
-    const { numerator = '', denominator = '' } = fractionValuesByBox[boxId] || {};
-    if (!numerator.trim() || !denominator.trim()) return;
-    insertText(boxId, `(${numerator.trim()})/(${denominator.trim()})`);
-    setFractionValuesByBox((currentValues) => ({
-      ...currentValues,
-      [boxId]: { numerator: '', denominator: '' },
-    }));
-    setFractionBoxId(null);
-  };
-
   const saveBoxSize = (boxId, event) => {
     const box = boxes.find((item) => item.id === boxId);
     if (!box) return;
@@ -204,8 +152,6 @@ export default function FunctionNotebook({
             const isDraftBox = box.label === 'טיוטה';
             const displayName = getDisplayName(box);
             const nameFieldId = `notebook-name-${box.id}`;
-            const fractionEditorId = `notebook-fraction-${box.id}`;
-            const fractionValues = fractionValuesByBox[box.id] || {};
             const isFractionEditorOpen = fractionBoxId === box.id;
             return (
               <section
@@ -254,137 +200,17 @@ export default function FunctionNotebook({
                     </button>
                   )}
                 </header>
-                <div
-                  className="function-notebook-symbol-tools"
-                  role="group"
-                  aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
-                >
-                  {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, symbols }) => (
-                    <div
-                      key={id}
-                      className="function-notebook-math-group"
-                      role="group"
-                      aria-label={`${ariaLabel} לתיבה ${displayName}`}
-                    >
-                      <span className="function-notebook-symbol-label">{label}</span>
-                      {symbols.map(({ value, name }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          className={`function-notebook-symbol-button${value.length > 1 ? ' is-expression' : ''}`}
-                          dir="ltr"
-                          aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => insertText(box.id, value)}
-                        >
-                          {value}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                  <div
-                    className="function-notebook-fraction-tools"
-                    role="group"
-                    aria-label={`כלי שברים לתיבה ${displayName}`}
-                  >
-                    <span className="function-notebook-symbol-label">שבר</span>
-                    <button
-                      type="button"
-                      className="function-notebook-symbol-button function-notebook-fraction-trigger"
-                      dir="ltr"
-                      aria-label={`${isFractionEditorOpen ? 'סגירת' : 'פתיחת'} עורך שבר לתיבה ${displayName}`}
-                      aria-expanded={isFractionEditorOpen}
-                      aria-controls={fractionEditorId}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => setFractionBoxId(
-                        isFractionEditorOpen ? null : box.id,
-                      )}
-                    >
-                      <span className="function-notebook-fraction-glyph" aria-hidden="true">
-                        <span>a</span>
-                        <span className="function-notebook-fraction-glyph-bar" />
-                        <span>b</span>
-                      </span>
-                    </button>
-                  </div>
-                </div>
-                <div
-                  id={fractionEditorId}
-                  className="function-notebook-fraction-builder"
-                  role="group"
-                  aria-label={`בניית שבר לתיבה ${displayName}`}
-                  hidden={!isFractionEditorOpen}
-                >
-                  <div className="function-notebook-fraction-fields">
-                    <label>
-                      <span>מונה (למעלה)</span>
-                      <input
-                        ref={(element) => {
-                          if (element) numeratorInputs.current.set(box.id, element);
-                          else numeratorInputs.current.delete(box.id);
-                        }}
-                        type="text"
-                        dir="auto"
-                        value={fractionValues.numerator || ''}
-                        aria-label={`מונה לתיבה ${displayName}`}
-                        placeholder="למשל: x + 1"
-                        onFocus={() => selectBox(box.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === 'ArrowDown') {
-                            event.preventDefault();
-                            denominatorInputs.current.get(box.id)?.focus();
-                          }
-                        }}
-                        onChange={(event) => updateFractionPart(
-                          box.id,
-                          'numerator',
-                          event.target.value,
-                        )}
-                      />
-                    </label>
-                    <span className="function-notebook-fraction-bar" aria-hidden="true" />
-                    <label>
-                      <span>מכנה (למטה)</span>
-                      <input
-                        ref={(element) => {
-                          if (element) denominatorInputs.current.set(box.id, element);
-                          else denominatorInputs.current.delete(box.id);
-                        }}
-                        type="text"
-                        dir="auto"
-                        value={fractionValues.denominator || ''}
-                        aria-label={`מכנה לתיבה ${displayName}`}
-                        placeholder="למשל: x - 2"
-                        onFocus={() => selectBox(box.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'ArrowUp') {
-                            event.preventDefault();
-                            numeratorInputs.current.get(box.id)?.focus();
-                          } else if (event.key === 'Enter') {
-                            event.preventDefault();
-                            insertFraction(box.id);
-                          }
-                        }}
-                        onChange={(event) => updateFractionPart(
-                          box.id,
-                          'denominator',
-                          event.target.value,
-                        )}
-                      />
-                    </label>
-                  </div>
-                  <p className="function-notebook-fraction-help">
-                    Enter עובר מהמונה למכנה; Enter נוסף מוסיף את השבר.
-                  </p>
-                  <button
-                    type="button"
-                    className="function-notebook-fraction-insert"
-                    disabled={!fractionValues.numerator?.trim() || !fractionValues.denominator?.trim()}
-                    onClick={() => insertFraction(box.id)}
-                  >
-                    הוספת השבר לתשובה
-                  </button>
-                </div>
+                <FunctionNotebookToolbar
+                  boxId={box.id}
+                  displayName={displayName}
+                  fractionEditorOpen={isFractionEditorOpen}
+                  onCloseFractionEditor={() => setFractionBoxId(null)}
+                  onInsertText={(text) => insertText(box.id, text)}
+                  onSelectBox={() => selectBox(box.id)}
+                  onToggleFractionEditor={() => setFractionBoxId(
+                    isFractionEditorOpen ? null : box.id,
+                  )}
+                />
                 <textarea
                   ref={(element) => {
                     if (element) textareas.current.set(box.id, element);

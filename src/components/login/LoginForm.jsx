@@ -13,10 +13,15 @@ const MODE_OPTIONS = [
 
 export default function LoginForm({
   studentId,
+  username,
+  password,
   mode,
   onStudentIdChange,
+  onUsernameChange,
+  onPasswordChange,
   onModeChange,
   onStart,
+  isStarting,
 }) {
   return (
     <section className="card login-card" aria-labelledby="login-form-title">
@@ -28,18 +33,6 @@ export default function LoginForm({
         הזינו קוד כדי להתחיל את הבוחן המקדים.
       </p>
 
-      <TextInputField
-        id="student-id"
-        className="login-field login-id-field"
-        label="קוד תלמיד/ה"
-        type="text"
-        dir="auto"
-        value={studentId}
-        onChange={onStudentIdChange}
-        onKeyDown={(event) => event.key === 'Enter' && onStart()}
-        placeholder="הכנס קוד משתתף/ת"
-      />
-
       <SelectField
         id="mode"
         className="login-field login-mode-field"
@@ -49,12 +42,48 @@ export default function LoginForm({
         onChange={onModeChange}
       />
 
-      {mode === Mode.STUDENT && (
-        <LoginResearchNotice />
+      {mode === Mode.STUDENT ? (
+        <>
+          <TextInputField
+            id="student-id"
+            className="login-field login-id-field"
+            label="קוד תלמיד/ה"
+            type="text"
+            dir="auto"
+            value={studentId}
+            onChange={onStudentIdChange}
+            onKeyDown={(event) => event.key === 'Enter' && onStart()}
+            placeholder="הכנס קוד משתתף/ת"
+          />
+          <LoginResearchNotice />
+        </>
+      ) : (
+        <>
+          <TextInputField
+            id="researcher-username"
+            className="login-field"
+            label="שם משתמש"
+            type="text"
+            autoComplete="username"
+            value={username}
+            onChange={onUsernameChange}
+            onKeyDown={(event) => event.key === 'Enter' && onStart()}
+          />
+          <TextInputField
+            id="researcher-password"
+            className="login-field"
+            label="סיסמה"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={onPasswordChange}
+            onKeyDown={(event) => event.key === 'Enter' && onStart()}
+          />
+        </>
       )}
 
       <ScreenActions className="login-actions">
-        <ActionButton onClick={onStart}>
+        <ActionButton onClick={onStart} disabled={isStarting}>
           {mode === Mode.STUDENT ? 'התחל/י בוחן מקדים' : 'פתח/י לוח בקרה'}
         </ActionButton>
       </ScreenActions>

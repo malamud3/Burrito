@@ -20,9 +20,12 @@ export const createInitialSessionState = () => ({
   graphWork: {
     grid: true,
     graphStrokes: [],
+    graphStrokeStyles: [],
+    graphStrokeColors: [],
+    graphStrokeStyle: 'solid',
+    graphStrokeColor: 'rust',
     drawMode: false,
     graphMarkers: false,
-    graphAsymptoteStyle: 'dashed',
   },
   answers: {
     main: '',
@@ -97,9 +100,12 @@ export const createInitialSessionState = () => ({
     },
     grid: true,
     graphStrokes: [],
+    graphStrokeStyles: [],
+    graphStrokeColors: [],
+    graphStrokeStyle: 'solid',
+    graphStrokeColor: 'rust',
     drawMode: false,
     graphMarkers: false,
-    graphAsymptoteStyle: 'dashed',
     drawnDomains: { 1: false, 2: false, 3: false, 4: false },
     signBehavior: '',
   },
@@ -110,6 +116,45 @@ export function normalizeSessionState(parsed) {
 
   const initial = createInitialSessionState();
   const savedWorkspace = parsed.renatoWork?.workspace || {};
+  const parsedGraphWork = parsed.graphWork || {};
+  const {
+    graphAsymptoteStyle: legacyGraphStrokeStyle,
+    ...savedGraphWork
+  } = parsedGraphWork;
+  const graphStrokes = Array.isArray(parsedGraphWork.graphStrokes)
+    ? parsedGraphWork.graphStrokes
+    : (Array.isArray(parsed.renatoWork?.graphStrokes)
+      ? parsed.renatoWork.graphStrokes
+      : initial.graphWork.graphStrokes);
+  const savedGraphStrokeStyles = Array.isArray(parsedGraphWork.graphStrokeStyles)
+    ? parsedGraphWork.graphStrokeStyles
+    : parsed.renatoWork?.graphStrokeStyles;
+  const graphStrokeStyles = graphStrokes.map((_, index) => (
+    savedGraphStrokeStyles?.[index] === 'dashed' ? 'dashed' : 'solid'
+  ));
+  const savedGraphStrokeColors = Array.isArray(parsedGraphWork.graphStrokeColors)
+    ? parsedGraphWork.graphStrokeColors
+    : parsed.renatoWork?.graphStrokeColors;
+  const graphStrokeColors = graphStrokes.map((_, index) => (
+    savedGraphStrokeColors?.[index] || 'rust'
+  ));
+  const savedStrokeStyle = savedGraphWork.graphStrokeStyle
+    ?? legacyGraphStrokeStyle
+    ?? parsed.renatoWork?.graphStrokeStyle
+    ?? parsed.renatoWork?.graphAsymptoteStyle;
+  const graphStrokeStyle = savedStrokeStyle === 'dashed' ? 'dashed' : 'solid';
+  const graphStrokeColor = savedGraphWork.graphStrokeColor
+    ?? parsed.renatoWork?.graphStrokeColor
+    ?? 'rust';
+  const renatoGraphStrokes = Array.isArray(parsed.renatoWork?.graphStrokes)
+    ? parsed.renatoWork.graphStrokes
+    : initial.renatoWork.graphStrokes;
+  const renatoGraphStrokeStyles = renatoGraphStrokes.map((_, index) => (
+    parsed.renatoWork?.graphStrokeStyles?.[index] === 'dashed' ? 'dashed' : 'solid'
+  ));
+  const renatoGraphStrokeColors = renatoGraphStrokes.map((_, index) => (
+    parsed.renatoWork?.graphStrokeColors?.[index] || 'rust'
+  ));
   const legacyNotebookEntries = [
     ['תחום ההגדרה', parsed.renatoWork?.cards?.domain?.answer],
     ['נגזרת', parsed.renatoWork?.cards?.extrema?.derivative],
@@ -242,12 +287,12 @@ export function normalizeSessionState(parsed) {
     activityPath: ActivityPath.RENATO,
     graphWork: {
       ...initial.graphWork,
-      ...(parsed.graphWork || {}),
-      graphStrokes: Array.isArray(parsed.graphWork?.graphStrokes)
-        ? parsed.graphWork.graphStrokes
-        : (Array.isArray(parsed.renatoWork?.graphStrokes)
-          ? parsed.renatoWork.graphStrokes
-          : initial.graphWork.graphStrokes),
+      ...savedGraphWork,
+      graphStrokeStyle,
+      graphStrokeStyles,
+      graphStrokeColor,
+      graphStrokeColors,
+      graphStrokes,
     },
     answers: { ...initial.answers, ...(parsed.answers || {}) },
     transferAssessment: {
@@ -286,8 +331,12 @@ export function normalizeSessionState(parsed) {
     renatoWork: {
       ...initial.renatoWork,
       ...Object.fromEntries(
-        Object.entries(parsed.renatoWork || {}).filter(([key]) => key !== 'table'),
+        Object.entries(parsed.renatoWork || {}).filter(
+          ([key]) => key !== 'table' && key !== 'graphAsymptoteStyle',
+        ),
       ),
+      graphStrokeStyle,
+      graphStrokeColor,
       workspace: {
         text: migratedNotebookText,
         pageHeight: notebookBoxes[0].height,
@@ -318,9 +367,9 @@ export function normalizeSessionState(parsed) {
         ...initial.renatoWork.drawnDomains,
         ...(parsed.renatoWork?.drawnDomains || {}),
       },
-      graphStrokes: Array.isArray(parsed.renatoWork?.graphStrokes)
-        ? parsed.renatoWork.graphStrokes
-        : initial.renatoWork.graphStrokes,
+      graphStrokes: renatoGraphStrokes,
+      graphStrokeStyles: renatoGraphStrokeStyles,
+      graphStrokeColors: renatoGraphStrokeColors,
     },
   };
 }
@@ -335,6 +384,8 @@ const updateTool = (state, tool, patch) => ({
 
 export function sessionReducer(state, action) {
   switch (action.type) {
+    case 'HYDRATE_SESSION':
+      return { ...createInitialSessionState(), ...action.payload };
     case 'INIT_SESSION':
       return {
         ...createInitialSessionState(),

@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
 import { useLogContext } from '../../context/LogContext';
+import { useNotification } from '../../context/NotificationContext';
 import { useLogExport } from '../../hooks/useLogExport';
 import { computeLearningDurations, computeSessionSummary } from '../../services/LogAnalyticsService';
 import { LogActionType } from '../../core/types/enums';
-import { PHASE_STORAGE_KEY } from '../../context/PhaseContext';
-import { SESSION_STORAGE_KEY } from '../../services/SessionStorage';
 import { formatTime } from '../../core/utils/timeFormatter';
+import {
+  getLegacyMigrationStatus,
+  migrateLegacyData,
+} from '../../services/LegacyDataMigration';
 import ResearcherDashboardView from '../researcher/ResearcherDashboardView';
 
 const TABS = [
@@ -16,18 +19,42 @@ const TABS = [
 ];
 
 export default function ResearcherDashboard() {
-  const { session, resetSession } = useSessionContext();
-  const { logs } = useLogContext();
+  const { session, logout } = useSessionContext();
+  const { logs, isLoading: logsLoading } = useLogContext();
+  const { show } = useNotification();
   const { exportJSON, exportCSV, exportAssessmentScoresCSV } = useLogExport();
   const [activeTab, setActiveTab] = useState('log');
+  const [migrationStatus, setMigrationStatus] = useState(getLegacyMigrationStatus);
+  const [isImporting, setIsImporting] = useState(false);
 
   const summary = useMemo(() => computeSessionSummary(logs), [logs]);
 
-  const handleReload = () => {
-    resetSession();
-    window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    window.localStorage.removeItem(PHASE_STORAGE_KEY);
-    window.location.reload();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      show(`לא ניתן להתנתק: ${error.message}`, '⚠️', 6000);
+    }
+  };
+
+  const handleImportLegacyData = async () => {
+    if (!window.confirm(
+      'לייבא את הסשן והלוגים המקומיים למסד הנתונים? המידע המקומי יישאר בדפדפן כגיבוי.',
+    )) return;
+    setIsImporting(true);
+    try {
+      const result = await migrateLegacyData();
+      setMigrationStatus(getLegacyMigrationStatus());
+      show(
+        `הייבוא הסתיים: ${result.importedEvents} אירועים ו-${result.importedSessions} סשנים.`,
+        '✅',
+        6000,
+      );
+    } catch (error) {
+      show(`ייבוא הנתונים נכשל: ${error.message}`, '⚠️', 6000);
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const participantCount = new Set(
@@ -58,7 +85,11 @@ export default function ResearcherDashboard() {
       onExportJSON={exportJSON}
       onExportCSV={exportCSV}
       onExportAssessmentScores={exportAssessmentScoresCSV}
-      onReload={handleReload}
+      onLogout={handleLogout}
+      onImportLegacyData={handleImportLegacyData}
+      migrationStatus={migrationStatus}
+      isImporting={isImporting}
+      logsLoading={logsLoading}
     />
   );
 }

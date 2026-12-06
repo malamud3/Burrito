@@ -2,7 +2,11 @@ import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
 import { usePhaseContext } from '../context/PhaseContext';
-import { Phase } from '../core/types/enums';
+import { Mode, Phase } from '../core/types/enums';
+import {
+  FIRST_EXAM_ONLY_PATHS,
+  PRE_ASSESSMENT_COMPLETION_PATH,
+} from '../core/constants/routes';
 import { getPathForPhase } from '../coordinator/phaseCoordinator';
 import AppHeader from '../components/layout/AppHeader';
 import LearningTimeoutController from './LearningTimeoutController';
@@ -16,11 +20,27 @@ import {
 } from './routeConfig';
 
 export default function AppRouter() {
-  const { session } = useSessionContext();
+  const { session, isLoading } = useSessionContext();
   const { currentPhase } = usePhaseContext();
-  const rootPath = session.isActive
-    ? getPathForPhase(currentPhase)
-    : getPathForPhase(Phase.LOGIN);
+  const rootPath = !session.isActive
+    ? getPathForPhase(Phase.LOGIN)
+    : session.mode === Mode.RESEARCHER
+      ? getPathForPhase(Phase.DASHBOARD)
+      : session.assessmentOnly
+        ? (session.preAssessmentSubmittedAt
+          ? FIRST_EXAM_ONLY_PATHS.COMPLETION
+          : FIRST_EXAM_ONLY_PATHS.EXAM)
+        : session.preAssessmentSubmittedAt
+          ? PRE_ASSESSMENT_COMPLETION_PATH
+          : getPathForPhase(currentPhase === Phase.LOGIN ? Phase.PRE_ASSESSMENT : currentPhase);
+
+  if (isLoading) {
+    return (
+      <main className="app-shell" aria-busy="true">
+        <p role="status">מתחבר לשרת...</p>
+      </main>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -46,7 +66,7 @@ export default function AppRouter() {
         {LEGACY_REDIRECTS.map(({ path, to }) => (
           <Route key={path} path={path} element={<Navigate to={to} replace />} />
         ))}
-        <Route path="/" element={<Navigate to={getPathForPhase(Phase.LOGIN)} replace />} />
+        <Route path="/" element={<Navigate to={rootPath} replace />} />
         <Route path="*" element={<Navigate to={rootPath} replace />} />
       </Routes>
     </div>

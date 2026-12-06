@@ -16,11 +16,11 @@ export default function AppProviders({ children }) {
     <AppThemeProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <NotificationProvider>
-          <LogProvider>
-            <SessionProvider>
+          <SessionProvider>
+            <LogProvider>
               <PhaseProvider>{children}</PhaseProvider>
-            </SessionProvider>
-          </LogProvider>
+            </LogProvider>
+          </SessionProvider>
         </NotificationProvider>
       </BrowserRouter>
     </AppThemeProvider>

@@ -1767,10 +1767,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .renato-solve-button:hover { filter: brightness(0.92); }
 .renato-secondary-button:hover, .renato-domain-button:hover { border-color: #a7b9a1; background: #eef2e9; color: #405e49; }
-.renato-help-button:focus-visible {
-    outline: 3px solid rgba(85, 116, 94, 0.3);
-    outline-offset: 2px;
-}
+
 .renato-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .renato-panel-heading h2 { margin: 0 0 3px; }
 .renato-panel-heading p { color: var(--text2); font-size: 0.76rem; line-height: 1.5; }
@@ -1808,12 +1805,92 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-sign-helper-content p { margin: 0; }
 .renato-sign-helper-content p[dir="ltr"] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; }
 .renato-graph-controls { display: flex; flex-wrap: wrap; gap: 7px; }
-.renato-plot-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 12px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: #f4f1e8; }
-.renato-plot-steps > span { color: var(--text2); font-size: 0.76rem; font-weight: 650; }
+.renato-plot-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #f4f1e8;
+}
+/* לא רלוונטי לשלב זה: תוויות ישירות הוחלפו בקבוצות כלים נפרדות.
+.renato-plot-steps > span {
+    color: var(--text2);
+    font-size: 0.76rem;
+    font-weight: 650;
+}
+*/
+.renato-graph-drawing-actions {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+.renato-graph-color-picker {
+    display: flex;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid #e3ded2;
+    border-radius: 10px;
+    background: #faf9f5;
+}
+.renato-graph-color-label {
+    flex: 0 0 auto;
+    margin-inline-end: 2px;
+    color: var(--text2);
+    font-size: 0.76rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+.renato-graph-color-button {
+    display: inline-flex;
+    min-height: 42px;
+    min-width: 68px;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid #d5d0c4;
+    border-radius: 9px;
+    background: #f8f6ef;
+    color: #494840;
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.renato-graph-color-button.is-selected {
+    border-color: #55745e;
+    background: #e6ede3;
+    color: #334f39;
+}
+.renato-graph-color-button:focus-visible {
+    outline: 3px solid rgba(85, 116, 94, 0.3);
+    outline-offset: 2px;
+}
+.renato-graph-color-swatch {
+    display: grid;
+    width: 15px;
+    height: 15px;
+    flex: 0 0 15px;
+    place-items: center;
+    border: 1px solid rgba(38, 42, 37, 0.2);
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1;
+}
 .renato-domain-button { min-height: 34px; padding: 5px 9px; font-size: 0.74rem; }
 .renato-domain-button.is-selected { border-color: #55745e; background: #55745e; color: #fff; }
-.renato-help-button { margin-inline-start: auto; border: 0; background: transparent; color: #49664f; cursor: pointer; font: inherit; font-size: 0.76rem; text-decoration: underline; }
-.renato-crossing-note { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #e5d8c1; border-radius: 9px; background: #f5f0e2; color: #514f47; font-size: 0.82rem; }
 .renato-drawing-board { touch-action: auto; cursor: default; }
 .renato-grid-line { stroke: #e8e5dc; }
 .renato-grid-major-line { fill: none; stroke: #d3d0c5; stroke-width: 1.2; }
@@ -1952,9 +2029,8 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-drawing-board { border-radius: 12px; }
 .renato-domain-link { background: #f8f6ef; }
 .renato-sign-helper-content, .renato-plot-steps { border-color: #e2ded3; background: #f4f1e8; }
-.renato-plot-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.renato-plot-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .renato-plot-steps > * { min-width: 0; }
-.renato-plot-steps > .renato-help-button { grid-column: 1 / -1; justify-self: start; }
 .renato-drawing-board { direction: ltr; cursor: default; }
 .renato-drawing-board.is-drawing { cursor: crosshair; touch-action: none; }
 .renato-student-stroke {
@@ -1966,6 +2042,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     pointer-events: none;
 }
 .renato-student-stroke.is-draft { stroke-width: 5; }
+.renato-student-stroke.is-dashed { stroke-dasharray: 8 6; }
 .renato-drawing-hint { margin: 8px 2px 0; color: var(--text2); font-size: 0.78rem; }
 
 @media (max-width: 560px) {
@@ -1974,7 +2051,9 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .renato-panel-heading { flex-direction: column; }
     .renato-panel-heading > .renato-secondary-button { width: 100%; }
     .renato-domain-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .renato-help-button { margin-inline-start: 0; }
+    .renato-graph-color-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+    .renato-graph-color-label { grid-column: 1 / -1; }
+    .renato-graph-color-button { min-width: 0; flex: initial; padding-inline: 5px; }
 }
 @media (max-width: 860px) {
     .renato-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cards" "results"; }
@@ -1983,7 +2062,8 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 @media (max-width: 720px) {
     .renato-function { align-items: flex-start; flex-direction: column; gap: 8px; }
     .renato-function-expression { flex-wrap: wrap; }
-    .renato-plot-steps { display: flex; }
+    .renato-plot-steps { grid-template-columns: minmax(0, 1fr); }
+    .renato-graph-color-picker { width: 100%; }
     .renato-table { min-width: 900px; table-layout: auto; }
     .renato-table th, .renato-table td { min-width: 78px; }
 }

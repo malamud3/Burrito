@@ -1,50 +1,62 @@
 import React, { useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
-import { LogActionType, Mode } from '../../core/types/enums';
+import { Mode } from '../../core/types/enums';
 import LoginView from '../login/LoginView';
 
 export default function LoginScreen() {
   const [studentId, setStudentId] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [mode, setMode] = useState(Mode.STUDENT);
-  const { initSession } = useSessionContext();
-  const { addLog } = useLogContext();
+  const [isStarting, setIsStarting] = useState(false);
+  const { login } = useSessionContext();
   const { goToPreAssessment, goToDashboard } = usePhaseNavigation();
   const { show } = useNotification();
 
-  const handleStart = () => {
-    if (!studentId.trim()) return show('נא להזין קוד תלמיד/ה', '⚠️');
-    const participantId = studentId.trim();
-    const sessionId = initSession(
-      participantId,
-      'renato',
-      mode,
-      null,
-    );
-
-    if (mode === Mode.RESEARCHER) {
-      addLog(LogActionType.ACTIVITY_START, {
-        schemaVersion: 1,
-        studentId: participantId,
-        sessionId,
-        activityPath: null,
+  const handleStart = async () => {
+    if (mode === Mode.STUDENT && !studentId.trim()) {
+      show('נא להזין קוד תלמיד/ה', '⚠️');
+      return;
+    }
+    if (mode === Mode.RESEARCHER && (!username.trim() || !password)) {
+      show('נא להזין שם משתמש וסיסמה', '⚠️');
+      return;
+    }
+    setIsStarting(true);
+    try {
+      await login({
         mode,
+        studentId: studentId.trim(),
+        username: username.trim(),
+        password,
       });
-      goToDashboard();
-    } else goToPreAssessment();
-
-    return show('הפגישה החלה. בהצלחה!', '🚀');
+      if (mode === Mode.RESEARCHER) {
+        goToDashboard();
+      } else {
+        goToPreAssessment();
+      }
+      show('הפגישה החלה. בהצלחה!', '🚀');
+    } catch (error) {
+      show(error.message, '⚠️', 6000);
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   return (
     <LoginView
       studentId={studentId}
+      username={username}
+      password={password}
       mode={mode}
       onStudentIdChange={setStudentId}
+      onUsernameChange={setUsername}
+      onPasswordChange={setPassword}
       onModeChange={setMode}
       onStart={handleStart}
+      isStarting={isStarting}
     />
   );
 }

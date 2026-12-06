@@ -2,16 +2,31 @@ import React, { useRef, useState } from 'react';
 
 const GRAPH_WIDTH = 700;
 const GRAPH_HEIGHT = 420;
+const DEFAULT_STROKE_COLOR = 'rust';
+const GRAPH_STROKE_COLORS = [
+  { id: 'rust', label: 'חום', value: '#b35d3d' },
+  { id: 'blue', label: 'כחול', value: '#315f9b' },
+  { id: 'green', label: 'ירוק', value: '#477653' },
+];
 
 function graphCoordinates(x, y) {
   return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
 }
 
+function getStrokeColor(colorId) {
+  return GRAPH_STROKE_COLORS.find(({ id }) => id === colorId)?.value
+    || GRAPH_STROKE_COLORS[0].value;
+}
+
 export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }) {
-  const [showCrossingNote, setShowCrossingNote] = useState(false);
   const [draftStroke, setDraftStroke] = useState('');
   const strokeRef = useRef('');
   const isDrawing = useRef(false);
+  const graphStrokes = work.graphStrokes || [];
+  const graphStrokeStyles = work.graphStrokeStyles || [];
+  const graphStrokeColors = work.graphStrokeColors || [];
+  const activeStrokeStyle = work.graphStrokeStyle === 'dashed' ? 'dashed' : 'solid';
+  const activeStrokeColor = work.graphStrokeColor || DEFAULT_STROKE_COLOR;
   const getGraphPoint = (event) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const width = bounds.width || GRAPH_WIDTH;
@@ -49,8 +64,27 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
     strokeRef.current = '';
     setDraftStroke('');
     if (completedStroke.includes(' L ')) {
-      onUpdate({ graphStrokes: [...(work.graphStrokes || []), completedStroke] });
+      const existingStyles = graphStrokes.map((_, index) => (
+        graphStrokeStyles[index] === 'dashed' ? 'dashed' : 'solid'
+      ));
+      const existingColors = graphStrokes.map((_, index) => (
+        graphStrokeColors[index] || DEFAULT_STROKE_COLOR
+      ));
+      onUpdate({
+        graphStrokes: [...graphStrokes, completedStroke],
+        graphStrokeStyles: [...existingStyles, activeStrokeStyle],
+        graphStrokeColors: [...existingColors, activeStrokeColor],
+      });
     }
+  };
+
+  const undoLastStroke = () => {
+    const nextStrokes = graphStrokes.slice(0, -1);
+    onUpdate({
+      graphStrokes: nextStrokes,
+      graphStrokeStyles: graphStrokeStyles.slice(0, nextStrokes.length),
+      graphStrokeColors: graphStrokeColors.slice(0, nextStrokes.length),
+    });
   };
 
   return (
@@ -71,44 +105,67 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
           <button
             className="renato-secondary-button"
             onClick={() => onUpdate({
-              graphAsymptoteStyle: work.graphAsymptoteStyle === 'dashed' ? 'solid' : 'dashed',
+              graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
             })}
+            aria-pressed={activeStrokeStyle === 'dashed'}
           >
-            אסימפטוטה אנכית: {work.graphAsymptoteStyle === 'dashed' ? 'קו מקווקו' : 'קו מלא'}
+            סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
           </button>
         </div>
       </div>
 
       <div className="renato-plot-steps">
-        <button
-          className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
-          onClick={() => onUpdate({ drawMode: !work.drawMode })}
-          aria-pressed={Boolean(work.drawMode)}
-        >
-          {work.drawMode ? 'סיום שרטוט' : '✏️ שרטוט ביד חופשית'}
-        </button>
-        <button
-          className="renato-secondary-button"
-          onClick={() => onUpdate({ graphStrokes: [] })}
-          disabled={!(work.graphStrokes || []).length}
-        >
-          ניקוי השרטוט
-        </button>
-        <button
-          className="renato-help-button"
-          onClick={() => setShowCrossingNote((shown) => !shown)}
-          aria-expanded={showCrossingNote}
-        >
-          האם מותר לחצות אסימפטוטה אופקית?
-        </button>
+        <div className="renato-graph-drawing-actions" role="group" aria-label="פעולות שרטוט">
+          <button
+            className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
+            onClick={() => onUpdate({ drawMode: !work.drawMode })}
+            aria-pressed={Boolean(work.drawMode)}
+          >
+            {work.drawMode ? 'סיום שרטוט' : '✏️ שרטוט ביד חופשית'}
+          </button>
+          <button
+            className="renato-secondary-button"
+            onClick={undoLastStroke}
+            disabled={!graphStrokes.length}
+            aria-label="ביטול השרטוט האחרון"
+          >
+            ביטול אחרון
+          </button>
+          <button
+            className="renato-secondary-button"
+            onClick={() => onUpdate({
+              graphStrokes: [],
+              graphStrokeStyles: [],
+              graphStrokeColors: [],
+            })}
+            disabled={!graphStrokes.length}
+          >
+            ניקוי השרטוט
+          </button>
+        </div>
+        <div className="renato-graph-color-picker" role="group" aria-label="בחירת צבע קו">
+          <span className="renato-graph-color-label">צבע הקו</span>
+          {GRAPH_STROKE_COLORS.map(({ id, label, value }) => (
+            <button
+              key={id}
+              type="button"
+              className={`renato-graph-color-button${activeStrokeColor === id ? ' is-selected' : ''}`}
+              aria-label={`בחירת צבע ${label}`}
+              aria-pressed={activeStrokeColor === id}
+              onClick={() => onUpdate({ graphStrokeColor: id })}
+            >
+              <span
+                className="renato-graph-color-swatch"
+                style={{ backgroundColor: value }}
+                aria-hidden="true"
+              >
+                {activeStrokeColor === id ? '✓' : ''}
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-
-      {showCrossingNote && (
-        <p className="renato-crossing-note">
-          כן. אסימפטוטה אופקית מתארת את התנהגות הפונקציה כאשר x שואף לאינסוף;
-          הגרף יכול לחצות אותה בתוך תחום ההגדרה.
-        </p>
-      )}
 
       <svg
         className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode ? ' is-drawing' : ''}`}
@@ -157,10 +214,21 @@ export default function FunctionGraph({ work, onUpdate, showDrawingHint = true }
             </g>
           );
         })}
-        {(work.graphStrokes || []).map((stroke, index) => (
-          <path key={`student-stroke-${index}`} d={stroke} className="renato-student-stroke" />
+        {graphStrokes.map((stroke, index) => (
+          <path
+            key={`student-stroke-${index}`}
+            d={stroke}
+            className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
+            style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
+          />
         ))}
-        {draftStroke && <path d={draftStroke} className="renato-student-stroke is-draft" />}
+        {draftStroke && (
+          <path
+            d={draftStroke}
+            className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
+            style={{ stroke: getStrokeColor(activeStrokeColor) }}
+          />
+        )}
       </svg>
       {showDrawingHint && (
         <p className="renato-drawing-hint">

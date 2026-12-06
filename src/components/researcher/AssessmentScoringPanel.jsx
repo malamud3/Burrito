@@ -77,7 +77,7 @@ export default function AssessmentScoringPanel({ logs }) {
   };
 
   if (!records.length) {
-    return <p>לא נמצאו בוחנים שהוגשו לניקוד בדפדפן זה.</p>;
+    return <p>לא נמצאו בוחנים שהוגשו לניקוד במסד הנתונים.</p>;
   }
 
   return (
@@ -85,7 +85,7 @@ export default function AssessmentScoringPanel({ logs }) {
       <h2>ניקוד בוחנים — מחוון אחיד</h2>
       <p>
         זהו ניקוד ידני של עשרה סעיפים, 0–2 נקודות לכל סעיף (עד 20). קוד המשתתף
-        והמסלול אינם מוצגים. התשובות נשמרות מקומית בלבד.
+        והמסלול אינם מוצגים. נתוני הבוחן והניקוד נשמרים בשרת.
       </p>
       <ul className="assessment-rubric-anchors">
         {Object.entries(ASSESSMENT_SCORE_ANCHORS).map(([score, description]) => (

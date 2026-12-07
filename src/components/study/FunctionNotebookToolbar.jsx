@@ -46,10 +46,15 @@ export default function FunctionNotebookToolbar({
   displayName,
   hasSourceFraction = false,
   canSquareDenominator = false,
+  canUndo = false,
+  canRedo = false,
   onInsertText,
   onInsertFraction,
   onInsertSourceFraction,
+  onInsertQuotientRule,
   onSquareDenominator,
+  onUndo,
+  onRedo,
 }) {
   return (
     <div
@@ -67,7 +72,7 @@ export default function FunctionNotebookToolbar({
           type="button"
           className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
           dir="ltr"
-          title="הוספת קוביית שבר (כמו בקסיו)"
+          title="הוספת קוביית שבר (Ctrl+/)"
           aria-label={`הוספת שבר לתיבה ${displayName}`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={onInsertFraction}
@@ -92,6 +97,19 @@ export default function FunctionNotebookToolbar({
           </button>
         )}
 
+        {hasSourceFraction && onInsertQuotientRule && (
+          <button
+            type="button"
+            className="function-notebook-symbol-button is-template is-expression"
+            title="הכנסת תבנית כלל המנה לגזירה"
+            aria-label={`הוספת תבנית כלל המנה לתיבה ${displayName}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onInsertQuotientRule}
+          >
+            כלל מנה
+          </button>
+        )}
+
         <button
           type="button"
           className="function-notebook-symbol-button is-math is-expression"
@@ -103,6 +121,33 @@ export default function FunctionNotebookToolbar({
         >
           מכנה²
         </button>
+
+        {onUndo && onRedo && (
+          <span className="function-notebook-history-tools">
+            <button
+              type="button"
+              className="function-notebook-symbol-button is-history"
+              title="ביטול (Ctrl+Z)"
+              aria-label="ביטול פעולה אחרונה בתיבה"
+              disabled={!canUndo}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onUndo}
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              className="function-notebook-symbol-button is-history"
+              title="שחזור (Ctrl+Y)"
+              aria-label="שחזור פעולה בתיבה"
+              disabled={!canRedo}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onRedo}
+            >
+              ↷
+            </button>
+          </span>
+        )}
       </div>
 
       {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (

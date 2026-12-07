@@ -1878,3 +1878,320 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
         padding: 6px;
     }
 }
+
+.function-notebook-quick-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.function-notebook-quick-label {
+    margin-inline-end: 4px;
+    color: var(--text2);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+.function-notebook-step-pill {
+    padding: 4px 10px;
+    border: 1px dashed #c8c3b4;
+    border-radius: 99px;
+    background: #faf8f2;
+    color: #495d4e;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 150ms ease;
+}
+.function-notebook-step-pill:hover {
+    transform: translateY(-1px);
+    border-style: solid;
+    border-color: var(--primary);
+    background: #e9f0e7;
+    color: #354e3c;
+}
+.function-notebook-step-pill:focus-visible,
+.function-notebook-history-tools button:focus-visible,
+.casio-fraction-actions button:focus-visible {
+    outline: 3px solid rgba(85, 116, 94, 0.3);
+    outline-offset: 2px;
+}
+.function-notebook-symbol-button {
+    box-shadow: 0 2px 0 rgba(71, 65, 48, 0.12);
+    transition:
+        transform 100ms ease,
+        box-shadow 100ms ease,
+        background-color 140ms ease,
+        border-color 140ms ease;
+}
+.function-notebook-symbol-button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 0 0 rgba(71, 65, 48, 0.12);
+}
+.function-notebook-history-tools {
+    display: inline-flex;
+    gap: 4px;
+    margin-inline-start: 4px;
+    padding-inline-start: 6px;
+    border-inline-start: 1px solid var(--border);
+}
+.function-notebook-symbol-button.is-history {
+    min-width: 32px;
+    font-size: 1rem;
+    color: var(--text2);
+}
+.casio-editor-shell {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1.5px solid #d5d0c4;
+    border-radius: 12px;
+    background:
+        radial-gradient(circle at 1px 1px, rgba(114, 110, 96, 0.12) 1px, transparent 0),
+        #fffefa;
+    background-size: 18px 18px;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.casio-editor-shell:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.14);
+}
+.casio-notebook-surface {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 8px 3px;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: text;
+}
+.casio-notebook-surface:focus-within {
+    border-color: transparent;
+    box-shadow: none;
+}
+.function-notebook-box .casio-text-segment.is-full {
+    width: 100%;
+    height: 100%;
+    min-height: 140px;
+    padding: 0;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    resize: none;
+    background: transparent !important;
+    color: var(--text);
+    font-size: 1.06rem;
+    line-height: 1.75;
+}
+.casio-inline-wrap {
+    display: inline-grid;
+    align-items: center;
+    max-width: 100%;
+    min-width: 12px;
+}
+.casio-inline-wrap.is-multiline {
+    flex: 1 1 100%;
+    width: 100%;
+}
+.casio-inline-mirror,
+.function-notebook-box .casio-inline-textarea {
+    grid-area: 1 / 1;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 3px 4px;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font-family: inherit;
+    font-size: 1.06rem;
+    line-height: 1.6;
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.casio-inline-mirror {
+    visibility: hidden;
+    pointer-events: none;
+}
+.function-notebook-box .casio-inline-textarea {
+    width: 100%;
+    height: 100%;
+    color: var(--text);
+}
+.casio-autogrow-wrap {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+    min-width: 28px;
+    max-width: 100%;
+}
+.casio-autogrow-wrap.casio-slot {
+    box-sizing: border-box;
+    min-height: 28px;
+    padding: 0;
+    border: 1.5px dashed #b9c7b8;
+    border-radius: 6px;
+    background: #fff;
+}
+.casio-autogrow-wrap.casio-slot:focus-within {
+    border-style: solid;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.16);
+}
+.casio-autogrow-wrap.casio-slot.is-empty {
+    background: #fbfcfa;
+}
+.casio-autogrow-mirror,
+.casio-autogrow-input {
+    grid-area: 1 / 1;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 2px 8px;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.04rem;
+    line-height: 1.3;
+    text-align: center;
+}
+.casio-autogrow-mirror {
+    visibility: hidden;
+    white-space: pre;
+    pointer-events: none;
+}
+.casio-autogrow-input {
+    width: 100%;
+    color: var(--text);
+}
+.casio-slot.is-empty .casio-autogrow-input::placeholder {
+    color: #9b988d;
+}
+.casio-fraction-block {
+    margin: 6px 5px;
+    padding: 5px 10px;
+    border-color: #dbd5c5;
+    border-radius: 10px;
+    background: #f5f2e9;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.casio-fraction-block:hover {
+    border-color: #b7c4b4;
+}
+.casio-fraction-block:focus-within {
+    border-color: var(--primary);
+    background: #eef4ec;
+    box-shadow: 0 3px 10px rgba(85, 116, 94, 0.14);
+}
+.casio-fraction-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 40px;
+}
+.casio-fraction-bar {
+    display: block;
+    width: 100%;
+    height: 2px;
+    margin: 2px 0;
+    border-radius: 2px;
+    background: #302f2a;
+}
+.casio-fraction-actions {
+    position: absolute;
+    top: -13px;
+    inset-inline-end: 4px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px;
+    border: 1px solid #d5d0c4;
+    border-radius: 99px;
+    background: #f9f7f0;
+    box-shadow: 0 2px 6px rgba(48, 47, 42, 0.1);
+    opacity: 0;
+    transform: translateY(3px);
+    pointer-events: none;
+    transition: opacity 130ms ease, transform 130ms ease;
+}
+.casio-fraction-block:hover .casio-fraction-actions,
+.casio-fraction-block:focus-within .casio-fraction-actions {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+.casio-fraction-mini-btn,
+.casio-fraction-remove {
+    position: static;
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 1;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+.casio-fraction-mini-btn {
+    background: transparent;
+    color: #495d4e;
+}
+.casio-fraction-mini-btn:hover:not(:disabled) {
+    background: #e2ebe0;
+}
+.casio-fraction-mini-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.casio-fraction-remove {
+    color: #a64f46;
+    background: #f3e2e0;
+}
+.casio-fraction-remove:hover {
+    color: #fff;
+    background: #a64f46;
+}
+.casio-editor-hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 6px 12px;
+    border-top: 1px solid #ebe7dc;
+    background: rgba(244, 241, 232, 0.72);
+    color: #77756c;
+    font-size: 0.74rem;
+}
+.casio-editor-hints kbd {
+    display: inline-block;
+    padding: 0 5px;
+    margin-inline: 1px;
+    border: 1px solid #d5d0c4;
+    border-radius: 4px;
+    background: #fffefa;
+    color: #494840;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
+}
+@media (max-width: 520px) {
+    .casio-notebook-surface { padding: 10px; }
+    .casio-editor-hints { gap: 5px 8px; }
+}

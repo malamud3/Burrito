@@ -512,3 +512,53 @@ test('selected text becomes the numerator of an inline fraction', async () => {
       .not.toContain('x² − 4x + 3');
   });
 });
+
+test('Casio notebook supports smart typing, quick fractions, investigation pages, and history', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R07', {
+    isActive: true,
+    studentId: 'R07',
+    sessionId: 'session-casio-workflow',
+    mode: 'student',
+    activityPath: 'renato',
+    learningStartedAt: Date.now(),
+  });
+  window.history.replaceState({}, '', '/renato/domain');
+  render(<App />);
+
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
+  const draft = screen.getByRole('textbox', { name: 'טיוטה' });
+  fireEvent.change(draft, { target: { value: 'x^' } });
+  fireEvent.change(draft, { target: { value: 'x^2' } });
+  expect(draft).toHaveValue('x²');
+
+  fireEvent.change(draft, { target: { value: 'x²//' } });
+  const numerator = screen.getByLabelText('מונה לתיבה טיוטה');
+  const denominator = screen.getByLabelText('מכנה לתיבה טיוטה');
+  expect(numerator).toHaveValue('x²');
+  expect(denominator).toHaveValue('');
+
+  fireEvent.click(screen.getByRole('button', { name: 'החלפת מונה ומכנה' }));
+  expect(numerator).toHaveValue('');
+  expect(denominator).toHaveValue('x²');
+  fireEvent.click(screen.getByRole('button', { name: 'החלפת מונה ומכנה' }));
+
+  fireEvent.click(screen.getByRole('button', { name: '+ נגזרת' }));
+  const derivative = await screen.findByRole('textbox', { name: 'נגזרת' });
+  expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('נגזרת');
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת תבנית כלל המנה לתיבה נגזרת' }));
+  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
+    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('(x² − 4x + 3)²');
+
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
+    key: 'z',
+    ctrlKey: true,
+  });
+  expect(screen.queryByLabelText('מונה לתיבה נגזרת')).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
+    key: 'y',
+    ctrlKey: true,
+  });
+  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
+    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+});

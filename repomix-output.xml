@@ -113,6 +113,7 @@ src/
       ResearcherDashboard.jsx
       TransferAssessmentScreen.jsx
     study/
+      CasioBoxEditor.jsx
       FunctionNotebook.jsx
       FunctionNotebookToolbar.jsx
     system/
@@ -230,81 +231,6 @@ function getApp() {
 
 export default function handler(req, res) {
   return getApp()(req, res);
-}
-</file>
-
-<file path="server/scripts/setup-local-env.js">
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import bcrypt from 'bcryptjs';
-
-const ENV_PATH = path.resolve(process.cwd(), '.env');
-const DEFAULT_DEV_PASSWORD = 'BurritoDevPassword123!';
-
-function parseEnvFile(content) {
-  const values = new Map();
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const equalsIndex = line.indexOf('=');
-    if (equalsIndex <= 0) continue;
-    const key = line.slice(0, equalsIndex).trim();
-    const value = line.slice(equalsIndex + 1).trim();
-    values.set(key, value);
-  }
-  return values;
-}
-
-const existingContent = fs.existsSync(ENV_PATH)
-  ? fs.readFileSync(ENV_PATH, 'utf8')
-  : '';
-const existing = parseEnvFile(existingContent);
-const hasValue = (key) => Boolean(
-  existing.get(key)?.replace(/^(['"])(.*)\1$/, '$2').trim(),
-);
-
-const localUser = process.env.USER ? `${encodeURIComponent(process.env.USER)}@` : '';
-const defaults = {
-  DATABASE_URL: `postgresql://${localUser}localhost:5432/burrito`,
-  SESSION_SECRET: crypto.randomBytes(32).toString('base64'),
-  STUDENT_ACCESS_CODES: 'R01,R02,R03,R04,R05',
-  RESEARCHER_USERNAME: 'researcher',
-  RESEARCHER_PASSWORD_HASH: `'${await bcrypt.hash(DEFAULT_DEV_PASSWORD, 12)}'`,
-  CLIENT_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
-  PORT: '3001',
-};
-
-const addedKeys = Object.entries(defaults)
-  .filter(([key]) => !hasValue(key))
-  .map(([key, value]) => `${key}=${value}`);
-
-if (addedKeys.length === 0) {
-  console.info('.env already contains all required variables. No changes made.');
-} else {
-  const nextLines = existingContent
-    ? existingContent.trimEnd().split(/\r?\n/)
-    : [];
-  nextLines.push(...addedKeys);
-  fs.writeFileSync(ENV_PATH, `${nextLines.join('\n')}\n`, { mode: 0o600 });
-  fs.chmodSync(ENV_PATH, 0o600);
-
-  const addedNames = addedKeys.map((line) => line.slice(0, line.indexOf('=')));
-  console.info(`Updated .env with missing keys: ${addedNames.join(', ')}`);
-  if (addedNames.includes('RESEARCHER_PASSWORD_HASH')) {
-    console.info(
-      `Dev researcher login -> username: researcher | password: ${DEFAULT_DEV_PASSWORD}`,
-    );
-  }
-}
-</file>
-
-<file path="vercel.json">
-{
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ]
 }
 </file>
 
@@ -516,21 +442,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 }
 </file>
 
-<file path="server/db/pool.js">
-import pg from 'pg';
-
-const { Pool } = pg;
-
-export function createPool(connectionString) {
-  return new Pool({
-    connectionString,
-    max: process.env.VERCEL ? 3 : 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
-}
-</file>
-
 <file path="server/scripts/hash-password.js">
 import bcrypt from 'bcryptjs';
 
@@ -581,51 +492,69 @@ if (password !== confirmation) {
 console.info(`RESEARCHER_PASSWORD_HASH=${await bcrypt.hash(password, 12)}`);
 </file>
 
-<file path="server/config.js">
-const splitList = (value) => value
-  .split(',')
-  .map((item) => item.trim())
-  .filter(Boolean);
+<file path="server/scripts/setup-local-env.js">
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
 
-export function loadConfig(env = process.env) {
-  const required = [
-    'DATABASE_URL',
-    'SESSION_SECRET',
-    'STUDENT_ACCESS_CODES',
-    'RESEARCHER_USERNAME',
-    'RESEARCHER_PASSWORD_HASH',
-  ];
-  const missing = required.filter((key) => !env[key]?.trim());
-  if (missing.length) {
-    throw new Error(
-      `Missing required server configuration: ${missing.join(', ')}. Run "npm run dev:setup" to initialize a local .env file.`,
+const ENV_PATH = path.resolve(process.cwd(), '.env');
+const DEFAULT_DEV_PASSWORD = 'BurritoDevPassword123!';
+
+function parseEnvFile(content) {
+  const values = new Map();
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const equalsIndex = line.indexOf('=');
+    if (equalsIndex <= 0) continue;
+    const key = line.slice(0, equalsIndex).trim();
+    const value = line.slice(equalsIndex + 1).trim();
+    values.set(key, value);
+  }
+  return values;
+}
+
+const existingContent = fs.existsSync(ENV_PATH)
+  ? fs.readFileSync(ENV_PATH, 'utf8')
+  : '';
+const existing = parseEnvFile(existingContent);
+const hasValue = (key) => Boolean(
+  existing.get(key)?.replace(/^(['"])(.*)\1$/, '$2').trim(),
+);
+
+const localUser = process.env.USER ? `${encodeURIComponent(process.env.USER)}@` : '';
+const defaults = {
+  DATABASE_URL: `postgresql://${localUser}localhost:5432/burrito`,
+  SESSION_SECRET: crypto.randomBytes(32).toString('base64'),
+  STUDENT_ACCESS_CODES: 'R01,R02,R03,R04,R05',
+  RESEARCHER_USERNAME: 'researcher',
+  RESEARCHER_PASSWORD_HASH: `'${await bcrypt.hash(DEFAULT_DEV_PASSWORD, 12)}'`,
+  CLIENT_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
+  PORT: '3001',
+};
+
+const addedKeys = Object.entries(defaults)
+  .filter(([key]) => !hasValue(key))
+  .map(([key, value]) => `${key}=${value}`);
+
+if (addedKeys.length === 0) {
+  console.info('.env already contains all required variables. No changes made.');
+} else {
+  const nextLines = existingContent
+    ? existingContent.trimEnd().split(/\r?\n/)
+    : [];
+  nextLines.push(...addedKeys);
+  fs.writeFileSync(ENV_PATH, `${nextLines.join('\n')}\n`, { mode: 0o600 });
+  fs.chmodSync(ENV_PATH, 0o600);
+
+  const addedNames = addedKeys.map((line) => line.slice(0, line.indexOf('=')));
+  console.info(`Updated .env with missing keys: ${addedNames.join(', ')}`);
+  if (addedNames.includes('RESEARCHER_PASSWORD_HASH')) {
+    console.info(
+      `Dev researcher login -> username: researcher | password: ${DEFAULT_DEV_PASSWORD}`,
     );
   }
-  if (env.SESSION_SECRET.length < 32) {
-    throw new Error('SESSION_SECRET must contain at least 32 characters');
-  }
-
-  const studentAccessCodes = splitList(env.STUDENT_ACCESS_CODES);
-  if (!studentAccessCodes.length) {
-    throw new Error('STUDENT_ACCESS_CODES must contain at least one code');
-  }
-  const researcherPasswordHash = env.RESEARCHER_PASSWORD_HASH.trim();
-  if (!/^\$2[aby]\$\d\d\$/.test(researcherPasswordHash)) {
-    throw new Error('RESEARCHER_PASSWORD_HASH must be a bcrypt hash');
-  }
-
-  return {
-    databaseUrl: env.DATABASE_URL,
-    sessionSecret: env.SESSION_SECRET,
-    studentAccessCodes: new Set(studentAccessCodes),
-    researcherUsername: env.RESEARCHER_USERNAME.trim(),
-    researcherPasswordHash,
-    clientOrigins: new Set(splitList(
-      env.CLIENT_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173',
-    )),
-    port: Number.parseInt(env.PORT || '3001', 10),
-    production: env.NODE_ENV === 'production',
-  };
 }
 </file>
 
@@ -673,6 +602,329 @@ try {
 } catch (error) {
   await pool.end();
   throw error;
+}
+</file>
+
+<file path="src/components/study/CasioBoxEditor.jsx">
+import { useEffect, useRef } from 'react';
+import { generateId } from '../../core/utils/idGenerator';
+
+export function ensureSegments(box) {
+  if (Array.isArray(box.segments) && box.segments.length > 0) {
+    return box.segments;
+  }
+  return [{ id: `${box.id}-text-0`, type: 'text', value: box.text || '' }];
+}
+
+export function serializeSegmentsToText(segments) {
+  return segments
+    .map((segment) => {
+      if (segment.type === 'fraction') {
+        const numerator = (segment.numerator || '').trim();
+        const denominator = (segment.denominator || '').trim();
+        if (!numerator && !denominator) return '';
+        return `(${numerator})/(${denominator})`;
+      }
+      return segment.value || '';
+    })
+    .join('');
+}
+
+export function createFractionSegment(numerator = '', denominator = '') {
+  return {
+    id: generateId('frac'),
+    type: 'fraction',
+    numerator,
+    denominator,
+  };
+}
+
+export function createTextSegment(value = '') {
+  return {
+    id: generateId('txt'),
+    type: 'text',
+    value,
+  };
+}
+
+function getFieldWidthCh(value, placeholder = '') {
+  const length = Math.max((value || '').length, (placeholder || '').length, 3);
+  return `${Math.min(Math.max(length + 2, 5), 26)}ch`;
+}
+
+export default function CasioBoxEditor({
+  box,
+  displayName,
+  sourceFraction,
+  focusTarget,
+  onClearFocusTarget,
+  onSegmentsChange,
+  onFocusField,
+  onBlur,
+  registerInputRef,
+}) {
+  const segments = ensureSegments(box);
+  const localRefs = useRef(new Map());
+
+  const setInputRef = (key, element) => {
+    if (element) localRefs.current.set(key, element);
+    else localRefs.current.delete(key);
+    registerInputRef(key, element);
+  };
+
+  useEffect(() => {
+    if (!focusTarget || focusTarget.boxId !== box.id) return;
+    const key = `${focusTarget.segmentId}:${focusTarget.part}`;
+    const element = localRefs.current.get(key);
+    if (!element) return;
+    element.focus();
+    if (focusTarget.selectAll && typeof element.select === 'function') {
+      element.select();
+    } else if (
+      typeof focusTarget.caret === 'number'
+      && typeof element.setSelectionRange === 'function'
+    ) {
+      element.setSelectionRange(focusTarget.caret, focusTarget.caret);
+    }
+    onClearFocusTarget();
+  }, [box.id, focusTarget, onClearFocusTarget, segments]);
+
+  const updateSegment = (segmentId, patch) => {
+    onSegmentsChange(
+      segments.map((segment) => (
+        segment.id === segmentId ? { ...segment, ...patch } : segment
+      )),
+    );
+  };
+
+  const removeFraction = (segmentId) => {
+    const index = segments.findIndex((segment) => segment.id === segmentId);
+    if (index < 0) return;
+    const before = segments[index - 1];
+    const after = segments[index + 1];
+
+    if (before?.type === 'text' && after?.type === 'text') {
+      onSegmentsChange([
+        ...segments.slice(0, index - 1),
+        { ...before, value: `${before.value}${after.value}` },
+        ...segments.slice(index + 2),
+      ], {
+        boxId: box.id,
+        segmentId: before.id,
+        part: 'value',
+        caret: before.value.length,
+      });
+      return;
+    }
+
+    const nextSegments = segments.filter((segment) => segment.id !== segmentId);
+    if (nextSegments.length === 0) {
+      const fresh = createTextSegment('');
+      onSegmentsChange([fresh], {
+        boxId: box.id,
+        segmentId: fresh.id,
+        part: 'value',
+        caret: 0,
+      });
+      return;
+    }
+
+    const adjacentText = before?.type === 'text' ? before : after;
+    onSegmentsChange(nextSegments, adjacentText?.type === 'text'
+      ? {
+        boxId: box.id,
+        segmentId: adjacentText.id,
+        part: 'value',
+        caret: adjacentText.value.length,
+      }
+      : undefined);
+  };
+
+  const focusAfterFraction = (fractionIndex) => {
+    const nextSegment = segments[fractionIndex + 1];
+    if (nextSegment?.type === 'text') {
+      const element = localRefs.current.get(`${nextSegment.id}:value`);
+      element?.focus();
+      element?.setSelectionRange(0, 0);
+      return;
+    }
+
+    const textSegment = createTextSegment('');
+    onSegmentsChange([
+      ...segments.slice(0, fractionIndex + 1),
+      textSegment,
+      ...segments.slice(fractionIndex + 1),
+    ], {
+      boxId: box.id,
+      segmentId: textSegment.id,
+      part: 'value',
+      caret: 0,
+    });
+  };
+
+  const isSingleEmptyText = segments.length === 1
+    && segments[0].type === 'text'
+    && !segments[0].value;
+
+  return (
+    <div
+      className="casio-notebook-surface"
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const lastText = [...segments].reverse().find((segment) => segment.type === 'text');
+        if (lastText) {
+          localRefs.current.get(`${lastText.id}:value`)?.focus();
+          return;
+        }
+        const textSegment = createTextSegment('');
+        onSegmentsChange([...segments, textSegment], {
+          boxId: box.id,
+          segmentId: textSegment.id,
+          part: 'value',
+          caret: 0,
+        });
+      }}
+    >
+      {segments.map((segment, index) => {
+        if (segment.type === 'text') {
+          const fieldKey = `${segment.id}:value`;
+          const handleFocus = (event) => onFocusField({
+            boxId: box.id,
+            segmentId: segment.id,
+            part: 'value',
+            element: event.currentTarget,
+          });
+          return (
+            <textarea
+              key={segment.id}
+              ref={(element) => setInputRef(fieldKey, element)}
+              className={`casio-text-segment${isSingleEmptyText ? ' is-full' : ''}`}
+              aria-label={index === 0 ? displayName : `${displayName} המשך ${index}`}
+              dir="auto"
+              rows={isSingleEmptyText ? 4 : Math.max(1, segment.value.split('\n').length)}
+              value={segment.value}
+              placeholder={index === 0 && segments.length === 1
+                ? 'כתבו כאן את דרך הפתרון, או לחצו על קוביית השבר בסרגל...'
+                : ''}
+              onFocus={handleFocus}
+              onClick={handleFocus}
+              onKeyUp={handleFocus}
+              onSelect={handleFocus}
+              onChange={(event) => {
+                handleFocus(event);
+                updateSegment(segment.id, { value: event.target.value });
+              }}
+              onBlur={onBlur}
+            />
+          );
+        }
+
+        const numeratorKey = `${segment.id}:numerator`;
+        const denominatorKey = `${segment.id}:denominator`;
+        const numeratorPlaceholder = sourceFraction?.numerator || '□';
+        const denominatorPlaceholder = sourceFraction?.denominator || '□';
+        const handleFractionFieldFocus = (part, event) => onFocusField({
+          boxId: box.id,
+          segmentId: segment.id,
+          part,
+          element: event.currentTarget,
+        });
+
+        return (
+          <span
+            key={segment.id}
+            className="casio-fraction-block"
+            dir="ltr"
+            role="group"
+            aria-label={`שבר בתוך ${displayName}`}
+          >
+            <button
+              type="button"
+              className="casio-fraction-remove"
+              title="מחיקת שבר"
+              aria-label="מחיקת שבר"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => removeFraction(segment.id)}
+            >
+              ×
+            </button>
+            <span className="casio-fraction-stack">
+              <input
+                ref={(element) => setInputRef(numeratorKey, element)}
+                type="text"
+                dir="ltr"
+                className={`casio-slot casio-slot-numerator${!segment.numerator ? ' is-empty' : ''}`}
+                aria-label={`מונה לתיבה ${displayName}`}
+                placeholder={numeratorPlaceholder}
+                value={segment.numerator}
+                style={{ width: getFieldWidthCh(segment.numerator, numeratorPlaceholder) }}
+                onFocus={(event) => handleFractionFieldFocus('numerator', event)}
+                onClick={(event) => handleFractionFieldFocus('numerator', event)}
+                onSelect={(event) => handleFractionFieldFocus('numerator', event)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    const element = localRefs.current.get(denominatorKey);
+                    element?.focus();
+                    element?.select();
+                  } else if (
+                    event.key === 'Backspace'
+                    && !segment.numerator
+                    && !segment.denominator
+                  ) {
+                    event.preventDefault();
+                    removeFraction(segment.id);
+                  }
+                }}
+                onChange={(event) => {
+                  handleFractionFieldFocus('numerator', event);
+                  updateSegment(segment.id, { numerator: event.target.value });
+                }}
+                onBlur={onBlur}
+              />
+              <span className="casio-fraction-bar" aria-hidden="true" />
+              <input
+                ref={(element) => setInputRef(denominatorKey, element)}
+                type="text"
+                dir="ltr"
+                className={`casio-slot casio-slot-denominator${!segment.denominator ? ' is-empty' : ''}`}
+                aria-label={`מכנה לתיבה ${displayName}`}
+                placeholder={denominatorPlaceholder}
+                value={segment.denominator}
+                style={{ width: getFieldWidthCh(segment.denominator, denominatorPlaceholder) }}
+                onFocus={(event) => handleFractionFieldFocus('denominator', event)}
+                onClick={(event) => handleFractionFieldFocus('denominator', event)}
+                onSelect={(event) => handleFractionFieldFocus('denominator', event)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    const element = localRefs.current.get(numeratorKey);
+                    element?.focus();
+                    element?.select();
+                  } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    focusAfterFraction(index);
+                  } else if (
+                    event.key === 'Backspace'
+                    && !segment.numerator
+                    && !segment.denominator
+                  ) {
+                    event.preventDefault();
+                    removeFraction(segment.id);
+                  }
+                }}
+                onChange={(event) => {
+                  handleFractionFieldFocus('denominator', event);
+                  updateSegment(segment.id, { denominator: event.target.value });
+                }}
+                onBlur={onBlur}
+              />
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 </file>
 
@@ -1140,32 +1392,34 @@ createRoot(document.getElementById('root')).render(
 );
 </file>
 
-<file path=".env.example">
-# Local PostgreSQL. Use a cloud PostgreSQL connection string when appropriate.
-DATABASE_URL=postgresql://localhost:5432/burrito
-
-# Random secret used to sign session cookies; use at least 32 characters.
-SESSION_SECRET=replace-with-at-least-32-random-characters
-
-# Comma-separated participant access codes.
-STUDENT_ACCESS_CODES=R01,R02
-
-# Researcher login.
-RESEARCHER_USERNAME=researcher
-# Keep the bcrypt hash in single quotes so dotenv preserves its dollar signs.
-RESEARCHER_PASSWORD_HASH='$2b$12$replace-with-a-real-bcrypt-hash'
-
-# Browser origins allowed to make API requests.
-CLIENT_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-
-# Local Express API port.
-PORT=3001
+<file path="vercel.json">
+{
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
 </file>
 
 <file path="vitest.config.js">
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 export default defineConfig({ plugins: [react()], test: { environment: 'jsdom', globals: true, setupFiles: ['./setup.js'] } });
+</file>
+
+<file path="server/db/pool.js">
+import pg from 'pg';
+
+const { Pool } = pg;
+
+export function createPool(connectionString) {
+  return new Pool({
+    connectionString,
+    max: process.env.VERCEL ? 3 : 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
+}
 </file>
 
 <file path="server/db/repository.js">
@@ -2105,31 +2359,51 @@ describe('server API', () => {
 });
 </file>
 
-<file path="src/components/assessment/AssessmentIntroCard.jsx">
-import ScreenCard from '../layout/ScreenCard';
-import FunctionFraction from '../math/FunctionFraction';
+<file path="server/config.js">
+const splitList = (value) => value
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
 
-export default function AssessmentIntroCard({
-  description,
-  assessmentFunction,
-  ariaLabel,
-  sticky = false,
-}) {
-  return (
-    <ScreenCard className={`assessment-intro-card${sticky ? ' is-sticky' : ''}`}>
-      <p className="assessment-intro-description">{description}</p>
-      <div className="renato-function assessment-function-banner" aria-label={ariaLabel}>
-        <span className="renato-function-label">הפונקציה לבחינה</span>
-        <FunctionFraction
-          numerator={assessmentFunction.numerator}
-          denominator={assessmentFunction.denominator}
-          ariaLabel={`${assessmentFunction.name} = ${assessmentFunction.expression}`}
-          functionName={assessmentFunction.name}
-          className="renato-function-expression"
-        />
-      </div>
-    </ScreenCard>
-  );
+export function loadConfig(env = process.env) {
+  const required = [
+    'DATABASE_URL',
+    'SESSION_SECRET',
+    'STUDENT_ACCESS_CODES',
+    'RESEARCHER_USERNAME',
+    'RESEARCHER_PASSWORD_HASH',
+  ];
+  const missing = required.filter((key) => !env[key]?.trim());
+  if (missing.length) {
+    throw new Error(
+      `Missing required server configuration: ${missing.join(', ')}. Run "npm run dev:setup" to initialize a local .env file.`,
+    );
+  }
+  if (env.SESSION_SECRET.length < 32) {
+    throw new Error('SESSION_SECRET must contain at least 32 characters');
+  }
+
+  const studentAccessCodes = splitList(env.STUDENT_ACCESS_CODES);
+  if (!studentAccessCodes.length) {
+    throw new Error('STUDENT_ACCESS_CODES must contain at least one code');
+  }
+  const researcherPasswordHash = env.RESEARCHER_PASSWORD_HASH.trim();
+  if (!/^\$2[aby]\$\d\d\$/.test(researcherPasswordHash)) {
+    throw new Error('RESEARCHER_PASSWORD_HASH must be a bcrypt hash');
+  }
+
+  return {
+    databaseUrl: env.DATABASE_URL,
+    sessionSecret: env.SESSION_SECRET,
+    studentAccessCodes: new Set(studentAccessCodes),
+    researcherUsername: env.RESEARCHER_USERNAME.trim(),
+    researcherPasswordHash,
+    clientOrigins: new Set(splitList(
+      env.CLIENT_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173',
+    )),
+    port: Number.parseInt(env.PORT || '3001', 10),
+    production: env.NODE_ENV === 'production',
+  };
 }
 </file>
 
@@ -2363,301 +2637,6 @@ export default function StudentTimeline({ logs }) {
           <div className="timeline-value">{formatTime(d.seconds)}</div>
         </div>
       ))}
-    </div>
-  );
-}
-</file>
-
-<file path="src/components/study/FunctionNotebookToolbar.jsx">
-import { useEffect, useRef, useState } from 'react';
-
-const MATH_SYMBOL_GROUPS = [
-  {
-    id: 'operations',
-    label: 'פעולות',
-    ariaLabel: 'פעולות חשבון',
-    symbols: [
-      { value: '+', display: '+', name: 'פלוס' },
-      { value: '-', display: '−', name: 'מינוס' },
-      { value: '/', display: '÷', name: 'חילוק' },
-      { value: '*', display: '×', name: 'כפל' },
-    ],
-  },
-  {
-    id: 'notation',
-    label: 'חקירה',
-    ariaLabel: 'סימני חקירת פונקציה',
-    symbols: [
-      { value: '²', display: 'x²', name: 'חזקה שנייה' },
-      { value: '≠', display: '≠', name: 'שונה מ' },
-      { value: '∞', display: '∞', name: 'אינסוף' },
-      { value: '→', display: '→', name: 'שואף ל' },
-    ],
-  },
-  {
-    id: 'expressions',
-    label: 'תבניות',
-    ariaLabel: 'תבניות פונקציה',
-    symbols: [
-      { value: 'x=', display: 'x =', name: 'x שווה' },
-      { value: 'h(x)=', display: 'h(x) =', name: 'h של x שווה' },
-      { value: "h'(x)=", display: "h'(x) =", name: "נגזרת h של x שווה" },
-    ],
-  },
-];
-
-const SUPERSCRIPT_DIGITS = Object.freeze({
-  0: '⁰',
-  1: '¹',
-  2: '²',
-  3: '³',
-  4: '⁴',
-  5: '⁵',
-  6: '⁶',
-  7: '⁷',
-  8: '⁸',
-  9: '⁹',
-});
-
-function formatMathExpression(expression) {
-  return expression.replace(/\^(\d+)/g, (_, digits) => (
-    [...digits].map((digit) => SUPERSCRIPT_DIGITS[digit]).join('')
-  ));
-}
-
-function buildStackedFractionText(numerator, denominator) {
-  const formattedNumerator = formatMathExpression(numerator);
-  const formattedDenominator = formatMathExpression(denominator);
-  const width = Math.max(
-    3,
-    [...formattedNumerator].length,
-    [...formattedDenominator].length,
-  ) + 2;
-  const center = (expression) => (
-    `${'\u2007'.repeat(Math.floor((width - [...expression].length) / 2))}${expression}`
-  );
-  return [
-    center(formattedNumerator),
-    '─'.repeat(width),
-    center(formattedDenominator),
-  ].join('\n');
-}
-
-export default function FunctionNotebookToolbar({
-  boxId,
-  displayName,
-  selectedText = '',
-  fractionEditorOpen,
-  onCloseFractionEditor,
-  onInsertText,
-  onSelectBox,
-  onToggleFractionEditor,
-}) {
-  const [fraction, setFraction] = useState({ numerator: '', denominator: '' });
-  const anchorRef = useRef(null);
-  const numeratorInput = useRef(null);
-  const denominatorInput = useRef(null);
-  const fractionEditorId = `notebook-fraction-${boxId}`;
-
-  useEffect(() => {
-    if (!fractionEditorOpen) return;
-    const prefilled = selectedText.trim();
-    if (prefilled) {
-      setFraction({ numerator: prefilled, denominator: '' });
-      denominatorInput.current?.focus();
-    } else {
-      numeratorInput.current?.focus();
-    }
-  }, [fractionEditorOpen, selectedText]);
-
-  useEffect(() => {
-    if (!fractionEditorOpen) return undefined;
-    const handlePointerDown = (event) => {
-      if (anchorRef.current && !anchorRef.current.contains(event.target)) {
-        onCloseFractionEditor();
-      }
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCloseFractionEditor();
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [fractionEditorOpen, onCloseFractionEditor]);
-
-  const updateFractionPart = (part, value) => {
-    setFraction((currentFraction) => ({
-      ...currentFraction,
-      [part]: value,
-    }));
-  };
-
-  const trimmedNumerator = fraction.numerator.trim();
-  const trimmedDenominator = fraction.denominator.trim();
-  const canInsert = Boolean(trimmedNumerator && trimmedDenominator);
-  const previewNumerator = formatMathExpression(trimmedNumerator);
-  const previewDenominator = formatMathExpression(trimmedDenominator);
-
-  const insertFraction = () => {
-    if (!canInsert) return;
-    onInsertText(`\n${buildStackedFractionText(trimmedNumerator, trimmedDenominator)}\n`);
-    setFraction({ numerator: '', denominator: '' });
-    onCloseFractionEditor();
-  };
-
-  return (
-    <div
-      className="function-notebook-symbol-tools"
-      role="group"
-      aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
-    >
-      {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, symbols }) => (
-        <div
-          key={id}
-          className="function-notebook-math-group"
-          role="group"
-          aria-label={`${ariaLabel} לתיבה ${displayName}`}
-        >
-          <span className="function-notebook-symbol-label">{label}</span>
-          {symbols.map(({ value, display, name }) => (
-            <button
-              key={value}
-              type="button"
-              className={`function-notebook-symbol-button${value.length > 1 ? ' is-expression' : ''}`}
-              dir="ltr"
-              title={name}
-              aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onInsertText(value)}
-            >
-              {display}
-            </button>
-          ))}
-        </div>
-      ))}
-
-      <div
-        ref={anchorRef}
-        className="function-notebook-fraction-tools"
-        role="group"
-        aria-label={`כלי שברים לתיבה ${displayName}`}
-      >
-        <span className="function-notebook-symbol-label">שבר</span>
-        <button
-          type="button"
-          className={`function-notebook-symbol-button function-notebook-fraction-trigger${fractionEditorOpen ? ' is-active' : ''}`}
-          dir="ltr"
-          title="בניית שבר"
-          aria-label={`${fractionEditorOpen ? 'סגירת' : 'פתיחת'} עורך שבר לתיבה ${displayName}`}
-          aria-expanded={fractionEditorOpen}
-          aria-controls={fractionEditorId}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onToggleFractionEditor}
-        >
-          <span className="function-notebook-fraction-glyph" aria-hidden="true">
-            <span>a</span>
-            <span className="function-notebook-fraction-glyph-bar" />
-            <span>b</span>
-          </span>
-        </button>
-
-        <div
-          id={fractionEditorId}
-          className="function-notebook-fraction-builder"
-          role="group"
-          aria-label={`בניית שבר לתיבה ${displayName}`}
-          dir="ltr"
-          hidden={!fractionEditorOpen}
-        >
-          <div className="function-notebook-fraction-fields">
-            <label>
-              <span>מונה (למעלה)</span>
-              <input
-                ref={numeratorInput}
-                type="text"
-                dir="ltr"
-                value={fraction.numerator}
-                aria-label={`מונה לתיבה ${displayName}`}
-                placeholder="x + 1"
-                onFocus={onSelectBox}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    denominatorInput.current?.focus();
-                  }
-                }}
-                onChange={(event) => updateFractionPart('numerator', event.target.value)}
-              />
-            </label>
-            <span className="function-notebook-fraction-bar" aria-hidden="true" />
-            <label>
-              <span>מכנה (למטה)</span>
-              <input
-                ref={denominatorInput}
-                type="text"
-                dir="ltr"
-                value={fraction.denominator}
-                aria-label={`מכנה לתיבה ${displayName}`}
-                placeholder="x - 2"
-                onFocus={onSelectBox}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    numeratorInput.current?.focus();
-                  } else if (event.key === 'Enter') {
-                    event.preventDefault();
-                    insertFraction();
-                  }
-                }}
-                onChange={(event) => updateFractionPart('denominator', event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="function-notebook-fraction-footer">
-            <span
-              className="function-notebook-fraction-preview"
-              dir="ltr"
-              role="math"
-              aria-label={canInsert
-                ? `שבר: ${trimmedNumerator} חלקי ${trimmedDenominator}`
-                : 'תצוגה מקדימה של שבר'}
-            >
-              <span className="function-notebook-fraction-preview-numerator">
-                {canInsert ? previewNumerator : 'a'}
-              </span>
-              <span className="function-notebook-fraction-preview-denominator">
-                {canInsert ? previewDenominator : 'b'}
-              </span>
-            </span>
-            <div className="function-notebook-fraction-actions">
-              <button
-                type="button"
-                className="function-notebook-fraction-cancel"
-                onClick={onCloseFractionEditor}
-              >
-                ביטול
-              </button>
-              <button
-                type="button"
-                className="function-notebook-fraction-insert"
-                disabled={!canInsert}
-                onClick={insertFraction}
-              >
-                הוספת השבר לתשובה
-              </button>
-            </div>
-          </div>
-          <p className="function-notebook-fraction-help">
-            Enter מעביר למכנה · Enter נוסף מוסיף · Esc סוגר
-          </p>
-        </div>
-      </div>
     </div>
   );
 }
@@ -3403,6 +3382,28 @@ describe('phase coordinator', () => {
 });
 </file>
 
+<file path=".env.example">
+# Local PostgreSQL. Use a cloud PostgreSQL connection string when appropriate.
+DATABASE_URL=postgresql://localhost:5432/burrito
+
+# Random secret used to sign session cookies; use at least 32 characters.
+SESSION_SECRET=replace-with-at-least-32-random-characters
+
+# Comma-separated participant access codes.
+STUDENT_ACCESS_CODES=R01,R02
+
+# Researcher login.
+RESEARCHER_USERNAME=researcher
+# Keep the bcrypt hash in single quotes so dotenv preserves its dollar signs.
+RESEARCHER_PASSWORD_HASH='$2b$12$replace-with-a-real-bcrypt-hash'
+
+# Browser origins allowed to make API requests.
+CLIENT_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Local Express API port.
+PORT=3001
+</file>
+
 <file path=".gitignore">
 node_modules
 dist
@@ -3578,64 +3579,30 @@ export const SCREEN_REGISTRY = Object.freeze(
 );
 </file>
 
-<file path="src/components/assessment/FunctionSketchAssessmentView.jsx">
-import ActionButton from '../ui/ActionButton';
-import FunctionGraph from '../math/FunctionGraph';
-import FunctionNotebook from '../study/FunctionNotebook';
-import ScreenActions from '../layout/ScreenActions';
+<file path="src/components/assessment/AssessmentIntroCard.jsx">
 import ScreenCard from '../layout/ScreenCard';
-import FunctionAssessmentView from './FunctionAssessmentView';
+import FunctionFraction from '../math/FunctionFraction';
 
-export default function FunctionSketchAssessmentView({
-  eyebrow,
-  title,
+export default function AssessmentIntroCard({
   description,
   assessmentFunction,
-  functionAriaLabel,
-  workspace,
-  graphWork,
-  onWorkspaceChange,
-  onWorkspaceBlur,
-  onGraphUpdate,
-  onSubmit,
-  submitLabel,
-  submitDisabled = false,
+  ariaLabel,
+  sticky = false,
 }) {
   return (
-    <FunctionAssessmentView
-      eyebrow={eyebrow}
-      title={title}
-      description={description}
-      assessmentFunction={assessmentFunction}
-      functionAriaLabel={functionAriaLabel}
-      showProgress={false}
-      className="sketch-assessment-screen"
-      stickyIntro
-    >
-      <ScreenCard className="sketch-workspace-card" aria-label="טיוטה ושרטוט הפונקציה">
-        <div className="sketch-split-layout">
-          <div className="sketch-notebook-column">
-            <FunctionNotebook
-              workspace={workspace}
-              onWorkspaceChange={onWorkspaceChange}
-              onBlur={onWorkspaceBlur}
-            />
-          </div>
-          <div className="sketch-graph-column">
-            <FunctionGraph
-              work={graphWork}
-              onUpdate={onGraphUpdate}
-              showDrawingHint={false}
-            />
-          </div>
-        </div>
-        <ScreenActions centered className="sketch-submit-bar">
-          <ActionButton onClick={onSubmit} disabled={submitDisabled}>
-            {submitLabel}
-          </ActionButton>
-        </ScreenActions>
-      </ScreenCard>
-    </FunctionAssessmentView>
+    <ScreenCard className={`assessment-intro-card${sticky ? ' is-sticky' : ''}`}>
+      <p className="assessment-intro-description">{description}</p>
+      <div className="renato-function assessment-function-banner" aria-label={ariaLabel}>
+        <span className="renato-function-label">הפונקציה לבחינה</span>
+        <FunctionFraction
+          numerator={assessmentFunction.numerator}
+          denominator={assessmentFunction.denominator}
+          ariaLabel={`${assessmentFunction.name} = ${assessmentFunction.expression}`}
+          functionName={assessmentFunction.name}
+          className="renato-function-expression"
+        />
+      </div>
+    </ScreenCard>
   );
 }
 </file>
@@ -3944,362 +3911,6 @@ export default function ResearcherHeader({
 }
 </file>
 
-<file path="src/components/study/FunctionNotebook.jsx">
-import { useEffect, useRef, useState } from 'react';
-import { generateId } from '../../core/utils/idGenerator';
-import FunctionNotebookToolbar from './FunctionNotebookToolbar';
-
-function getNextBoxLabel(boxes) {
-  const existingLabels = new Set(boxes.map(({ label }) => label));
-  let number = 1;
-  while (existingLabels.has(`תיבה ${number}`)) number += 1;
-  return `תיבה ${number}`;
-}
-
-function getDisplayName(box) {
-  return typeof box.name === 'string' && box.name.trim()
-    ? box.name.trim()
-    : box.label;
-}
-
-export default function FunctionNotebook({
-  workspace,
-  onWorkspaceChange,
-  onBlur,
-}) {
-  const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
-  const textareas = useRef(new Map());
-  const savedSelections = useRef(new Map());
-  const resizeStartSizes = useRef(new Map());
-  const [fractionEditorOpen, setFractionEditorOpen] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [focusBoxId, setFocusBoxId] = useState(null);
-  const [activeBoxId, setActiveBoxId] = useState(
-    workspace.selectedBoxId || boxes[0]?.id || null,
-  );
-  const activeBoxIdRef = useRef(activeBoxId);
-  const activeBox = boxes.find(({ id }) => id === activeBoxId)
-    || boxes.find(({ id }) => id === workspace.selectedBoxId)
-    || boxes[0]
-    || null;
-
-  useEffect(() => {
-    if (!focusBoxId) return undefined;
-
-    const focusNewBox = () => {
-      const textarea = textareas.current.get(focusBoxId);
-      if (!textarea) return;
-      textarea.focus();
-      setFocusBoxId(null);
-    };
-
-    if (typeof requestAnimationFrame === 'function') {
-      const frame = requestAnimationFrame(focusNewBox);
-      return () => {
-        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
-      };
-    }
-
-    focusNewBox();
-    return undefined;
-  }, [boxes.length, focusBoxId]);
-
-  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
-    const text = nextBoxes
-      .map((box, index) => {
-        const answer = box.text.trim();
-        if (!answer) return '';
-        const name = typeof box.name === 'string' ? box.name.trim() : '';
-        const heading = name || (index === 0 ? '' : box.label);
-        return heading ? `${heading}:\n${answer}` : answer;
-      })
-      .filter(Boolean)
-      .join('\n\n');
-    onWorkspaceChange({
-      boxes: nextBoxes,
-      selectedBoxId,
-      text,
-      pageHeight: nextBoxes[0]?.height || workspace.pageHeight,
-    });
-  };
-
-  const selectBox = (boxId) => {
-    activeBoxIdRef.current = boxId;
-    setActiveBoxId(boxId);
-    if (workspace.selectedBoxId === boxId) return;
-    setFractionEditorOpen(false);
-    setConfirmDeleteId(null);
-    onWorkspaceChange({ selectedBoxId: boxId });
-  };
-
-  const addBox = () => {
-    const box = {
-      id: generateId('notebook-box'),
-      label: getNextBoxLabel(boxes),
-      name: '',
-      text: '',
-      width: null,
-      height: 360,
-    };
-    setFractionEditorOpen(false);
-    setConfirmDeleteId(null);
-    activeBoxIdRef.current = box.id;
-    setActiveBoxId(box.id);
-    updateBoxes([...boxes, box], box.id);
-    setFocusBoxId(box.id);
-  };
-
-  const removeBox = (boxId) => {
-    const boxToRemove = boxes.find((box) => box.id === boxId);
-    if (!boxToRemove || boxToRemove.label === 'טיוטה') return;
-
-    const index = boxes.indexOf(boxToRemove);
-    const nextBoxes = boxes.filter((box) => box.id !== boxId);
-    const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
-      ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
-      : workspace.selectedBoxId;
-    setConfirmDeleteId(null);
-    setFractionEditorOpen(false);
-    if (activeBoxId === boxId) {
-      activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
-      setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
-    }
-    updateBoxes(nextBoxes, nextSelectedBoxId);
-  };
-
-  const requestRemoveBox = (boxId) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box || box.label === 'טיוטה') return;
-    setFractionEditorOpen(false);
-    if (box.text.trim()) setConfirmDeleteId(boxId);
-    else removeBox(boxId);
-  };
-
-  const updateBox = (boxId, patch) => {
-    updateBoxes(boxes.map((box) => (
-      box.id === boxId ? { ...box, ...patch } : box
-    )));
-  };
-
-  const rememberSelection = (boxId, textarea) => {
-    savedSelections.current.set(boxId, {
-      start: textarea.selectionStart,
-      end: textarea.selectionEnd,
-    });
-  };
-
-  const insertText = (boxId, insertedText) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-
-    const textarea = textareas.current.get(boxId);
-    const selection = textarea === document.activeElement
-      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
-      : savedSelections.current.get(boxId);
-    const start = selection?.start ?? box.text.length;
-    const end = selection?.end ?? start;
-    const nextText = `${box.text.slice(0, start)}${insertedText}${box.text.slice(end)}`;
-    const nextCaret = start + insertedText.length;
-    updateBox(boxId, { text: nextText });
-    savedSelections.current.set(boxId, { start: nextCaret, end: nextCaret });
-
-    if (textarea) {
-      const restoreCaret = () => {
-        if (activeBoxIdRef.current !== boxId) return;
-        textarea.focus();
-        textarea.setSelectionRange(nextCaret, nextCaret);
-      };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreCaret);
-      else setTimeout(restoreCaret, 0);
-    }
-  };
-
-  const getSelectedText = (box) => {
-    if (!box) return '';
-    const textarea = textareas.current.get(box.id);
-    const selection = textarea === document.activeElement
-      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
-      : savedSelections.current.get(box.id);
-    if (!selection || selection.start === selection.end) return '';
-    return box.text.slice(selection.start, selection.end);
-  };
-
-  const rememberBoxSize = (boxId, event) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    resizeStartSizes.current.set(boxId, {
-      width: Math.round(bounds.width),
-      height: Math.round(bounds.height),
-    });
-  };
-
-  const saveBoxSizeAfterResize = (boxId, event) => {
-    const startSize = resizeStartSizes.current.get(boxId);
-    resizeStartSizes.current.delete(boxId);
-    if (!startSize) return;
-
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const width = Math.round(bounds.width);
-    const height = Math.round(bounds.height);
-    if (width === startSize.width && height === startSize.height) return;
-
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box || (width === box.width && height === box.height)) return;
-    updateBox(boxId, { width, height });
-  };
-
-  return (
-    <section
-      id="function-notebook"
-      className="function-notebook"
-      aria-label="סביבת הכתיבה"
-    >
-      <header className="function-notebook-heading">
-        <div>
-          <h4>מחברת הפתרון</h4>
-          <p>כתבו את דרך הפתרון בדפים נפרדים, והוסיפו דף נוסף לפי הצורך.</p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={addBox}
-          aria-label="הוספת דף כתיבה"
-        >
-          + דף חדש
-        </button>
-      </header>
-
-      {activeBox && (
-        <div className="function-notebook-sticky-bar">
-          <div className="function-notebook-active-target" aria-live="polite">
-            <span>כתיבה ב:</span>
-            <strong>{getDisplayName(activeBox)}</strong>
-          </div>
-          <FunctionNotebookToolbar
-            key={activeBox.id}
-            boxId={activeBox.id}
-            displayName={getDisplayName(activeBox)}
-            selectedText={fractionEditorOpen ? getSelectedText(activeBox) : ''}
-            fractionEditorOpen={fractionEditorOpen}
-            onCloseFractionEditor={() => setFractionEditorOpen(false)}
-            onInsertText={(text) => insertText(activeBox.id, text)}
-            onSelectBox={() => selectBox(activeBox.id)}
-            onToggleFractionEditor={() => setFractionEditorOpen((isOpen) => !isOpen)}
-          />
-        </div>
-      )}
-
-      {boxes.length > 0 ? (
-        <div className="function-notebook-boxes">
-          {boxes.map((box) => {
-            const isSelected = activeBox?.id === box.id;
-            const isDraftBox = box.label === 'טיוטה';
-            const displayName = getDisplayName(box);
-            const nameFieldId = `notebook-name-${box.id}`;
-            const isConfirmingDelete = confirmDeleteId === box.id;
-            return (
-              <section
-                key={box.id}
-                className={`function-notebook-box${isSelected ? ' is-selected' : ''}`}
-                aria-label={displayName}
-                onMouseDown={() => selectBox(box.id)}
-                onPointerDown={(event) => rememberBoxSize(box.id, event)}
-                onPointerUp={(event) => saveBoxSizeAfterResize(box.id, event)}
-                onPointerCancel={() => resizeStartSizes.current.delete(box.id)}
-                style={{
-                  width: box.width ? `${box.width}px` : '100%',
-                  height: `${box.height}px`,
-                }}
-              >
-                <header className="function-notebook-box-heading">
-                  {!isDraftBox && (
-                    <label className="function-notebook-name-field" htmlFor={nameFieldId}>
-                      <span>
-                        שם התיבה <span className="function-notebook-optional">(לא חובה)</span>
-                      </span>
-                      <input
-                        id={nameFieldId}
-                        type="text"
-                        dir="auto"
-                        value={box.name ?? ''}
-                        aria-label={`שם התיבה ${box.label} (לא חובה)`}
-                        placeholder="למשל: תחום הגדרה"
-                        onFocus={() => selectBox(box.id)}
-                        onChange={(event) => updateBox(box.id, { name: event.target.value })}
-                        onBlur={onBlur}
-                      />
-                    </label>
-                  )}
-                  {isConfirmingDelete ? (
-                    <div
-                      className="function-notebook-delete-confirm"
-                      role="alertdialog"
-                      aria-labelledby={`notebook-delete-message-${box.id}`}
-                    >
-                      <p id={`notebook-delete-message-${box.id}`}>
-                        למחוק את „{displayName}”? לא ניתן לשחזר את התוכן.
-                      </p>
-                      <button
-                        type="button"
-                        className="function-notebook-delete-cancel"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        ביטול
-                      </button>
-                      <button
-                        type="button"
-                        className="function-notebook-delete-confirm-button"
-                        onClick={() => removeBox(box.id)}
-                      >
-                        מחיקה
-                      </button>
-                    </div>
-                  ) : !isDraftBox && (
-                    <button
-                      type="button"
-                      className="function-notebook-remove-box"
-                      aria-label={`מחיקת ${displayName}`}
-                      onClick={() => requestRemoveBox(box.id)}
-                    >
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  )}
-                </header>
-                <textarea
-                  ref={(element) => {
-                    if (element) textareas.current.set(box.id, element);
-                    else textareas.current.delete(box.id);
-                  }}
-                  aria-label={displayName}
-                  dir="auto"
-                  value={box.text}
-                  onFocus={() => selectBox(box.id)}
-                  onChange={(event) => {
-                    rememberSelection(box.id, event.currentTarget);
-                    updateBox(box.id, { text: event.target.value });
-                  }}
-                  onClick={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onKeyUp={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onSelect={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onBlur={(event) => {
-                    rememberSelection(box.id, event.currentTarget);
-                    onBlur();
-                  }}
-                  placeholder="כתבו כאן את דרך הפתרון והשלבים החשובים..."
-                />
-              </section>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="function-notebook-empty">
-          עדיין אין דפי כתיבה. לחצו על „דף חדש” כדי להתחיל.
-        </p>
-      )}
-    </section>
-  );
-}
-</file>
-
 <file path="src/hooks/useLogger.js">
 // ============================================================
 // src/hooks/useLogger.js
@@ -4461,320 +4072,6 @@ export function getLatestAssessmentScores(logs) {
   });
   return scores;
 }
-</file>
-
-<file path="src/theme/appTheme.js">
-import { createTheme } from '@mui/material/styles';
-
-// Keep Material UI aligned with Burrito's existing visual tokens. The legacy
-// stylesheet remains responsible for the app layout; this theme owns MUI
-// components only and makes the two systems feel like one design language.
-export const appTheme = createTheme({
-  direction: 'rtl',
-  palette: {
-    mode: 'light',
-    primary: {
-      main: '#55745e',
-      dark: '#435e4b',
-      contrastText: '#ffffff',
-    },
-    secondary: {
-      main: '#756682',
-    },
-    success: {
-      main: '#55745e',
-    },
-    warning: {
-      main: '#87643b',
-    },
-    error: {
-      main: '#a64f46',
-    },
-    info: {
-      main: '#547687',
-    },
-    background: {
-      default: '#eeece3',
-      paper: '#f9f7f0',
-    },
-    text: {
-      primary: '#302f2a',
-      secondary: '#68675f',
-    },
-    divider: '#ded9cb',
-  },
-  shape: {
-    borderRadius: 12,
-  },
-  typography: {
-    fontFamily: "'Heebo', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Arial, sans-serif",
-    button: {
-      fontWeight: 600,
-      textTransform: 'none',
-    },
-  },
-  components: {
-    MuiButton: {
-      defaultProps: {
-        disableElevation: true,
-      },
-      styleOverrides: {
-        root: {
-          borderRadius: 'var(--radius-sm)',
-          minHeight: 42,
-        },
-        sizeSmall: {
-          minHeight: 34,
-        },
-      },
-    },
-    MuiChip: {
-      styleOverrides: {
-        root: {
-          fontWeight: 600,
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-    MuiTab: {
-      styleOverrides: {
-        root: {
-          minHeight: 42,
-          fontWeight: 600,
-          textTransform: 'none',
-        },
-      },
-    },
-    MuiTabs: {
-      styleOverrides: {
-        root: {
-          minHeight: 42,
-        },
-        indicator: {
-          display: 'none',
-        },
-      },
-    },
-  },
-});
-</file>
-
-<file path="tests/function-graph.test.jsx">
-import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import FunctionGraph from '../src/components/math/FunctionGraph';
-
-function GraphHarness() {
-  const [work, setWork] = useState({
-    grid: false,
-    graphStrokes: [],
-    graphStrokeStyles: [],
-    graphStrokeStyle: 'solid',
-    drawMode: false,
-  });
-
-  return (
-    <FunctionGraph
-      work={work}
-      onUpdate={(patch) => setWork((currentWork) => ({ ...currentWork, ...patch }))}
-      showDrawingHint={false}
-    />
-  );
-}
-
-function drawStroke(graph, startX, endX) {
-  firePointerEvent(graph, 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: startX,
-    clientY: 40,
-  });
-  firePointerEvent(graph, 'pointermove', {
-    pointerId: 1,
-    clientX: endX,
-    clientY: 90,
-  });
-  firePointerEvent(graph, 'pointerup', {
-    pointerId: 1,
-    clientX: endX,
-    clientY: 90,
-  });
-}
-
-function firePointerEvent(graph, type, properties) {
-  const event = new Event(type, { bubbles: true });
-  Object.assign(event, properties);
-  fireEvent(graph, event);
-}
-
-function drawPoints(graph, points) {
-  const [first, ...rest] = points;
-  firePointerEvent(graph, 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: first.x,
-    clientY: first.y,
-  });
-  rest.forEach(({ x, y }) => {
-    firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: x, clientY: y });
-  });
-  const last = points[points.length - 1];
-  firePointerEvent(graph, 'pointerup', {
-    pointerId: 1,
-    clientX: last.x,
-    clientY: last.y,
-  });
-}
-
-test('draws dashed strokes and undoes strokes one at a time', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  drawStroke(graph, 30, 120);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
-  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
-    'd',
-    'M 30.0 40.0 L 120.0 90.0',
-  );
-  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
-
-  fireEvent.click(screen.getByRole('button', { name: 'סגנון קו: מלא' }));
-  drawStroke(graph, 180, 260);
-  expect(graph.querySelectorAll('.renato-student-stroke.is-dashed')).toHaveLength(1);
-
-  const undoButton = screen.getByRole('button', { name: 'ביטול השרטוט האחרון' });
-  fireEvent.click(undoButton);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
-  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
-
-  fireEvent.click(undoButton);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
-  expect(undoButton).toBeDisabled();
-});
-
-test('keeps the selected color on each stroke when the color changes', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  expect(screen.getByRole('group', { name: 'בחירת צבע קו' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'בחירת צבע חום' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', {
-    name: 'האם מותר לחצות אסימפטוטה אופקית?',
-  })).not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע כחול' }));
-  drawStroke(graph, 30, 120);
-  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע ירוק' }));
-  drawStroke(graph, 180, 260);
-
-  const strokes = graph.querySelectorAll('.renato-student-stroke');
-  expect(strokes).toHaveLength(2);
-  expect(strokes[0]).toHaveStyle({ stroke: '#315f9b' });
-  expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
-});
-
-test('renders saved graphs read-only with unique SVG pattern ids', () => {
-  let updateCount = 0;
-  const work = {
-    grid: true,
-    drawMode: true,
-    graphStrokes: ['M 10 10 L 30 30'],
-    graphStrokeStyles: ['solid'],
-    graphStrokeColors: ['blue'],
-  };
-  const onUpdate = () => { updateCount += 1; };
-
-  render(
-    <>
-      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
-      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
-    </>,
-  );
-
-  const graphs = screen.getAllByRole('img', { name: 'שרטוט הפונקציה של התלמיד' });
-  expect(graphs).toHaveLength(2);
-  expect(screen.queryByRole('button', { name: 'ביטול השרטוט האחרון' })).not.toBeInTheDocument();
-  expect(document.querySelectorAll('.renato-panel-heading')).toHaveLength(0);
-  expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
-  expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
-  expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
-  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
-
-  firePointerEvent(graphs[0], 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: 30,
-    clientY: 40,
-  });
-  firePointerEvent(graphs[0], 'pointermove', {
-    pointerId: 1,
-    clientX: 120,
-    clientY: 90,
-  });
-  firePointerEvent(graphs[0], 'pointerup', {
-    pointerId: 1,
-    clientX: 120,
-    clientY: 90,
-  });
-  expect(updateCount).toBe(0);
-});
-
-test('smooths multi-point strokes, shows live coordinates, and supports Ctrl+Z', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: 315, clientY: 147 });
-  expect(screen.getByText('(1.0, 1.0)')).toBeInTheDocument();
-
-  drawPoints(graph, [
-    { x: 30, y: 40 },
-    { x: 60, y: 70 },
-    { x: 100, y: 110 },
-  ]);
-  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
-    'd',
-    expect.stringContaining(' Q '),
-  );
-
-  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'ביטול השרטוט האחרון' })).toBeDisabled();
-});
-</file>
-
-<file path="index.html">
-<!DOCTYPE html>
-<html lang="he" dir="rtl">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#eeece3" />
-    <meta
-      name="description"
-      content="Burrito — מרחב למידה מתמטי לחקירת פונקציות בשתי דרכים."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <title>Burrito | מרחב למידה מתמטי</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/index.jsx"></script>
-  </body>
-</html>
 </file>
 
 <file path="setup.js">
@@ -5005,67 +4302,6 @@ export default function AssessmentQuestionForm({
       ))}
       {!hasSubmitPosition && submitAction}
     </ScreenCard>
-  );
-}
-</file>
-
-<file path="src/components/assessment/FunctionAssessmentView.jsx">
-import ProgressBar from '../layout/ProgressBar';
-import LearningScreen from '../layout/LearningScreen';
-import ScreenTitle from '../layout/ScreenTitle';
-import AssessmentIntroCard from './AssessmentIntroCard';
-import AssessmentQuestionForm from './AssessmentQuestionForm';
-
-export default function FunctionAssessmentView({
-  eyebrow,
-  title,
-  description,
-  assessmentFunction,
-  functionAriaLabel,
-  questions,
-  answers,
-  idPrefix,
-  questionsAriaLabel,
-  onChange,
-  onSubmit,
-  submitLabel,
-  submitDisabled = false,
-  showProgress = true,
-  questionContent,
-  submitBeforeQuestionKey,
-  children,
-  className = '',
-  stickyIntro = false,
-}) {
-  return (
-    <LearningScreen
-      wide
-      className={['transfer-assessment-screen', className].filter(Boolean).join(' ')}
-      dir="rtl"
-    >
-      {showProgress && <ProgressBar />}
-      <ScreenTitle eyebrow={eyebrow} title={title} />
-      <AssessmentIntroCard
-        description={description}
-        assessmentFunction={assessmentFunction}
-        ariaLabel={functionAriaLabel}
-        sticky={stickyIntro}
-      />
-      {children ?? (
-        <AssessmentQuestionForm
-          questions={questions}
-          answers={answers}
-          idPrefix={idPrefix}
-          ariaLabel={questionsAriaLabel}
-          onChange={onChange}
-          onSubmit={onSubmit}
-          submitLabel={submitLabel}
-          submitDisabled={submitDisabled}
-          questionContent={questionContent}
-          submitBeforeQuestionKey={submitBeforeQuestionKey}
-        />
-      )}
-    </LearningScreen>
   );
 }
 </file>
@@ -5577,6 +4813,143 @@ export function FirstExamOnlyCompletionScreen() {
 }
 </file>
 
+<file path="src/components/study/FunctionNotebookToolbar.jsx">
+const MATH_SYMBOL_GROUPS = [
+  {
+    id: 'operations',
+    label: 'פעולות',
+    ariaLabel: 'פעולות חשבון',
+    tone: 'operator',
+    symbols: [
+      { value: '+', display: '+', name: 'פלוס' },
+      { value: '-', display: '−', name: 'מינוס' },
+      { value: '*', display: '×', name: 'כפל' },
+      { value: '/', display: '÷', name: 'חילוק' },
+      { value: '=', display: '=', name: 'שווה' },
+      { value: '()', display: '( )', name: 'סוגריים', wrap: ['(', ')'] },
+    ],
+  },
+  {
+    id: 'notation',
+    label: 'חקירה',
+    ariaLabel: 'סימני חקירת פונקציה',
+    tone: 'math',
+    symbols: [
+      { value: 'x', display: 'x', name: 'משתנה x' },
+      { value: 'y', display: 'y', name: 'משתנה y' },
+      { value: '²', display: 'x²', name: 'חזקה שנייה' },
+      { value: '≠', display: '≠', name: 'שונה מ' },
+      { value: '∞', display: '∞', name: 'אינסוף' },
+      { value: '→', display: '→', name: 'שואף ל' },
+    ],
+  },
+  {
+    id: 'expressions',
+    label: 'תבניות',
+    ariaLabel: 'תבניות פונקציה',
+    tone: 'template',
+    symbols: [
+      { value: 'x=', display: 'x =', name: 'x שווה' },
+      { value: 'x≠', display: 'x ≠', name: 'x שונה מ' },
+      { value: 'y=', display: 'y =', name: 'y שווה' },
+      { value: 'h(x)=', display: 'h(x) =', name: 'h של x שווה' },
+      { value: "h'(x)=", display: "h'(x) =", name: "נגזרת h של x שווה" },
+    ],
+  },
+];
+
+export default function FunctionNotebookToolbar({
+  displayName,
+  hasSourceFraction = false,
+  canSquareDenominator = false,
+  onInsertText,
+  onInsertFraction,
+  onInsertSourceFraction,
+  onSquareDenominator,
+}) {
+  return (
+    <div
+      className="function-notebook-symbol-tools"
+      role="group"
+      aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
+    >
+      <div
+        className="function-notebook-fraction-tools"
+        role="group"
+        aria-label={`כלי שברים לתיבה ${displayName}`}
+      >
+        <span className="function-notebook-symbol-label">שבר</span>
+        <button
+          type="button"
+          className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
+          dir="ltr"
+          title="הוספת קוביית שבר (כמו בקסיו)"
+          aria-label={`הוספת שבר לתיבה ${displayName}`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onInsertFraction}
+        >
+          <span className="casio-fraction-glyph" aria-hidden="true">
+            <span className="casio-glyph-box" />
+            <span className="casio-glyph-bar" />
+            <span className="casio-glyph-box" />
+          </span>
+        </button>
+
+        {hasSourceFraction && (
+          <button
+            type="button"
+            className="function-notebook-symbol-button is-template is-expression"
+            title="הכנסת פונקציית המקור כשבר"
+            aria-label={`הוספת פונקציית המקור לתיבה ${displayName}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onInsertSourceFraction}
+          >
+            פונקציית המקור
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="function-notebook-symbol-button is-math is-expression"
+          title="העלאת המכנה בשבר הפעיל בריבוע"
+          aria-label={`העלאת המכנה בריבוע לתיבה ${displayName}`}
+          disabled={!canSquareDenominator}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onSquareDenominator}
+        >
+          מכנה²
+        </button>
+      </div>
+
+      {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (
+        <div
+          key={id}
+          className={`function-notebook-math-group is-${tone}`}
+          role="group"
+          aria-label={`${ariaLabel} לתיבה ${displayName}`}
+        >
+          <span className="function-notebook-symbol-label">{label}</span>
+          {symbols.map(({ value, display, name, wrap }) => (
+            <button
+              key={value}
+              type="button"
+              className={`function-notebook-symbol-button is-${tone}${value.length > 1 ? ' is-expression' : ''}`}
+              dir="ltr"
+              title={name}
+              aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onInsertText(value, wrap ? { wrap } : undefined)}
+            >
+              {display}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+</file>
+
 <file path="src/context/LogContext.jsx">
 // ============================================================
 // src/context/LogContext.jsx
@@ -5957,6 +5330,294 @@ export const STUDY_HINTS = Object.freeze({
 });
 </file>
 
+<file path="src/theme/appTheme.js">
+import { createTheme } from '@mui/material/styles';
+
+// Keep Material UI aligned with Burrito's existing visual tokens. The legacy
+// stylesheet remains responsible for the app layout; this theme owns MUI
+// components only and makes the two systems feel like one design language.
+export const appTheme = createTheme({
+  direction: 'rtl',
+  palette: {
+    mode: 'light',
+    primary: {
+      main: '#55745e',
+      dark: '#435e4b',
+      contrastText: '#ffffff',
+    },
+    secondary: {
+      main: '#756682',
+    },
+    success: {
+      main: '#55745e',
+    },
+    warning: {
+      main: '#87643b',
+    },
+    error: {
+      main: '#a64f46',
+    },
+    info: {
+      main: '#547687',
+    },
+    background: {
+      default: '#eeece3',
+      paper: '#f9f7f0',
+    },
+    text: {
+      primary: '#302f2a',
+      secondary: '#68675f',
+    },
+    divider: '#ded9cb',
+  },
+  shape: {
+    borderRadius: 12,
+  },
+  typography: {
+    fontFamily: "'Heebo', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Arial, sans-serif",
+    button: {
+      fontWeight: 600,
+      textTransform: 'none',
+    },
+  },
+  components: {
+    MuiButton: {
+      defaultProps: {
+        disableElevation: true,
+      },
+      styleOverrides: {
+        root: {
+          borderRadius: 'var(--radius-sm)',
+          minHeight: 42,
+        },
+        sizeSmall: {
+          minHeight: 34,
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          fontWeight: 600,
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: {
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          minHeight: 42,
+          fontWeight: 600,
+          textTransform: 'none',
+        },
+      },
+    },
+    MuiTabs: {
+      styleOverrides: {
+        root: {
+          minHeight: 42,
+        },
+        indicator: {
+          display: 'none',
+        },
+      },
+    },
+  },
+});
+</file>
+
+<file path="tests/function-graph.test.jsx">
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import FunctionGraph from '../src/components/math/FunctionGraph';
+
+function GraphHarness() {
+  const [work, setWork] = useState({
+    grid: false,
+    graphStrokes: [],
+    graphStrokeStyles: [],
+    graphStrokeStyle: 'solid',
+    drawMode: false,
+  });
+
+  return (
+    <FunctionGraph
+      work={work}
+      onUpdate={(patch) => setWork((currentWork) => ({ ...currentWork, ...patch }))}
+      showDrawingHint={false}
+    />
+  );
+}
+
+function drawStroke(graph, startX, endX) {
+  firePointerEvent(graph, 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: startX,
+    clientY: 40,
+  });
+  firePointerEvent(graph, 'pointermove', {
+    pointerId: 1,
+    clientX: endX,
+    clientY: 90,
+  });
+  firePointerEvent(graph, 'pointerup', {
+    pointerId: 1,
+    clientX: endX,
+    clientY: 90,
+  });
+}
+
+function firePointerEvent(graph, type, properties) {
+  const event = new Event(type, { bubbles: true });
+  Object.assign(event, properties);
+  fireEvent(graph, event);
+}
+
+function drawPoints(graph, points) {
+  const [first, ...rest] = points;
+  firePointerEvent(graph, 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: first.x,
+    clientY: first.y,
+  });
+  rest.forEach(({ x, y }) => {
+    firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: x, clientY: y });
+  });
+  const last = points[points.length - 1];
+  firePointerEvent(graph, 'pointerup', {
+    pointerId: 1,
+    clientX: last.x,
+    clientY: last.y,
+  });
+}
+
+test('draws dashed strokes and undoes strokes one at a time', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  drawStroke(graph, 30, 120);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    'M 30.0 40.0 L 120.0 90.0',
+  );
+  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
+
+  fireEvent.click(screen.getByRole('button', { name: 'סגנון קו: מלא' }));
+  drawStroke(graph, 180, 260);
+  expect(graph.querySelectorAll('.renato-student-stroke.is-dashed')).toHaveLength(1);
+
+  const undoButton = screen.getByRole('button', { name: 'ביטול השרטוט האחרון' });
+  fireEvent.click(undoButton);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
+
+  fireEvent.click(undoButton);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
+  expect(undoButton).toBeDisabled();
+});
+
+test('keeps the selected color on each stroke when the color changes', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  expect(screen.getByRole('group', { name: 'בחירת צבע קו' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'בחירת צבע חום' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', {
+    name: 'האם מותר לחצות אסימפטוטה אופקית?',
+  })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע כחול' }));
+  drawStroke(graph, 30, 120);
+  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע ירוק' }));
+  drawStroke(graph, 180, 260);
+
+  const strokes = graph.querySelectorAll('.renato-student-stroke');
+  expect(strokes).toHaveLength(2);
+  expect(strokes[0]).toHaveStyle({ stroke: '#315f9b' });
+  expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
+});
+
+test('renders saved graphs read-only with unique SVG pattern ids', () => {
+  let updateCount = 0;
+  const work = {
+    grid: true,
+    drawMode: true,
+    graphStrokes: ['M 10 10 L 30 30'],
+    graphStrokeStyles: ['solid'],
+    graphStrokeColors: ['blue'],
+  };
+  const onUpdate = () => { updateCount += 1; };
+
+  render(
+    <>
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+    </>,
+  );
+
+  const graphs = screen.getAllByRole('img', { name: 'שרטוט הפונקציה של התלמיד' });
+  expect(graphs).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'ביטול השרטוט האחרון' })).not.toBeInTheDocument();
+  expect(document.querySelectorAll('.renato-panel-heading')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
+  expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
+  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
+
+  firePointerEvent(graphs[0], 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: 30,
+    clientY: 40,
+  });
+  firePointerEvent(graphs[0], 'pointermove', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
+  firePointerEvent(graphs[0], 'pointerup', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
+  expect(updateCount).toBe(0);
+});
+
+test('smooths multi-point strokes, shows live coordinates, and supports Ctrl+Z', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: 315, clientY: 147 });
+  expect(screen.getByText('(1.0, 1.0)')).toBeInTheDocument();
+
+  drawPoints(graph, [
+    { x: 30, y: 40 },
+    { x: 60, y: 70 },
+    { x: 100, y: 110 },
+  ]);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    expect.stringContaining(' Q '),
+  );
+
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'ביטול השרטוט האחרון' })).toBeDisabled();
+});
+</file>
+
 <file path="tests/routing.test.js">
 import { describe, expect, test } from 'vitest';
 import { SCREEN_REGISTRY } from '../src/app/screenRegistry';
@@ -6310,6 +5971,159 @@ test('assessment score CSV joins pre and transfer scores without participant cod
 });
 </file>
 
+<file path="index.html">
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eeece3" />
+    <meta
+      name="description"
+      content="Burrito — מרחב למידה מתמטי לחקירת פונקציות בשתי דרכים."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <title>Burrito | מרחב למידה מתמטי</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/index.jsx"></script>
+  </body>
+</html>
+</file>
+
+<file path="src/components/assessment/FunctionAssessmentView.jsx">
+import ProgressBar from '../layout/ProgressBar';
+import LearningScreen from '../layout/LearningScreen';
+import ScreenTitle from '../layout/ScreenTitle';
+import AssessmentIntroCard from './AssessmentIntroCard';
+import AssessmentQuestionForm from './AssessmentQuestionForm';
+
+export default function FunctionAssessmentView({
+  eyebrow,
+  title,
+  description,
+  assessmentFunction,
+  functionAriaLabel,
+  questions,
+  answers,
+  idPrefix,
+  questionsAriaLabel,
+  onChange,
+  onSubmit,
+  submitLabel,
+  submitDisabled = false,
+  showProgress = true,
+  questionContent,
+  submitBeforeQuestionKey,
+  children,
+  className = '',
+  stickyIntro = false,
+}) {
+  return (
+    <LearningScreen
+      wide
+      className={['transfer-assessment-screen', className].filter(Boolean).join(' ')}
+      dir="rtl"
+    >
+      {showProgress && <ProgressBar />}
+      <ScreenTitle eyebrow={eyebrow} title={title} />
+      <AssessmentIntroCard
+        description={description}
+        assessmentFunction={assessmentFunction}
+        ariaLabel={functionAriaLabel}
+        sticky={stickyIntro}
+      />
+      {children ?? (
+        <AssessmentQuestionForm
+          questions={questions}
+          answers={answers}
+          idPrefix={idPrefix}
+          ariaLabel={questionsAriaLabel}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          submitLabel={submitLabel}
+          submitDisabled={submitDisabled}
+          questionContent={questionContent}
+          submitBeforeQuestionKey={submitBeforeQuestionKey}
+        />
+      )}
+    </LearningScreen>
+  );
+}
+</file>
+
+<file path="src/components/assessment/FunctionSketchAssessmentView.jsx">
+import ActionButton from '../ui/ActionButton';
+import FunctionGraph from '../math/FunctionGraph';
+import FunctionNotebook from '../study/FunctionNotebook';
+import ScreenActions from '../layout/ScreenActions';
+import ScreenCard from '../layout/ScreenCard';
+import FunctionAssessmentView from './FunctionAssessmentView';
+
+export default function FunctionSketchAssessmentView({
+  eyebrow,
+  title,
+  description,
+  assessmentFunction,
+  functionAriaLabel,
+  workspace,
+  graphWork,
+  onWorkspaceChange,
+  onWorkspaceBlur,
+  onGraphUpdate,
+  onSubmit,
+  submitLabel,
+  submitDisabled = false,
+}) {
+  return (
+    <FunctionAssessmentView
+      eyebrow={eyebrow}
+      title={title}
+      description={description}
+      assessmentFunction={assessmentFunction}
+      functionAriaLabel={functionAriaLabel}
+      showProgress={false}
+      className="sketch-assessment-screen"
+      stickyIntro
+    >
+      <ScreenCard className="sketch-workspace-card" aria-label="טיוטה ושרטוט הפונקציה">
+        <div className="sketch-split-layout">
+          <div className="sketch-notebook-column">
+            <FunctionNotebook
+              workspace={workspace}
+              defaultFraction={{
+                numerator: assessmentFunction.numerator,
+                denominator: assessmentFunction.denominator,
+              }}
+              onWorkspaceChange={onWorkspaceChange}
+              onBlur={onWorkspaceBlur}
+            />
+          </div>
+          <div className="sketch-graph-column">
+            <FunctionGraph
+              work={graphWork}
+              onUpdate={onGraphUpdate}
+              showDrawingHint={false}
+            />
+          </div>
+        </div>
+        <ScreenActions centered className="sketch-submit-bar">
+          <ActionButton onClick={onSubmit} disabled={submitDisabled}>
+            {submitLabel}
+          </ActionButton>
+        </ScreenActions>
+      </ScreenCard>
+    </FunctionAssessmentView>
+  );
+}
+</file>
+
 <file path="src/components/login/LoginForm.jsx">
 import { Mode } from '../../core/types/enums';
 import TextInputField from '../form/TextInputField';
@@ -6402,6 +6216,924 @@ export default function LoginForm({
     </section>
   );
 }
+</file>
+
+<file path="src/components/study/FunctionNotebook.jsx">
+import { useRef, useState } from 'react';
+import { generateId } from '../../core/utils/idGenerator';
+import CasioBoxEditor, {
+  createFractionSegment,
+  createTextSegment,
+  ensureSegments,
+  serializeSegmentsToText,
+} from './CasioBoxEditor';
+import FunctionNotebookToolbar from './FunctionNotebookToolbar';
+
+function getNextBoxLabel(boxes) {
+  const existingLabels = new Set(boxes.map(({ label }) => label));
+  let number = 1;
+  while (existingLabels.has(`תיבה ${number}`)) number += 1;
+  return `תיבה ${number}`;
+}
+
+function getDisplayName(box) {
+  return typeof box.name === 'string' && box.name.trim()
+    ? box.name.trim()
+    : box.label;
+}
+
+function getFractionValues(fraction) {
+  return {
+    numerator: fraction?.numerator || '',
+    denominator: fraction?.denominator || '',
+  };
+}
+
+function getInsertion(value, insertedText, options = {}, selectionStart, selectionEnd) {
+  const start = selectionStart ?? value.length;
+  const end = selectionEnd ?? start;
+  const selected = value.slice(start, end);
+  let textToInsert = insertedText;
+  let caret = start + insertedText.length;
+
+  if (Array.isArray(options.wrap)) {
+    const [prefix, suffix] = options.wrap;
+    textToInsert = `${prefix}${selected}${suffix}`;
+    caret = selected ? start + textToInsert.length : start + prefix.length;
+  } else if (typeof options.caretOffset === 'number') {
+    caret = start + options.caretOffset;
+  }
+
+  const nextValue = `${value.slice(0, start)}${textToInsert}${value.slice(end)}`;
+  return {
+    value: nextValue,
+    caret: Math.max(0, Math.min(caret, nextValue.length)),
+  };
+}
+
+export default function FunctionNotebook({
+  workspace,
+  defaultFraction = null,
+  onWorkspaceChange,
+  onBlur,
+}) {
+  const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
+  const activeFieldRef = useRef(null);
+  const inputRefs = useRef(new Map());
+  const resizeStartSizes = useRef(new Map());
+  const [focusTarget, setFocusTarget] = useState(null);
+  const [activeFractionId, setActiveFractionId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [activeBoxId, setActiveBoxId] = useState(
+    workspace.selectedBoxId || boxes[0]?.id || null,
+  );
+  const activeBoxIdRef = useRef(activeBoxId);
+  const activeBox = boxes.find(({ id }) => id === activeBoxId)
+    || boxes.find(({ id }) => id === workspace.selectedBoxId)
+    || boxes[0]
+    || null;
+
+  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
+    const text = nextBoxes
+      .map((box, index) => {
+        const answer = (box.text || '').trim();
+        if (!answer) return '';
+        const name = typeof box.name === 'string' ? box.name.trim() : '';
+        const heading = name || (index === 0 ? '' : box.label);
+        return heading ? `${heading}:\n${answer}` : answer;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+    onWorkspaceChange({
+      boxes: nextBoxes,
+      selectedBoxId,
+      text,
+      pageHeight: nextBoxes[0]?.height || workspace.pageHeight,
+    });
+  };
+
+  const updateBox = (boxId, patch) => {
+    updateBoxes(boxes.map((box) => (
+      box.id === boxId ? { ...box, ...patch } : box
+    )));
+  };
+
+  const handleBoxSegmentsChange = (boxId, nextSegments, nextFocus) => {
+    updateBox(boxId, {
+      segments: nextSegments,
+      text: serializeSegmentsToText(nextSegments),
+    });
+    if (nextFocus) setFocusTarget(nextFocus);
+  };
+
+  const selectBox = (boxId) => {
+    activeBoxIdRef.current = boxId;
+    setActiveBoxId(boxId);
+    if (workspace.selectedBoxId === boxId) return;
+    setConfirmDeleteId(null);
+    onWorkspaceChange({ selectedBoxId: boxId });
+  };
+
+  const getLastFraction = () => {
+    for (let boxIndex = boxes.length - 1; boxIndex >= 0; boxIndex -= 1) {
+      const segments = ensureSegments(boxes[boxIndex]);
+      for (let segmentIndex = segments.length - 1; segmentIndex >= 0; segmentIndex -= 1) {
+        const segment = segments[segmentIndex];
+        if (segment.type === 'fraction') return getFractionValues(segment);
+      }
+    }
+    return null;
+  };
+
+  const insertFraction = (boxId, { useSourceOnly = false } = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const activeField = activeFieldRef.current?.boxId === boxId
+      ? activeFieldRef.current
+      : null;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+    const textIndex = segments.findIndex((segment) => segment.id === textSegment.id);
+    const textValue = textSegment.value || '';
+    const textElement = inputRefs.current.get(`${boxId}:${textSegment.id}:value`);
+    const hasActiveTextField = activeField?.part === 'value'
+      && activeField.segmentId === textSegment.id;
+    const start = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionStart
+      : (hasActiveTextField ? activeField.start : textValue.length);
+    const end = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionEnd
+      : (hasActiveTextField ? activeField.end : start);
+    const selected = !useSourceOnly && end > start
+      ? textValue.slice(start, end)
+      : '';
+    const initial = useSourceOnly
+      ? getFractionValues(defaultFraction)
+      : getLastFraction() || getFractionValues(defaultFraction);
+    const fraction = createFractionSegment(
+      selected || initial.numerator,
+      selected ? '' : initial.denominator,
+    );
+    const before = createTextSegment(textValue.slice(0, start));
+    const after = createTextSegment(textValue.slice(end));
+    const nextSegments = [
+      ...segments.slice(0, textIndex < 0 ? segments.length : textIndex),
+      before,
+      fraction,
+      after,
+      ...segments.slice(textIndex < 0 ? segments.length : textIndex + 1),
+    ];
+
+    setActiveFractionId(fraction.id);
+    handleBoxSegmentsChange(boxId, nextSegments, {
+      boxId,
+      segmentId: fraction.id,
+      part: selected ? 'denominator' : 'numerator',
+      ...(selected ? {} : { selectAll: true }),
+    });
+  };
+
+  const updateField = (boxId, segmentId, part, insertedText, options = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const segment = segments.find((item) => item.id === segmentId);
+    if (!segment) return;
+    const currentValue = part === 'value'
+      ? segment.value || ''
+      : segment[part] || '';
+    const input = inputRefs.current.get(`${boxId}:${segmentId}:${part}`);
+    const activeField = activeFieldRef.current;
+    const isActive = activeField?.boxId === boxId
+      && activeField.segmentId === segmentId
+      && activeField.part === part;
+    const selectionStart = isActive && input === document.activeElement
+      ? input.selectionStart
+      : (isActive ? activeField.start : currentValue.length);
+    const selectionEnd = isActive && input === document.activeElement
+      ? input.selectionEnd
+      : (isActive ? activeField.end : selectionStart);
+    const inserted = getInsertion(
+      currentValue,
+      insertedText,
+      options,
+      selectionStart,
+      selectionEnd,
+    );
+    const nextSegments = segments.map((item) => (
+      item.id === segmentId ? { ...item, [part]: inserted.value } : item
+    ));
+
+    if (part !== 'value') setActiveFractionId(segmentId);
+    activeFieldRef.current = {
+      boxId,
+      segmentId,
+      part,
+      start: inserted.caret,
+      end: inserted.caret,
+    };
+    handleBoxSegmentsChange(boxId, nextSegments, {
+      boxId,
+      segmentId,
+      part,
+      caret: inserted.caret,
+    });
+  };
+
+  const insertText = (boxId, insertedText, options = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const activeField = activeFieldRef.current?.boxId === boxId
+      ? activeFieldRef.current
+      : null;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+
+    if (
+      activeSegment?.type === 'fraction'
+      && ['numerator', 'denominator'].includes(activeField.part)
+    ) {
+      updateField(boxId, activeSegment.id, activeField.part, insertedText, options);
+      return;
+    }
+
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+    if (!segments.some((segment) => segment.id === textSegment.id)) {
+      const inserted = getInsertion('', insertedText, options);
+      handleBoxSegmentsChange(boxId, [
+        ...segments,
+        { ...textSegment, value: inserted.value },
+      ], {
+        boxId,
+        segmentId: textSegment.id,
+        part: 'value',
+        caret: inserted.caret,
+      });
+      activeFieldRef.current = {
+        boxId,
+        segmentId: textSegment.id,
+        part: 'value',
+        start: inserted.caret,
+        end: inserted.caret,
+      };
+      return;
+    }
+    updateField(boxId, textSegment.id, 'value', insertedText, options);
+  };
+
+  const squareActiveDenominator = (boxId) => {
+    if (!activeFractionId) return;
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const fraction = segments.find((segment) => (
+      segment.id === activeFractionId && segment.type === 'fraction'
+    ));
+    if (!fraction) return;
+    const denominator = (fraction.denominator || '').trim();
+    if (!denominator) return;
+    const squared = denominator.startsWith('(') && denominator.endsWith(')')
+      ? `${denominator}²`
+      : `(${denominator})²`;
+    handleBoxSegmentsChange(boxId, segments.map((segment) => (
+      segment.id === fraction.id
+        ? { ...segment, denominator: squared }
+        : segment
+    )), {
+      boxId,
+      segmentId: fraction.id,
+      part: 'denominator',
+      caret: squared.length,
+    });
+  };
+
+  const handleFocusField = ({ boxId, segmentId, part, element }) => {
+    const start = typeof element.selectionStart === 'number'
+      ? element.selectionStart
+      : 0;
+    const end = typeof element.selectionEnd === 'number'
+      ? element.selectionEnd
+      : start;
+    activeFieldRef.current = { boxId, segmentId, part, start, end };
+    setActiveFractionId(part === 'value' ? null : segmentId);
+    if (activeBoxIdRef.current !== boxId) selectBox(boxId);
+  };
+
+  const addBox = () => {
+    const box = {
+      id: generateId('notebook-box'),
+      label: getNextBoxLabel(boxes),
+      name: '',
+      text: '',
+      width: null,
+      height: 360,
+    };
+    setConfirmDeleteId(null);
+    activeBoxIdRef.current = box.id;
+    setActiveBoxId(box.id);
+    updateBoxes([...boxes, box], box.id);
+    setFocusTarget({
+      boxId: box.id,
+      segmentId: `${box.id}-text-0`,
+      part: 'value',
+      caret: 0,
+    });
+  };
+
+  const removeBox = (boxId) => {
+    const boxToRemove = boxes.find((box) => box.id === boxId);
+    if (!boxToRemove || boxToRemove.label === 'טיוטה') return;
+
+    const index = boxes.indexOf(boxToRemove);
+    const nextBoxes = boxes.filter((box) => box.id !== boxId);
+    const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
+      ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
+      : workspace.selectedBoxId;
+    setConfirmDeleteId(null);
+    if (activeBoxId === boxId) {
+      activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
+      setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
+    }
+    updateBoxes(nextBoxes, nextSelectedBoxId);
+  };
+
+  const requestRemoveBox = (boxId) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box || box.label === 'טיוטה') return;
+    if ((box.text || '').trim()) setConfirmDeleteId(boxId);
+    else removeBox(boxId);
+  };
+
+  const rememberBoxSize = (boxId, event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    resizeStartSizes.current.set(boxId, {
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+    });
+  };
+
+  const saveBoxSizeAfterResize = (boxId, event) => {
+    const startSize = resizeStartSizes.current.get(boxId);
+    resizeStartSizes.current.delete(boxId);
+    if (!startSize) return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const width = Math.round(bounds.width);
+    const height = Math.round(bounds.height);
+    if (width === startSize.width && height === startSize.height) return;
+
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box || (width === box.width && height === box.height)) return;
+    updateBox(boxId, { width, height });
+  };
+
+  const activeBoxSegments = activeBox ? ensureSegments(activeBox) : [];
+  const activeFraction = activeBoxSegments.find((segment) => (
+    segment.id === activeFractionId && segment.type === 'fraction'
+  ));
+  const hasSourceFraction = Boolean(
+    defaultFraction?.numerator || defaultFraction?.denominator,
+  );
+
+  return (
+    <section
+      id="function-notebook"
+      className="function-notebook"
+      aria-label="סביבת הכתיבה"
+    >
+      <header className="function-notebook-heading">
+        <div>
+          <h4>מחברת הפתרון</h4>
+          <p>כתבו את דרך הפתרון בדפים נפרדים, והוסיפו דף נוסף לפי הצורך.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={addBox}
+          aria-label="הוספת דף כתיבה"
+        >
+          + דף חדש
+        </button>
+      </header>
+
+      {activeBox && (
+        <div className="function-notebook-sticky-bar">
+          <div className="function-notebook-active-target" aria-live="polite">
+            <span>כתיבה ב:</span>
+            <strong>{getDisplayName(activeBox)}</strong>
+          </div>
+          <FunctionNotebookToolbar
+            key={activeBox.id}
+            displayName={getDisplayName(activeBox)}
+            hasSourceFraction={hasSourceFraction}
+            canSquareDenominator={Boolean(activeFraction?.denominator?.trim())}
+            onInsertText={(text, options) => insertText(activeBox.id, text, options)}
+            onInsertFraction={() => insertFraction(activeBox.id)}
+            onInsertSourceFraction={() => insertFraction(activeBox.id, { useSourceOnly: true })}
+            onSquareDenominator={() => squareActiveDenominator(activeBox.id)}
+          />
+        </div>
+      )}
+
+      {boxes.length > 0 ? (
+        <div className="function-notebook-boxes">
+          {boxes.map((box) => {
+            const isSelected = activeBox?.id === box.id;
+            const isDraftBox = box.label === 'טיוטה';
+            const displayName = getDisplayName(box);
+            const nameFieldId = `notebook-name-${box.id}`;
+            const isConfirmingDelete = confirmDeleteId === box.id;
+            return (
+              <section
+                key={box.id}
+                className={`function-notebook-box${isSelected ? ' is-selected' : ''}`}
+                aria-label={displayName}
+                onMouseDown={() => selectBox(box.id)}
+                onPointerDown={(event) => rememberBoxSize(box.id, event)}
+                onPointerUp={(event) => saveBoxSizeAfterResize(box.id, event)}
+                onPointerCancel={() => resizeStartSizes.current.delete(box.id)}
+                style={{
+                  width: box.width ? `${box.width}px` : '100%',
+                  height: `${box.height}px`,
+                }}
+              >
+                <header className="function-notebook-box-heading">
+                  {!isDraftBox && (
+                    <label className="function-notebook-name-field" htmlFor={nameFieldId}>
+                      <span>
+                        שם התיבה <span className="function-notebook-optional">(לא חובה)</span>
+                      </span>
+                      <input
+                        id={nameFieldId}
+                        type="text"
+                        dir="auto"
+                        value={box.name ?? ''}
+                        aria-label={`שם התיבה ${box.label} (לא חובה)`}
+                        placeholder="למשל: תחום הגדרה"
+                        onFocus={() => selectBox(box.id)}
+                        onChange={(event) => updateBox(box.id, { name: event.target.value })}
+                        onBlur={onBlur}
+                      />
+                    </label>
+                  )}
+                  {isConfirmingDelete ? (
+                    <div
+                      className="function-notebook-delete-confirm"
+                      role="alertdialog"
+                      aria-labelledby={`notebook-delete-message-${box.id}`}
+                    >
+                      <p id={`notebook-delete-message-${box.id}`}>
+                        למחוק את „{displayName}”? לא ניתן לשחזר את התוכן.
+                      </p>
+                      <button
+                        type="button"
+                        className="function-notebook-delete-cancel"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        className="function-notebook-delete-confirm-button"
+                        onClick={() => removeBox(box.id)}
+                      >
+                        מחיקה
+                      </button>
+                    </div>
+                  ) : !isDraftBox && (
+                    <button
+                      type="button"
+                      className="function-notebook-remove-box"
+                      aria-label={`מחיקת ${displayName}`}
+                      onClick={() => requestRemoveBox(box.id)}
+                    >
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                </header>
+                <CasioBoxEditor
+                  box={box}
+                  displayName={displayName}
+                  sourceFraction={defaultFraction}
+                  focusTarget={focusTarget}
+                  onClearFocusTarget={() => setFocusTarget(null)}
+                  onSegmentsChange={(segments, nextFocus) => (
+                    handleBoxSegmentsChange(box.id, segments, nextFocus)
+                  )}
+                  onFocusField={handleFocusField}
+                  onBlur={onBlur}
+                  registerInputRef={(key, element) => {
+                    const inputKey = `${box.id}:${key}`;
+                    if (element) inputRefs.current.set(inputKey, element);
+                    else inputRefs.current.delete(inputKey);
+                  }}
+                />
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="function-notebook-empty">
+          עדיין אין דפי כתיבה. לחצו על „דף חדש” כדי להתחיל.
+        </p>
+      )}
+    </section>
+  );
+}
+</file>
+
+<file path="src/context/AppProviders.jsx">
+// ============================================================
+// src/context/AppProviders.jsx
+// Composition root for all providers.
+// ============================================================
+
+import { NotificationProvider } from './NotificationContext';
+import { SessionProvider } from './SessionContext';
+import { LogProvider } from './LogContext';
+import { PhaseProvider } from './PhaseContext';
+import { BrowserRouter } from 'react-router-dom';
+import AppThemeProvider from '../theme/AppThemeProvider';
+
+export default function AppProviders({ children }) {
+  return (
+    <AppThemeProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <NotificationProvider>
+          <SessionProvider>
+            <LogProvider>
+              <PhaseProvider>{children}</PhaseProvider>
+            </LogProvider>
+          </SessionProvider>
+        </NotificationProvider>
+      </BrowserRouter>
+    </AppThemeProvider>
+  );
+}
+</file>
+
+<file path="src/core/types/enums.js">
+// ============================================================
+// src/core/types/enums.js
+// Single source of truth for all string-literal "enums".
+// ============================================================
+
+export const Phase = Object.freeze({
+  LOGIN: 'login',
+  PRE_ASSESSMENT: 'pre-assessment',
+  PROBLEM: 'problem',
+  SOLVING: 'solving',
+  DIFFICULTY: 'difficulty',
+  ANALOG: 'analog',
+  RETURN: 'return',
+  TRANSFER: 'transfer',
+  EFFORT: 'effort',
+  RENATO: 'renato',
+  RENATO_ASYMPTOTES: 'renato-asymptotes',
+  RENATO_INTERCEPTS: 'renato-intercepts',
+  RENATO_EXTREMA: 'renato-extrema',
+  RENATO_GRAPH: 'renato-graph',
+  TRANSFER_EXAM: 'transfer-exam',
+  COMPLETION: 'completion',
+  DASHBOARD: 'dashboard',
+});
+
+export const ActivityPath = Object.freeze({
+  RENATO: 'renato',
+});
+
+export const Group = Object.freeze({
+  ADAPTIVE: 'adaptive',
+  FIXED: 'fixed',
+});
+
+export const Mode = Object.freeze({
+  STUDENT: 'student',
+  RESEARCHER: 'researcher',
+});
+
+export const CTSkill = Object.freeze({
+  DECOMPOSITION: 'decomposition',
+  ABSTRACTION: 'abstraction',
+  ALGORITHMIC: 'algorithmic',
+});
+
+export const ToolStatus = Object.freeze({
+  WAITING: 'waiting',
+  WORKING: 'working',
+  DONE: 'done',
+  STRUGGLE: 'struggle',
+});
+
+export const HintLevel = Object.freeze({
+  NONE: 0,
+  META_COGNITIVE: 1,
+  STRUCTURE_ORIENTED: 2,
+});
+
+export const LogActionType = Object.freeze({
+  PHASE_CHANGE: 'phase_change',
+  ACTIVITY_START: 'activity_start',
+  PRE_ASSESSMENT_START: 'pre_assessment_start',
+  PRE_ASSESSMENT_SUBMIT: 'pre_assessment_submit',
+  LEARNING_START: 'learning_start',
+  LEARNING_COMPLETE: 'learning_complete',
+  ACTIVITY_COMPLETE: 'activity_complete',
+  TOOL_INTERACTION: 'tool_interaction',
+  EDIT: 'edit',
+  SUBMIT: 'submit',
+  HINT_REQUEST: 'hint_request',
+  HINT_ESCALATION: 'hint_escalation',
+  DIFFICULTY_DETECTED: 'difficulty_detected',
+  ANALOG_START: 'analog_start',
+  ANALOG_COMPLETE: 'analog_complete',
+  ANSWER_SUBMIT: 'answer_submit',
+  CORRECTION_SUBMIT: 'correction_submit',
+  TRANSFER_SUBMIT: 'transfer_submit',
+  TRANSFER_ASSESSMENT_START: 'transfer_assessment_start',
+  ASSESSMENT_SCORE: 'assessment_score',
+  TIME_LIMIT_REACHED: 'time_limit_reached',
+  EFFORT_RATING: 'effort_rating',
+  STEP_ADD: 'step_add',
+  STEP_REMOVE: 'step_remove',
+  FLOW_NODE_ADD: 'flow_node_add',
+  TIMER_TICK: 'timer_tick',
+});
+</file>
+
+<file path="src/services/ExportService.js">
+// ============================================================
+// src/services/ExportService.js
+// Single Responsibility: turning session data into downloadable files.
+// ============================================================
+
+import { formatTimestamp } from '../core/utils/timeFormatter';
+import {
+  getAssessmentScoringRecords,
+  getLatestAssessmentScores,
+} from './AssessmentScoringService';
+import { FUNCTION_ASSESSMENT_QUESTIONS } from '../core/constants/functionAssessments';
+import { LogActionType } from '../core/types/enums';
+
+function triggerDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function logsToJSON(logs, session) {
+  const sessions = new Map();
+  const assessmentScores = getLatestAssessmentScores(logs);
+  logs.forEach((entry) => {
+    const sessionId = entry.data?.sessionId;
+    if (!sessionId) return;
+    const metadata = sessions.get(sessionId) || {
+      studentId: entry.data?.studentId || '',
+      sessionId,
+      activityPath: entry.data?.activityPath || '',
+      mode: entry.data?.mode || '',
+    };
+    if (entry.actionType === 'activity_start') {
+      Object.assign(metadata, {
+        studentId: entry.data.studentId,
+        activityPath: entry.data.activityPath,
+        mode: entry.data.mode,
+        allocation: entry.data.method
+          ? {
+            method: entry.data.method,
+            allocationIndex: entry.data.allocationIndex,
+            blockNumber: entry.data.blockNumber,
+            positionInBlock: entry.data.positionInBlock,
+          }
+          : null,
+        startTime: entry.timestamp,
+      });
+    }
+    sessions.set(sessionId, metadata);
+  });
+  assessmentScores.forEach((scores, sessionId) => {
+    const metadata = sessions.get(sessionId) || { sessionId };
+    metadata.assessmentScores = scores;
+    sessions.set(sessionId, metadata);
+  });
+
+  return JSON.stringify(
+    {
+      schemaVersion: 2,
+      exportedAt: formatTimestamp(),
+      session: {
+        studentId: session.studentId,
+        sessionId: session.sessionId,
+        activityPath: session.activityPath,
+        mode: session.mode,
+        startTime: session.startTime,
+        learningStartedAt: session.learningStartedAt,
+        preAssessmentSubmittedAt: session.preAssessmentSubmittedAt,
+        learningEndedAt: session.learningEndedAt,
+        preAssessment: session.preAssessment,
+        studyPrompts: session.studyPrompts,
+        renatoWork: session.renatoWork,
+        graphWork: session.graphWork,
+        transferAssessment: session.transferAssessment,
+        assessmentScores: assessmentScores.get(session.sessionId) || {},
+      },
+      sessions: Array.from(sessions.values()),
+      logs,
+    },
+    null,
+    2,
+  );
+}
+
+const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+export function logsToCSV(logs) {
+  const header = ['id', 'isoTime', 'timestamp', 'actionType', 'skill', 'data'];
+  const rows = logs.map((l) =>
+    [l.id, l.isoTime, l.timestamp, l.actionType, l.skill || '', JSON.stringify(l.data)]
+      .map(csvEscape)
+      .join(','),
+  );
+  // BOM so Excel opens Hebrew correctly
+  return '\uFEFF' + [header.join(','), ...rows].join('\n');
+}
+
+export function logsToAssessmentScoresCSV(logs) {
+  const sessionPaths = new Map();
+  logs.forEach((entry) => {
+    const sessionId = entry.data?.sessionId;
+    const activityPath = entry.data?.activityPath;
+    if (
+      sessionId &&
+      activityPath &&
+      [LogActionType.ACTIVITY_START, LogActionType.TRANSFER_SUBMIT].includes(entry.actionType)
+    ) {
+      sessionPaths.set(sessionId, activityPath);
+    }
+  });
+
+  const sessions = new Map();
+  getAssessmentScoringRecords(logs).forEach((record) => {
+    const session = sessions.get(record.sessionId) || {
+      sessionId: record.sessionId,
+      preAssessment: null,
+      transferAssessment: null,
+    };
+    session[record.assessmentType] = record;
+    sessions.set(record.sessionId, session);
+  });
+
+  const assessmentColumns = ['preAssessment', 'transferAssessment'];
+  const header = [
+    'sessionId',
+    'activityPath',
+    'preStatus',
+    'preTotal',
+    'preMaxScore',
+    'preRubricVersion',
+    'transferStatus',
+    'transferTotal',
+    'transferMaxScore',
+    'transferRubricVersion',
+    ...FUNCTION_ASSESSMENT_QUESTIONS.flatMap(({ key }) =>
+      assessmentColumns.map((assessmentType) => `${assessmentType}_${key}`)),
+  ];
+  const rows = Array.from(sessions.values()).map((session) => {
+    const status = (record) => (
+      !record ? 'not_submitted' : record.total === null ? 'unscored' : 'scored'
+    );
+    const values = [
+      session.sessionId,
+      sessionPaths.get(session.sessionId) || '',
+      status(session.preAssessment),
+      session.preAssessment?.total ?? '',
+      session.preAssessment ? session.preAssessment.maxScore : '',
+      session.preAssessment?.rubricVersion ?? '',
+      status(session.transferAssessment),
+      session.transferAssessment?.total ?? '',
+      session.transferAssessment ? session.transferAssessment.maxScore : '',
+      session.transferAssessment?.rubricVersion ?? '',
+      ...FUNCTION_ASSESSMENT_QUESTIONS.flatMap(({ key }) =>
+        assessmentColumns.map((assessmentType) => session[assessmentType]?.scores[key] ?? '')),
+    ];
+    return values.map(csvEscape).join(',');
+  });
+
+  return '\uFEFF' + [header.join(','), ...rows].join('\n');
+}
+
+export function downloadJSON(logs, session) {
+  const name = `burrito_${session.studentId || 'session'}_${Date.now()}.json`;
+  triggerDownload(logsToJSON(logs, session), name, 'application/json');
+}
+
+export function downloadCSV(logs, session) {
+  const name = `burrito_${session.studentId || 'session'}_${Date.now()}.csv`;
+  triggerDownload(logsToCSV(logs), name, 'text/csv;charset=utf-8');
+}
+
+export function downloadAssessmentScoresCSV(logs) {
+  const name = `burrito_assessment_scores_${Date.now()}.csv`;
+  triggerDownload(logsToAssessmentScoresCSV(logs), name, 'text/csv;charset=utf-8');
+}
+</file>
+
+<file path="src/app/AppRouter.jsx">
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useSessionContext } from '../context/SessionContext';
+import { usePhaseContext } from '../context/PhaseContext';
+import { Mode, Phase } from '../core/types/enums';
+import {
+  FIRST_EXAM_ONLY_PATHS,
+  PRE_ASSESSMENT_COMPLETION_PATH,
+} from '../core/constants/routes';
+import { getPathForPhase } from '../coordinator/phaseCoordinator';
+import AppHeader from '../components/layout/AppHeader';
+import LearningTimeoutController from './LearningTimeoutController';
+import PhaseRoute from './PhaseRoute';
+import {
+  APP_ROUTES,
+  FIRST_EXAM_ONLY_REDIRECTS,
+  FIRST_EXAM_ONLY_ROUTES,
+  LEGACY_REDIRECTS,
+  PRE_ASSESSMENT_COMPLETION_ROUTES,
+} from './routeConfig';
+
+export default function AppRouter() {
+  const { session, isLoading } = useSessionContext();
+  const { currentPhase } = usePhaseContext();
+  const rootPath = !session.isActive
+    ? getPathForPhase(Phase.LOGIN)
+    : session.mode === Mode.RESEARCHER
+      ? getPathForPhase(Phase.DASHBOARD)
+      : session.assessmentOnly
+        ? (session.preAssessmentSubmittedAt
+          ? FIRST_EXAM_ONLY_PATHS.COMPLETION
+          : FIRST_EXAM_ONLY_PATHS.EXAM)
+        : session.preAssessmentSubmittedAt
+          ? PRE_ASSESSMENT_COMPLETION_PATH
+          : getPathForPhase(currentPhase === Phase.LOGIN ? Phase.PRE_ASSESSMENT : currentPhase);
+
+  if (isLoading) {
+    return (
+      <main className="app-shell" aria-busy="true">
+        <p role="status">מתחבר לשרת...</p>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <LearningTimeoutController />
+      <AppHeader />
+      <Routes>
+        {FIRST_EXAM_ONLY_ROUTES.map(({ path, Screen }) => (
+          <Route key={path} path={path} element={<Screen />} />
+        ))}
+        {FIRST_EXAM_ONLY_REDIRECTS.map(({ path, to }) => (
+          <Route key={path} path={path} element={<Navigate to={to} replace />} />
+        ))}
+        {PRE_ASSESSMENT_COMPLETION_ROUTES.map(({ path, Screen }) => (
+          <Route key={path} path={path} element={<Screen />} />
+        ))}
+        {APP_ROUTES.map(({ phase, path, Screen }) => (
+          <Route
+            key={phase}
+            path={path}
+            element={<PhaseRoute phase={phase} Screen={Screen} />}
+          />
+        ))}
+        {LEGACY_REDIRECTS.map(({ path, to }) => (
+          <Route key={path} path={path} element={<Navigate to={to} replace />} />
+        ))}
+        <Route path="/" element={<Navigate to={rootPath} replace />} />
+        <Route path="*" element={<Navigate to={rootPath} replace />} />
+      </Routes>
+    </div>
+  );
+}
+</file>
+
+<file path="src/app/screenRegistry.js">
+// Backward-compatible export for code that consumes the screen registry.
+export { SCREEN_REGISTRY } from './routeConfig';
 </file>
 
 <file path="src/components/math/FunctionGraph.jsx">
@@ -6825,36 +7557,6 @@ export default function TransferAssessmentScreen() {
 }
 </file>
 
-<file path="src/context/AppProviders.jsx">
-// ============================================================
-// src/context/AppProviders.jsx
-// Composition root for all providers.
-// ============================================================
-
-import { NotificationProvider } from './NotificationContext';
-import { SessionProvider } from './SessionContext';
-import { LogProvider } from './LogContext';
-import { PhaseProvider } from './PhaseContext';
-import { BrowserRouter } from 'react-router-dom';
-import AppThemeProvider from '../theme/AppThemeProvider';
-
-export default function AppProviders({ children }) {
-  return (
-    <AppThemeProvider>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <NotificationProvider>
-          <SessionProvider>
-            <LogProvider>
-              <PhaseProvider>{children}</PhaseProvider>
-            </LogProvider>
-          </SessionProvider>
-        </NotificationProvider>
-      </BrowserRouter>
-    </AppThemeProvider>
-  );
-}
-</file>
-
 <file path="src/core/session/sessionState.js">
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
@@ -6968,6 +7670,25 @@ export const createInitialSessionState = () => ({
     signBehavior: '',
   },
 });
+
+function hasValidNotebookSegments(segments) {
+  return Array.isArray(segments)
+    && segments.length > 0
+    && segments.every((segment) => (
+      segment
+      && typeof segment === 'object'
+      && typeof segment.id === 'string'
+      && segment.id.length > 0
+      && (
+        (segment.type === 'text' && typeof segment.value === 'string')
+        || (
+          segment.type === 'fraction'
+          && typeof segment.numerator === 'string'
+          && typeof segment.denominator === 'string'
+        )
+      )
+    ));
+}
 
 export function normalizeSessionState(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
@@ -7110,6 +7831,7 @@ export function normalizeSessionState(parsed) {
           : (notebookBoxes.length === 0 ? 'טיוטה' : `תיבה ${notebookBoxes.length + 1}`)),
       name: typeof box.name === 'string' ? box.name : '',
       text: box.text,
+      ...(hasValidNotebookSegments(box.segments) ? { segments: box.segments } : {}),
       width: Number.isFinite(box.width)
         ? Math.max(260, Math.min(1000, box.width))
         : null,
@@ -7342,278 +8064,6 @@ export function hasMeaningfulSessionData(state) {
 }
 </file>
 
-<file path="src/core/types/enums.js">
-// ============================================================
-// src/core/types/enums.js
-// Single source of truth for all string-literal "enums".
-// ============================================================
-
-export const Phase = Object.freeze({
-  LOGIN: 'login',
-  PRE_ASSESSMENT: 'pre-assessment',
-  PROBLEM: 'problem',
-  SOLVING: 'solving',
-  DIFFICULTY: 'difficulty',
-  ANALOG: 'analog',
-  RETURN: 'return',
-  TRANSFER: 'transfer',
-  EFFORT: 'effort',
-  RENATO: 'renato',
-  RENATO_ASYMPTOTES: 'renato-asymptotes',
-  RENATO_INTERCEPTS: 'renato-intercepts',
-  RENATO_EXTREMA: 'renato-extrema',
-  RENATO_GRAPH: 'renato-graph',
-  TRANSFER_EXAM: 'transfer-exam',
-  COMPLETION: 'completion',
-  DASHBOARD: 'dashboard',
-});
-
-export const ActivityPath = Object.freeze({
-  RENATO: 'renato',
-});
-
-export const Group = Object.freeze({
-  ADAPTIVE: 'adaptive',
-  FIXED: 'fixed',
-});
-
-export const Mode = Object.freeze({
-  STUDENT: 'student',
-  RESEARCHER: 'researcher',
-});
-
-export const CTSkill = Object.freeze({
-  DECOMPOSITION: 'decomposition',
-  ABSTRACTION: 'abstraction',
-  ALGORITHMIC: 'algorithmic',
-});
-
-export const ToolStatus = Object.freeze({
-  WAITING: 'waiting',
-  WORKING: 'working',
-  DONE: 'done',
-  STRUGGLE: 'struggle',
-});
-
-export const HintLevel = Object.freeze({
-  NONE: 0,
-  META_COGNITIVE: 1,
-  STRUCTURE_ORIENTED: 2,
-});
-
-export const LogActionType = Object.freeze({
-  PHASE_CHANGE: 'phase_change',
-  ACTIVITY_START: 'activity_start',
-  PRE_ASSESSMENT_START: 'pre_assessment_start',
-  PRE_ASSESSMENT_SUBMIT: 'pre_assessment_submit',
-  LEARNING_START: 'learning_start',
-  LEARNING_COMPLETE: 'learning_complete',
-  ACTIVITY_COMPLETE: 'activity_complete',
-  TOOL_INTERACTION: 'tool_interaction',
-  EDIT: 'edit',
-  SUBMIT: 'submit',
-  HINT_REQUEST: 'hint_request',
-  HINT_ESCALATION: 'hint_escalation',
-  DIFFICULTY_DETECTED: 'difficulty_detected',
-  ANALOG_START: 'analog_start',
-  ANALOG_COMPLETE: 'analog_complete',
-  ANSWER_SUBMIT: 'answer_submit',
-  CORRECTION_SUBMIT: 'correction_submit',
-  TRANSFER_SUBMIT: 'transfer_submit',
-  TRANSFER_ASSESSMENT_START: 'transfer_assessment_start',
-  ASSESSMENT_SCORE: 'assessment_score',
-  TIME_LIMIT_REACHED: 'time_limit_reached',
-  EFFORT_RATING: 'effort_rating',
-  STEP_ADD: 'step_add',
-  STEP_REMOVE: 'step_remove',
-  FLOW_NODE_ADD: 'flow_node_add',
-  TIMER_TICK: 'timer_tick',
-});
-</file>
-
-<file path="src/services/ExportService.js">
-// ============================================================
-// src/services/ExportService.js
-// Single Responsibility: turning session data into downloadable files.
-// ============================================================
-
-import { formatTimestamp } from '../core/utils/timeFormatter';
-import {
-  getAssessmentScoringRecords,
-  getLatestAssessmentScores,
-} from './AssessmentScoringService';
-import { FUNCTION_ASSESSMENT_QUESTIONS } from '../core/constants/functionAssessments';
-import { LogActionType } from '../core/types/enums';
-
-function triggerDownload(content, filename, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function logsToJSON(logs, session) {
-  const sessions = new Map();
-  const assessmentScores = getLatestAssessmentScores(logs);
-  logs.forEach((entry) => {
-    const sessionId = entry.data?.sessionId;
-    if (!sessionId) return;
-    const metadata = sessions.get(sessionId) || {
-      studentId: entry.data?.studentId || '',
-      sessionId,
-      activityPath: entry.data?.activityPath || '',
-      mode: entry.data?.mode || '',
-    };
-    if (entry.actionType === 'activity_start') {
-      Object.assign(metadata, {
-        studentId: entry.data.studentId,
-        activityPath: entry.data.activityPath,
-        mode: entry.data.mode,
-        allocation: entry.data.method
-          ? {
-            method: entry.data.method,
-            allocationIndex: entry.data.allocationIndex,
-            blockNumber: entry.data.blockNumber,
-            positionInBlock: entry.data.positionInBlock,
-          }
-          : null,
-        startTime: entry.timestamp,
-      });
-    }
-    sessions.set(sessionId, metadata);
-  });
-  assessmentScores.forEach((scores, sessionId) => {
-    const metadata = sessions.get(sessionId) || { sessionId };
-    metadata.assessmentScores = scores;
-    sessions.set(sessionId, metadata);
-  });
-
-  return JSON.stringify(
-    {
-      schemaVersion: 2,
-      exportedAt: formatTimestamp(),
-      session: {
-        studentId: session.studentId,
-        sessionId: session.sessionId,
-        activityPath: session.activityPath,
-        mode: session.mode,
-        startTime: session.startTime,
-        learningStartedAt: session.learningStartedAt,
-        preAssessmentSubmittedAt: session.preAssessmentSubmittedAt,
-        learningEndedAt: session.learningEndedAt,
-        preAssessment: session.preAssessment,
-        studyPrompts: session.studyPrompts,
-        renatoWork: session.renatoWork,
-        graphWork: session.graphWork,
-        transferAssessment: session.transferAssessment,
-        assessmentScores: assessmentScores.get(session.sessionId) || {},
-      },
-      sessions: Array.from(sessions.values()),
-      logs,
-    },
-    null,
-    2,
-  );
-}
-
-const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-
-export function logsToCSV(logs) {
-  const header = ['id', 'isoTime', 'timestamp', 'actionType', 'skill', 'data'];
-  const rows = logs.map((l) =>
-    [l.id, l.isoTime, l.timestamp, l.actionType, l.skill || '', JSON.stringify(l.data)]
-      .map(csvEscape)
-      .join(','),
-  );
-  // BOM so Excel opens Hebrew correctly
-  return '\uFEFF' + [header.join(','), ...rows].join('\n');
-}
-
-export function logsToAssessmentScoresCSV(logs) {
-  const sessionPaths = new Map();
-  logs.forEach((entry) => {
-    const sessionId = entry.data?.sessionId;
-    const activityPath = entry.data?.activityPath;
-    if (
-      sessionId &&
-      activityPath &&
-      [LogActionType.ACTIVITY_START, LogActionType.TRANSFER_SUBMIT].includes(entry.actionType)
-    ) {
-      sessionPaths.set(sessionId, activityPath);
-    }
-  });
-
-  const sessions = new Map();
-  getAssessmentScoringRecords(logs).forEach((record) => {
-    const session = sessions.get(record.sessionId) || {
-      sessionId: record.sessionId,
-      preAssessment: null,
-      transferAssessment: null,
-    };
-    session[record.assessmentType] = record;
-    sessions.set(record.sessionId, session);
-  });
-
-  const assessmentColumns = ['preAssessment', 'transferAssessment'];
-  const header = [
-    'sessionId',
-    'activityPath',
-    'preStatus',
-    'preTotal',
-    'preMaxScore',
-    'preRubricVersion',
-    'transferStatus',
-    'transferTotal',
-    'transferMaxScore',
-    'transferRubricVersion',
-    ...FUNCTION_ASSESSMENT_QUESTIONS.flatMap(({ key }) =>
-      assessmentColumns.map((assessmentType) => `${assessmentType}_${key}`)),
-  ];
-  const rows = Array.from(sessions.values()).map((session) => {
-    const status = (record) => (
-      !record ? 'not_submitted' : record.total === null ? 'unscored' : 'scored'
-    );
-    const values = [
-      session.sessionId,
-      sessionPaths.get(session.sessionId) || '',
-      status(session.preAssessment),
-      session.preAssessment?.total ?? '',
-      session.preAssessment ? session.preAssessment.maxScore : '',
-      session.preAssessment?.rubricVersion ?? '',
-      status(session.transferAssessment),
-      session.transferAssessment?.total ?? '',
-      session.transferAssessment ? session.transferAssessment.maxScore : '',
-      session.transferAssessment?.rubricVersion ?? '',
-      ...FUNCTION_ASSESSMENT_QUESTIONS.flatMap(({ key }) =>
-        assessmentColumns.map((assessmentType) => session[assessmentType]?.scores[key] ?? '')),
-    ];
-    return values.map(csvEscape).join(',');
-  });
-
-  return '\uFEFF' + [header.join(','), ...rows].join('\n');
-}
-
-export function downloadJSON(logs, session) {
-  const name = `burrito_${session.studentId || 'session'}_${Date.now()}.json`;
-  triggerDownload(logsToJSON(logs, session), name, 'application/json');
-}
-
-export function downloadCSV(logs, session) {
-  const name = `burrito_${session.studentId || 'session'}_${Date.now()}.csv`;
-  triggerDownload(logsToCSV(logs), name, 'text/csv;charset=utf-8');
-}
-
-export function downloadAssessmentScoresCSV(logs) {
-  const name = `burrito_assessment_scores_${Date.now()}.csv`;
-  triggerDownload(logsToAssessmentScoresCSV(logs), name, 'text/csv;charset=utf-8');
-}
-</file>
-
 <file path="tests/session-state.test.js">
 import {
   createInitialSessionState,
@@ -7763,6 +8213,45 @@ test('restores a starter box and preserves additional saved writing boxes', () =
   });
 });
 
+test('preserves valid inline fraction segments when restoring notebook boxes', () => {
+  const segments = [
+    { id: 'text-before', type: 'text', value: 'f(x) = ' },
+    {
+      id: 'fraction-1',
+      type: 'fraction',
+      numerator: 'x+1',
+      denominator: 'x-2',
+    },
+    { id: 'text-after', type: 'text', value: ' + 3' },
+  ];
+  const session = normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        text: 'f(x) = (x+1)/(x-2) + 3',
+        boxes: [{
+          id: 'student-answer',
+          label: 'טיוטה',
+          text: 'f(x) = (x+1)/(x-2) + 3',
+          segments,
+        }],
+      },
+    },
+  });
+
+  expect(session.renatoWork.workspace.boxes[0].segments).toEqual(segments);
+  expect(normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        boxes: [{
+          id: 'student-answer',
+          text: 'legacy text',
+          segments: [{ id: 'bad-segment', type: 'fraction', numerator: 'x' }],
+        }],
+      },
+    },
+  }).renatoWork.workspace.boxes[0]).not.toHaveProperty('segments');
+});
+
 test('preserves legacy pre-assessment answers in the draft workspace', () => {
   const session = normalizeSessionState({
     preAssessment: {
@@ -7902,85 +8391,46 @@ test('session meaningful-data policy recognizes active and previously used sessi
 });
 </file>
 
-<file path="src/app/AppRouter.jsx">
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { useSessionContext } from '../context/SessionContext';
-import { usePhaseContext } from '../context/PhaseContext';
-import { Mode, Phase } from '../core/types/enums';
-import {
-  FIRST_EXAM_ONLY_PATHS,
-  PRE_ASSESSMENT_COMPLETION_PATH,
-} from '../core/constants/routes';
-import { getPathForPhase } from '../coordinator/phaseCoordinator';
-import AppHeader from '../components/layout/AppHeader';
-import LearningTimeoutController from './LearningTimeoutController';
-import PhaseRoute from './PhaseRoute';
-import {
-  APP_ROUTES,
-  FIRST_EXAM_ONLY_REDIRECTS,
-  FIRST_EXAM_ONLY_ROUTES,
-  LEGACY_REDIRECTS,
-  PRE_ASSESSMENT_COMPLETION_ROUTES,
-} from './routeConfig';
+<file path="src/components/screens/CompletionScreen.jsx">
+import { useMemo } from 'react';
+import { useSessionContext } from '../../context/SessionContext';
+import { useLogContext } from '../../context/LogContext';
+import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
+import { useLogExport } from '../../hooks/useLogExport';
+import { computeSessionSummary } from '../../services/LogAnalyticsService';
+import { formatTime } from '../../core/utils/timeFormatter';
+import { Mode } from '../../core/types/enums';
+import CompletionView from '../completion/CompletionView';
 
-export default function AppRouter() {
-  const { session, isLoading } = useSessionContext();
-  const { currentPhase } = usePhaseContext();
-  const rootPath = !session.isActive
-    ? getPathForPhase(Phase.LOGIN)
-    : session.mode === Mode.RESEARCHER
-      ? getPathForPhase(Phase.DASHBOARD)
-      : session.assessmentOnly
-        ? (session.preAssessmentSubmittedAt
-          ? FIRST_EXAM_ONLY_PATHS.COMPLETION
-          : FIRST_EXAM_ONLY_PATHS.EXAM)
-        : session.preAssessmentSubmittedAt
-          ? PRE_ASSESSMENT_COMPLETION_PATH
-          : getPathForPhase(currentPhase === Phase.LOGIN ? Phase.PRE_ASSESSMENT : currentPhase);
+export default function CompletionScreen() {
+  const { session } = useSessionContext();
+  const { logs } = useLogContext();
+  const { goToDashboard } = usePhaseNavigation();
+  const { exportJSON } = useLogExport();
 
-  if (isLoading) {
-    return (
-      <main className="app-shell" aria-busy="true">
-        <p role="status">מתחבר לשרת...</p>
-      </main>
-    );
-  }
+  const sessionLogs = useMemo(
+    () => logs.filter((entry) => entry.data?.sessionId === session.sessionId),
+    [logs, session.sessionId],
+  );
+  const summary = useMemo(() => computeSessionSummary(sessionLogs), [sessionLogs]);
+
+  const rows = [
+    ['קוד תלמיד/ה', session.studentId],
+    ['מסלול', 'רנאטו סאיג — חשיבה חישובית'],
+    ['בוחן העברה', sessionLogs.some((entry) => entry.actionType === 'transfer_submit') ? 'הוגש' : 'לא הוגש'],
+    ['משך הפעילות', formatTime(summary.totalDurationSeconds)],
+    ['פעולות שנרשמו', summary.totalActions],
+  ];
 
   return (
-    <div className="app-shell">
-      <LearningTimeoutController />
-      <AppHeader />
-      <Routes>
-        {FIRST_EXAM_ONLY_ROUTES.map(({ path, Screen }) => (
-          <Route key={path} path={path} element={<Screen />} />
-        ))}
-        {FIRST_EXAM_ONLY_REDIRECTS.map(({ path, to }) => (
-          <Route key={path} path={path} element={<Navigate to={to} replace />} />
-        ))}
-        {PRE_ASSESSMENT_COMPLETION_ROUTES.map(({ path, Screen }) => (
-          <Route key={path} path={path} element={<Screen />} />
-        ))}
-        {APP_ROUTES.map(({ phase, path, Screen }) => (
-          <Route
-            key={phase}
-            path={path}
-            element={<PhaseRoute phase={phase} Screen={Screen} />}
-          />
-        ))}
-        {LEGACY_REDIRECTS.map(({ path, to }) => (
-          <Route key={path} path={path} element={<Navigate to={to} replace />} />
-        ))}
-        <Route path="/" element={<Navigate to={rootPath} replace />} />
-        <Route path="*" element={<Navigate to={rootPath} replace />} />
-      </Routes>
-    </div>
+    <CompletionView
+      rows={rows}
+      onDashboard={goToDashboard}
+      onExport={exportJSON}
+      canAccessDashboard={session.mode === Mode.RESEARCHER}
+    />
   );
 }
-</file>
-
-<file path="src/app/screenRegistry.js">
-// Backward-compatible export for code that consumes the screen registry.
-export { SCREEN_REGISTRY } from './routeConfig';
 </file>
 
 <file path="src/components/screens/RenatoScreen.jsx">
@@ -8017,6 +8467,10 @@ export default function RenatoScreen() {
   });
   const notebook = {
     workspace,
+    defaultFraction: {
+      numerator: 'x²',
+      denominator: 'x² − 4x + 3',
+    },
     onWorkspaceChange: updateWorkspace,
     onBlur: logWorkspace,
   };
@@ -8121,48 +8575,6 @@ export function RenatoExtremaScreen() {
 
 export function RenatoGraphScreen() {
   return <RenatoScreen />;
-}
-</file>
-
-<file path="src/components/screens/CompletionScreen.jsx">
-import { useMemo } from 'react';
-import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
-import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
-import { useLogExport } from '../../hooks/useLogExport';
-import { computeSessionSummary } from '../../services/LogAnalyticsService';
-import { formatTime } from '../../core/utils/timeFormatter';
-import { Mode } from '../../core/types/enums';
-import CompletionView from '../completion/CompletionView';
-
-export default function CompletionScreen() {
-  const { session } = useSessionContext();
-  const { logs } = useLogContext();
-  const { goToDashboard } = usePhaseNavigation();
-  const { exportJSON } = useLogExport();
-
-  const sessionLogs = useMemo(
-    () => logs.filter((entry) => entry.data?.sessionId === session.sessionId),
-    [logs, session.sessionId],
-  );
-  const summary = useMemo(() => computeSessionSummary(sessionLogs), [sessionLogs]);
-
-  const rows = [
-    ['קוד תלמיד/ה', session.studentId],
-    ['מסלול', 'רנאטו סאיג — חשיבה חישובית'],
-    ['בוחן העברה', sessionLogs.some((entry) => entry.actionType === 'transfer_submit') ? 'הוגש' : 'לא הוגש'],
-    ['משך הפעילות', formatTime(summary.totalDurationSeconds)],
-    ['פעולות שנרשמו', summary.totalActions],
-  ];
-
-  return (
-    <CompletionView
-      rows={rows}
-      onDashboard={goToDashboard}
-      onExport={exportJSON}
-      canAccessDashboard={session.mode === Mode.RESEARCHER}
-    />
-  );
 }
 </file>
 
@@ -8274,55 +8686,6 @@ export function usePhaseNavigation() {
   );
 
   return { currentPhase, phaseHistory, goTo, goNext, ...shortcuts };
-}
-</file>
-
-<file path="package.json">
-{
-  "name": "burrito",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "description": "Burrito — סביבת מחקר להשוואת חקירת פונקציות בגישה קלאסית ובחשיבה חישובית",
-  "scripts": {
-    "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:client": "vite",
-    "dev:server": "node --watch server/index.js",
-    "dev:setup": "node server/scripts/setup-local-env.js",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "db:migrate": "node server/db/migrate.js",
-    "auth:hash-password": "node server/scripts/hash-password.js"
-  },
-  "dependencies": {
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@mui/material": "5.15.20",
-    "bcryptjs": "^3.0.3",
-    "connect-pg-simple": "^10.0.0",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "express-rate-limit": "^8.7.5",
-    "express-session": "^1.19.0",
-    "helmet": "^8.3.0",
-    "pg": "^8.23.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-is": "^18.3.1",
-    "react-router-dom": "^6.30.6"
-  },
-  "devDependencies": {
-    "@testing-library/dom": "10.4.0",
-    "@testing-library/jest-dom": "6.6.3",
-    "@testing-library/react": "16.1.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^10.1.0",
-    "jsdom": "25.0.1",
-    "supertest": "^7.3.2",
-    "vite": "^5.4.11",
-    "vitest": "2.1.8"
-  }
 }
 </file>
 
@@ -8682,6 +9045,55 @@ export default function ResearcherDashboard() {
       logsLoading={logsLoading}
     />
   );
+}
+</file>
+
+<file path="package.json">
+{
+  "name": "burrito",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Burrito — סביבת מחקר להשוואת חקירת פונקציות בגישה קלאסית ובחשיבה חישובית",
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "vite",
+    "dev:server": "node --watch server/index.js",
+    "dev:setup": "node server/scripts/setup-local-env.js",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "db:migrate": "node server/db/migrate.js",
+    "auth:hash-password": "node server/scripts/hash-password.js"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "5.15.20",
+    "bcryptjs": "^3.0.3",
+    "connect-pg-simple": "^10.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.0",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-is": "^18.3.1",
+    "react-router-dom": "^6.30.6"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/jest-dom": "6.6.3",
+    "@testing-library/react": "16.1.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^10.1.0",
+    "jsdom": "25.0.1",
+    "supertest": "^7.3.2",
+    "vite": "^5.4.11",
+    "vitest": "2.1.8"
+  }
 }
 </file>
 
@@ -9220,7 +9632,7 @@ export default function LoginScreen() {
 </file>
 
 <file path="tests/flow.test.jsx">
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 
@@ -9488,7 +9900,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ })).toBeInTheDocument();
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
-  const firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
+  let firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
   expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('');
   expect(screen.getAllByRole('textbox')).toHaveLength(3);
   expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).not.toBeInTheDocument();
@@ -9518,6 +9930,16 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
     name: 'הוספת סימן שואף ל (→) לתיבה תיבה 1',
   })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן x שווה (x=) לתיבה תיבה 1' }))
+    .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן שווה (=) לתיבה תיבה 1' }))
+    .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן משתנה x (x) לתיבה תיבה 1' }))
+    .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן משתנה y (y) לתיבה תיבה 1' }))
+    .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן x שונה מ (x≠) לתיבה תיבה 1' }))
+    .toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'הוספת סימן y שווה (y=) לתיבה תיבה 1' }))
     .toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן h של x שווה (h(x)=) לתיבה תיבה 1' }))
     .toBeInTheDocument();
@@ -9553,7 +9975,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   boundsSpy.mockRestore();
 
   fireEvent.change(firstNumberedBox, { target: { value: 'x2' } });
-  firstNumberedBox.focus();
+  act(() => firstNumberedBox.focus());
   firstNumberedBox.setSelectionRange(1, 1);
   fireEvent.click(screen.getByRole('button', {
     name: 'הוספת סימן פלוס (+) לתיבה תיבה 1',
@@ -9564,38 +9986,58 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
     name: "הוספת סימן נגזרת h של x שווה (h'(x)=) לתיבה תיבה 1",
   }));
   expect(firstNumberedBox).toHaveValue("x+h'(x)=2");
-  firstNumberedBox.focus();
+
+  act(() => firstNumberedBox.focus());
+  firstNumberedBox.setSelectionRange(0, 1);
+  fireEvent.click(screen.getByRole('button', {
+    name: 'הוספת סימן סוגריים (()) לתיבה תיבה 1',
+  }));
+  expect(firstNumberedBox).toHaveValue("(x)+h'(x)=2");
+
+  act(() => firstNumberedBox.focus());
+  firstNumberedBox.setSelectionRange(0, 0);
+  fireEvent.click(screen.getByRole('button', {
+    name: 'הוספת סימן סוגריים (()) לתיבה תיבה 1',
+  }));
+  expect(firstNumberedBox).toHaveValue("()(x)+h'(x)=2");
+  await waitFor(() => expect(firstNumberedBox.selectionStart).toBe(1));
+  fireEvent.change(firstNumberedBox, { target: { value: "x+h'(x)=2" } });
+  act(() => firstNumberedBox.focus());
   firstNumberedBox.setSelectionRange(firstNumberedBox.value.length, firstNumberedBox.value.length);
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
-  expect(screen.getByRole('group', { name: 'בניית שבר לתיבה תיבה 1' })).toBeInTheDocument();
+  fireEvent.select(firstNumberedBox);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה תיבה 1' }));
   const numeratorField = screen.getByLabelText('מונה לתיבה תיבה 1');
   const denominatorField = screen.getByLabelText('מכנה לתיבה תיבה 1');
   expect(document.activeElement).toBe(numeratorField);
+  expect(numeratorField).toHaveValue('x²');
+  expect(denominatorField).toHaveValue('x² − 4x + 3');
   fireEvent.keyDown(numeratorField, { key: 'Enter' });
+  expect(document.activeElement).toBe(denominatorField);
+  denominatorField.setSelectionRange(0, 0);
+  fireEvent.select(denominatorField);
+  fireEvent.click(screen.getByRole('button', {
+    name: 'הוספת סימן מינוס (-) לתיבה תיבה 1',
+  }));
+  expect(denominatorField).toHaveValue('-x² − 4x + 3');
+  fireEvent.keyDown(denominatorField, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(numeratorField);
+  fireEvent.keyDown(numeratorField, { key: 'ArrowDown' });
   expect(document.activeElement).toBe(denominatorField);
   fireEvent.keyDown(denominatorField, { key: 'ArrowUp' });
   expect(document.activeElement).toBe(numeratorField);
-  const insertFractionButton = screen.getByRole('button', { name: 'הוספת השבר לתשובה' });
-  expect(insertFractionButton).toBeDisabled();
+  numeratorField.setSelectionRange(1, 1);
+  fireEvent.select(numeratorField);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת סימן פלוס (+) לתיבה תיבה 1' }));
+  expect(numeratorField).toHaveValue('x+²');
   fireEvent.change(numeratorField, { target: { value: 'x+1' } });
   fireEvent.change(denominatorField, { target: { value: 'x-2' } });
-  expect(insertFractionButton).toBeEnabled();
-  const fractionPreview = screen.getByRole('math', { name: 'שבר: x+1 חלקי x-2' });
-  expect(fractionPreview.querySelector('.function-notebook-fraction-preview-numerator'))
-    .toHaveTextContent('x+1');
-  expect(fractionPreview.querySelector('.function-notebook-fraction-preview-denominator'))
-    .toHaveTextContent('x-2');
-  fireEvent.click(insertFractionButton);
-  expect(firstNumberedBox.value).toContain('\u2007x+1\n─────\n\u2007x-2');
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
-  const nextNumeratorField = screen.getByLabelText('מונה לתיבה תיבה 1');
-  const nextDenominatorField = screen.getByLabelText('מכנה לתיבה תיבה 1');
-  fireEvent.change(nextNumeratorField, { target: { value: '3' } });
-  fireEvent.keyDown(nextNumeratorField, { key: 'Enter' });
-  expect(document.activeElement).toBe(nextDenominatorField);
-  fireEvent.change(nextDenominatorField, { target: { value: '4' } });
-  fireEvent.keyDown(nextDenominatorField, { key: 'Enter' });
-  expect(firstNumberedBox.value).toContain('\u2007\u20073\n─────\n\u2007\u20074');
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1].text)
+      .toContain('(x+1)/(x-2)');
+  });
+  firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
+  fireEvent.click(screen.getByRole('button', { name: 'העלאת המכנה בריבוע לתיבה תיבה 1' }));
+  expect(denominatorField).toHaveValue('(x-2)²');
   fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
     target: { value: 'הסבר משלים' },
   });
@@ -9607,10 +10049,12 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
     .toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה הסבר משלים' }));
-  fireEvent.change(screen.getByLabelText('מונה לתיבה הסבר משלים'), {
-    target: { value: 'שבר לא גמור' },
-  });
+  act(() => firstNumberedBox.focus());
+  firstNumberedBox.setSelectionRange(firstNumberedBox.value.length, firstNumberedBox.value.length);
+  fireEvent.select(firstNumberedBox);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה הסבר משלים' }));
+  expect(screen.getAllByLabelText('מונה לתיבה הסבר משלים').at(-1)).toHaveValue('x+1');
+  expect(screen.getAllByLabelText('מכנה לתיבה הסבר משלים').at(-1)).toHaveValue('(x-2)²');
   fireEvent.click(screen.getByRole('button', { name: 'מחיקת הסבר משלים' }));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 
@@ -9626,8 +10070,11 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
     .not.toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 2' }))
     .toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 2' }));
-  expect(screen.getByLabelText('מונה לתיבה תיבה 2')).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה תיבה 2' }));
+  const secondBoxNumerator = screen.getByLabelText('מונה לתיבה תיבה 2');
+  const secondBoxDenominator = screen.getByLabelText('מכנה לתיבה תיבה 2');
+  expect(secondBoxNumerator).toHaveValue('x+1');
+  expect(secondBoxDenominator).toHaveValue('(x-2)²');
 
   window.history.replaceState({}, '', '/renato/graph');
   fireEvent.popState(window);
@@ -9641,6 +10088,8 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'מחיקה' }));
   fireEvent.click(screen.getByRole('button', { name: 'מחיקת תיבה 2' }));
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'מחיקה' }));
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   expect(screen.getByRole('textbox', { name: 'טיוטה' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'הסבר משלים' })).not.toBeInTheDocument();
@@ -9654,7 +10103,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(savedWorkspace.text).toBe('בדיקת נגזרת ותחום');
 });
 
-test('fraction editor prefills selected text and closes with Escape or outside click', async () => {
+test('selected text becomes the numerator of an inline fraction', async () => {
   globalThis.__burritoTestApi.authenticateStudent('R06', {
     isActive: true,
     studentId: 'R06',
@@ -9670,25 +10119,32 @@ test('fraction editor prefills selected text and closes with Escape or outside c
   fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
   const box = screen.getByRole('textbox', { name: 'תיבה 1' });
   fireEvent.change(box, { target: { value: 'x + 1 + x' } });
-  box.focus();
+  act(() => box.focus());
   box.setSelectionRange(0, 5);
   fireEvent.select(box);
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה תיבה 1' }));
 
   const numerator = screen.getByLabelText('מונה לתיבה תיבה 1');
   const denominator = screen.getByLabelText('מכנה לתיבה תיבה 1');
   expect(numerator).toHaveValue('x + 1');
+  expect(denominator).toHaveValue('');
   expect(document.activeElement).toBe(denominator);
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1].text)
+      .toContain('(x + 1)/()');
+  });
 
-  fireEvent.keyDown(denominator, { key: 'Escape' });
-  expect(screen.queryByRole('group', { name: 'בניית שבר לתיבה תיבה 1' }))
-    .not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('button', { name: 'פתיחת עורך שבר לתיבה תיבה 1' }));
-  expect(screen.getByLabelText('מונה לתיבה תיבה 1')).toHaveValue('x + 1');
-  fireEvent.mouseDown(document.body);
-  expect(screen.queryByRole('group', { name: 'בניית שבר לתיבה תיבה 1' }))
-    .not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {
+    name: 'הוספת פונקציית המקור לתיבה תיבה 1',
+  }));
+  expect(screen.getAllByLabelText('מונה לתיבה תיבה 1').at(-1)).toHaveValue('x²');
+  expect(screen.getAllByLabelText('מכנה לתיבה תיבה 1').at(-1))
+    .toHaveValue('x² − 4x + 3');
+  fireEvent.click(screen.getAllByRole('button', { name: 'מחיקת שבר' }).at(-1));
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1].text)
+      .not.toContain('x² − 4x + 3');
+  });
 });
 </file>
 
@@ -11174,154 +11630,10 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     outline: 3px solid #91a68d;
     outline-offset: 2px;
 }
-.function-notebook-fraction-glyph {
-    display: grid;
-    width: 14px;
-    grid-template-rows: 1fr 1px 1fr;
-    align-items: center;
-    justify-items: center;
-    gap: 1px;
-    font-size: 0.68rem;
-    line-height: 1;
-}
-.function-notebook-fraction-glyph-bar {
-    width: 13px;
-    height: 1px;
-    background: currentColor;
-}
 .function-notebook-fraction-trigger {
     flex: 0 0 auto;
 }
 .function-notebook-fraction-tools { position: relative; }
-.function-notebook-fraction-trigger.is-active {
-    border-color: var(--primary);
-    background: #e2ece1;
-    color: #294d32;
-}
-.function-notebook-fraction-builder:not([hidden]) {
-    position: absolute;
-    top: calc(100% + 8px);
-    inset-inline-end: 0;
-    z-index: 30;
-    display: grid;
-    gap: 10px;
-    width: min(320px, 86vw);
-    padding: 14px;
-    border: 1px solid #cbd6c9;
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 14px 36px rgba(41, 55, 45, 0.16);
-}
-.function-notebook-fraction-fields {
-    display: grid;
-    gap: 5px;
-    width: 100%;
-}
-.function-notebook-fraction-fields label {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    color: #68736a;
-    font-size: 0.78rem;
-    font-weight: 600;
-    direction: rtl;
-    text-align: right;
-}
-.function-notebook-fraction-fields input {
-    width: 100%;
-    min-width: 0;
-    min-height: 38px;
-    padding: 8px 11px;
-    border: 1px solid #e1e7df;
-    border-radius: 8px;
-    background: #fff;
-    color: #29372d;
-    font-size: 0.92rem;
-}
-.function-notebook-fraction-fields input:focus-visible {
-    border-color: #7c997f;
-    outline: 3px solid rgba(102, 131, 107, 0.2);
-    outline-offset: 1px;
-}
-.function-notebook-fraction-bar {
-    width: 100%;
-    height: 2px;
-    background: #65766a;
-}
-.function-notebook-fraction-help {
-    margin: 0;
-    color: #788178;
-    font-size: 0.78rem;
-}
-.function-notebook-fraction-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid #edf0eb;
-}
-.function-notebook-fraction-preview {
-    display: inline-grid;
-    min-width: 52px;
-    grid-template-rows: auto auto;
-    justify-items: stretch;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: #f3f5f1;
-    color: #385840;
-    font-size: 0.84rem;
-    font-weight: 600;
-    line-height: 1.15;
-    text-align: center;
-}
-.function-notebook-fraction-preview-numerator {
-    padding: 0 6px 2px;
-    border-bottom: 1px solid currentColor;
-    white-space: nowrap;
-}
-.function-notebook-fraction-preview-denominator {
-    padding: 2px 6px 0;
-    white-space: nowrap;
-}
-.function-notebook-fraction-actions { display: flex; gap: 6px; }
-.function-notebook-fraction-cancel {
-    min-height: 36px;
-    padding: 6px 10px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: #68736a;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-.function-notebook-fraction-cancel:hover { background: #f2f4f0; color: #29372d; }
-.function-notebook-fraction-insert {
-    min-height: 38px;
-    padding: 8px 13px;
-    border: 1px solid #cbd9c9;
-    border-radius: 8px;
-    background: #edf3ec;
-    color: #385840;
-    font: inherit;
-    font-size: 0.86rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background-color 160ms ease, border-color 160ms ease;
-}
-.function-notebook-fraction-insert:hover:not(:disabled) {
-    border-color: #9fb49f;
-    background: #e2ece1;
-}
-.function-notebook-fraction-insert:focus-visible {
-    outline: 3px solid #91a68d;
-    outline-offset: 2px;
-}
-.function-notebook-fraction-insert:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
 .function-notebook-box textarea {
     flex: 1 1 auto;
     width: 100%;
@@ -11471,6 +11783,251 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .sketch-split-layout { grid-template-columns: minmax(0, 1fr); }
     .sketch-graph-column { position: static; }
     .assessment-intro-card.is-sticky { position: static; }
+}
+
+.function-notebook-sticky-bar {
+    gap: 10px;
+    padding: 14px;
+    border-color: #d7e1d4;
+    background: rgba(253, 254, 252, 0.98);
+    box-shadow: 0 10px 26px rgba(41, 55, 45, 0.12);
+}
+.function-notebook-symbol-tools {
+    align-items: stretch;
+    gap: 9px;
+}
+.function-notebook-math-group,
+.function-notebook-fraction-tools {
+    gap: 7px;
+    min-height: 54px;
+    padding: 7px 9px;
+    background: #fcfdfb;
+}
+.function-notebook-symbol-button {
+    height: 40px;
+    min-width: 40px;
+    border-color: #dce5da;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 2px 0 #e1e7df, 0 3px 7px rgba(41, 55, 45, 0.06);
+    color: #334d39;
+    transition:
+        transform 120ms ease,
+        box-shadow 120ms ease,
+        background-color 160ms ease,
+        border-color 160ms ease;
+}
+.function-notebook-symbol-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 0 #d9e3d6, 0 5px 10px rgba(41, 55, 45, 0.08);
+}
+.function-notebook-symbol-button:active {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 transparent;
+}
+.function-notebook-math-group.is-operator .function-notebook-symbol-button {
+    border-color: #eadfcf;
+    background: #fffdf9;
+    color: #735a36;
+    box-shadow: 0 2px 0 #eee5d7, 0 3px 7px rgba(91, 67, 33, 0.06);
+}
+.function-notebook-math-group.is-operator .function-notebook-symbol-button:hover {
+    border-color: #d8c6a9;
+    background: #faf4e9;
+}
+.function-notebook-math-group.is-math .function-notebook-symbol-button {
+    border-color: #d6e5e3;
+    background: #f9fdfc;
+    color: #315e59;
+    box-shadow: 0 2px 0 #dfebe9, 0 3px 7px rgba(35, 83, 78, 0.06);
+}
+.function-notebook-math-group.is-math .function-notebook-symbol-button:hover {
+    border-color: #b7d2ce;
+    background: #edf7f5;
+}
+.function-notebook-math-group.is-template .function-notebook-symbol-button {
+    border-color: #dcd7eb;
+    background: #fcfbff;
+    color: #5a4c7f;
+    box-shadow: 0 2px 0 #e6e2f0, 0 3px 7px rgba(78, 63, 117, 0.06);
+}
+.function-notebook-math-group.is-template .function-notebook-symbol-button:hover {
+    border-color: #c8bee1;
+    background: #f3f0fb;
+}
+.function-notebook-symbol-button.is-expression {
+    min-width: 52px;
+    padding-inline: 9px;
+    font-size: 0.86rem;
+}
+.function-notebook-fraction-trigger.is-hero {
+    width: 52px;
+    min-width: 52px;
+    height: 44px;
+    border: 1px solid #9db59b;
+    border-radius: 11px;
+    background: linear-gradient(180deg, #f3f8f1 0%, #e5eee2 100%);
+    box-shadow: 0 3px 0 #c6d6c3, 0 5px 12px rgba(54, 91, 60, 0.12);
+    color: #294d32;
+}
+.function-notebook-fraction-trigger.is-hero:hover,
+.function-notebook-fraction-trigger.is-hero.is-active {
+    border-color: #799879;
+    background: linear-gradient(180deg, #eaf3e7 0%, #d9e8d5 100%);
+    color: #25492d;
+}
+.function-notebook-fraction-trigger.is-hero:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #c6d6c3;
+}
+.casio-fraction-glyph {
+    display: inline-grid;
+    grid-template-rows: 7px 1.5px 7px;
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+}
+.casio-glyph-box {
+    width: 9px;
+    height: 7px;
+    border: 1.5px dashed currentColor;
+    border-radius: 2px;
+}
+.casio-glyph-bar {
+    width: 14px;
+    height: 1.5px;
+    background: currentColor;
+}
+.casio-notebook-surface {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 6px 4px;
+    min-height: 120px;
+    padding: 14px 16px;
+    border: 1px solid #e6eae3;
+    border-radius: 10px;
+    background: #fff;
+    cursor: text;
+}
+.casio-notebook-surface:focus-within {
+    border-color: #8ba38d;
+    box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.12);
+}
+.function-notebook-box .casio-text-segment {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 48px;
+    min-height: 36px;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #242820;
+    font-size: 1rem;
+    line-height: 1.75;
+    resize: none;
+    box-shadow: none;
+}
+.function-notebook-box .casio-text-segment.is-full {
+    flex: 1 1 100%;
+    min-height: 100px;
+}
+.function-notebook-box .casio-text-segment:focus {
+    outline: none;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+}
+.casio-fraction-block {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px 4px 8px;
+    margin: 2px 4px;
+    border: 1px solid #dce4da;
+    border-radius: 10px;
+    background: #f8faf7;
+    vertical-align: middle;
+}
+.casio-fraction-block:focus-within {
+    border-color: var(--primary);
+    background: #f2f7f1;
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.14);
+}
+.casio-fraction-stack {
+    display: inline-grid;
+    grid-template-rows: auto 2px auto;
+    gap: 4px;
+    justify-items: center;
+}
+.casio-slot {
+    min-height: 28px;
+    padding: 2px 6px;
+    border: 1.5px dashed #b9c7b8;
+    border-radius: 6px;
+    background: #fff;
+    color: #233327;
+    font-family: Georgia, "Cambria Math", "Times New Roman", serif;
+    font-size: 0.96rem;
+    text-align: center;
+    line-height: 1.3;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+.casio-slot:focus {
+    outline: none;
+    border-style: solid;
+    border-color: var(--primary);
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.16);
+}
+.casio-slot.is-empty { background: #fbfcfa; }
+.casio-fraction-bar {
+    width: 100%;
+    min-width: 44px;
+    height: 2px;
+    border-radius: 2px;
+    background: #304736;
+}
+.casio-fraction-remove {
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #d7c7c5;
+    border-radius: 50%;
+    background: #fff;
+    color: #9e4b43;
+    font-size: 0.78rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.casio-fraction-block:hover .casio-fraction-remove,
+.casio-fraction-block:focus-within .casio-fraction-remove {
+    opacity: 1;
+}
+.casio-fraction-remove:focus-visible {
+    opacity: 1;
+    outline: 2px solid #9e4b43;
+    outline-offset: 2px;
+}
+@media (max-width: 520px) {
+    .function-notebook-sticky-bar { padding: 10px; }
+    .function-notebook-symbol-tools { gap: 6px; }
+    .function-notebook-math-group,
+    .function-notebook-fraction-tools {
+        flex: 1 1 100%;
+        gap: 5px;
+        padding: 6px;
+    }
 }
 </file>
 

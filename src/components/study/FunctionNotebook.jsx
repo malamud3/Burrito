@@ -8,6 +8,14 @@ import CasioBoxEditor, {
 } from './CasioBoxEditor';
 import FunctionNotebookToolbar from './FunctionNotebookToolbar';
 
+const QUICK_STEP_TEMPLATES = [
+  'תחום הגדרה',
+  'נגזרת',
+  'נקודות קיצון',
+  'אסימפטוטות',
+  'חיתוכים עם הצירים',
+];
+
 function getNextBoxLabel(boxes) {
   const existingLabels = new Set(boxes.map(({ label }) => label));
   let number = 1;
@@ -60,6 +68,8 @@ export default function FunctionNotebook({
   const activeFieldRef = useRef(null);
   const inputRefs = useRef(new Map());
   const resizeStartSizes = useRef(new Map());
+  const historyRef = useRef(new Map());
+  const [, setHistoryTick] = useState(0);
   const [focusTarget, setFocusTarget] = useState(null);
   const [activeFractionId, setActiveFractionId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -71,6 +81,13 @@ export default function FunctionNotebook({
     || boxes.find(({ id }) => id === workspace.selectedBoxId)
     || boxes[0]
     || null;
+
+  const getBoxHistory = (boxId) => {
+    if (!historyRef.current.has(boxId)) {
+      historyRef.current.set(boxId, { past: [], future: [] });
+    }
+    return historyRef.current.get(boxId);
+  };
 
   const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
     const text = nextBoxes
@@ -97,12 +114,86 @@ export default function FunctionNotebook({
     )));
   };
 
-  const handleBoxSegmentsChange = (boxId, nextSegments, nextFocus) => {
+  const handleBoxSegmentsChange = (
+    boxId,
+    nextSegments,
+    nextFocus,
+    { recordHistory = true } = {},
+  ) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (recordHistory && box) {
+      const history = getBoxHistory(boxId);
+      history.past.push(ensureSegments(box));
+      if (history.past.length > 40) history.past.shift();
+      history.future = [];
+      setHistoryTick((tick) => tick + 1);
+    }
     updateBox(boxId, {
       segments: nextSegments,
       text: serializeSegmentsToText(nextSegments),
     });
     if (nextFocus) setFocusTarget(nextFocus);
+  };
+
+  const getRestoredFocusTarget = (boxId, segments) => {
+    const activeField = activeFieldRef.current;
+    if (activeField?.boxId === boxId) {
+      const segment = segments.find((item) => item.id === activeField.segmentId);
+      if (segment && (segment.type === 'text' || segment.type === 'fraction')) {
+        const fieldValue = activeField.part === 'value'
+          ? segment.value || ''
+          : segment[activeField.part] || '';
+        const caret = Math.min(activeField.start, fieldValue.length);
+        return {
+          boxId,
+          segmentId: segment.id,
+          part: activeField.part,
+          caret,
+        };
+      }
+    }
+
+    const textSegment = segments.find((segment) => segment.type === 'text');
+    return textSegment
+      ? {
+        boxId,
+        segmentId: textSegment.id,
+        part: 'value',
+        caret: textSegment.value.length,
+      }
+      : null;
+  };
+
+  const handleUndo = (boxId) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const history = getBoxHistory(boxId);
+    if (!history.past.length) return;
+    const previous = history.past.pop();
+    history.future.push(ensureSegments(box));
+    setHistoryTick((tick) => tick + 1);
+    handleBoxSegmentsChange(
+      boxId,
+      previous,
+      getRestoredFocusTarget(boxId, previous),
+      { recordHistory: false },
+    );
+  };
+
+  const handleRedo = (boxId) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const history = getBoxHistory(boxId);
+    if (!history.future.length) return;
+    const next = history.future.pop();
+    history.past.push(ensureSegments(box));
+    setHistoryTick((tick) => tick + 1);
+    handleBoxSegmentsChange(
+      boxId,
+      next,
+      getRestoredFocusTarget(boxId, next),
+      { recordHistory: false },
+    );
   };
 
   const selectBox = (boxId) => {
@@ -124,7 +215,10 @@ export default function FunctionNotebook({
     return null;
   };
 
-  const insertFraction = (boxId, { useSourceOnly = false } = {}) => {
+  const insertFraction = (
+    boxId,
+    { useSourceOnly = false, quotientRule = false } = {},
+  ) => {
     const box = boxes.find((item) => item.id === boxId);
     if (!box) return;
     const segments = ensureSegments(box);
@@ -149,16 +243,27 @@ export default function FunctionNotebook({
     const end = hasActiveTextField && textElement === document.activeElement
       ? textElement.selectionEnd
       : (hasActiveTextField ? activeField.end : start);
-    const selected = !useSourceOnly && end > start
+    const selected = !useSourceOnly && !quotientRule && end > start
       ? textValue.slice(start, end)
       : '';
-    const initial = useSourceOnly
-      ? getFractionValues(defaultFraction)
-      : getLastFraction() || getFractionValues(defaultFraction);
-    const fraction = createFractionSegment(
-      selected || initial.numerator,
-      selected ? '' : initial.denominator,
-    );
+    let fraction;
+    if (quotientRule) {
+      const source = getFractionValues(defaultFraction);
+      const numerator = source.numerator || 'u';
+      const denominator = source.denominator || 'v';
+      fraction = createFractionSegment(
+        `()·(${denominator}) − (${numerator})·()`,
+        `(${denominator})²`,
+      );
+    } else {
+      const initial = useSourceOnly
+        ? getFractionValues(defaultFraction)
+        : getLastFraction() || getFractionValues(defaultFraction);
+      fraction = createFractionSegment(
+        selected || initial.numerator,
+        selected ? '' : initial.denominator,
+      );
+    }
     const before = createTextSegment(textValue.slice(0, start));
     const after = createTextSegment(textValue.slice(end));
     const nextSegments = [
@@ -174,7 +279,11 @@ export default function FunctionNotebook({
       boxId,
       segmentId: fraction.id,
       part: selected ? 'denominator' : 'numerator',
-      ...(selected ? {} : { selectAll: true }),
+      ...(quotientRule
+        ? { caret: 1 }
+        : selected
+          ? {}
+          : { selectAll: true }),
     });
   };
 
@@ -309,11 +418,11 @@ export default function FunctionNotebook({
     if (activeBoxIdRef.current !== boxId) selectBox(boxId);
   };
 
-  const addBox = () => {
+  const addBox = (presetName = '') => {
     const box = {
       id: generateId('notebook-box'),
       label: getNextBoxLabel(boxes),
-      name: '',
+      name: typeof presetName === 'string' ? presetName : '',
       text: '',
       width: null,
       height: 360,
@@ -340,6 +449,7 @@ export default function FunctionNotebook({
       ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
       : workspace.selectedBoxId;
     setConfirmDeleteId(null);
+    historyRef.current.delete(boxId);
     if (activeBoxId === boxId) {
       activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
       setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
@@ -384,6 +494,9 @@ export default function FunctionNotebook({
   const hasSourceFraction = Boolean(
     defaultFraction?.numerator || defaultFraction?.denominator,
   );
+  const activeHistory = activeBox
+    ? getBoxHistory(activeBox.id)
+    : { past: [], future: [] };
 
   return (
     <section
@@ -399,12 +512,30 @@ export default function FunctionNotebook({
         <button
           type="button"
           className="btn btn-secondary"
-          onClick={addBox}
+          onClick={() => addBox('')}
           aria-label="הוספת דף כתיבה"
         >
           + דף חדש
         </button>
       </header>
+
+      <div
+        className="function-notebook-quick-steps"
+        role="group"
+        aria-label="הוספת דף לפי שלב חקירה"
+      >
+        <span className="function-notebook-quick-label">פתיחת דף מהיר:</span>
+        {QUICK_STEP_TEMPLATES.map((stepName) => (
+          <button
+            key={stepName}
+            type="button"
+            className="function-notebook-step-pill"
+            onClick={() => addBox(stepName)}
+          >
+            + {stepName}
+          </button>
+        ))}
+      </div>
 
       {activeBox && (
         <div className="function-notebook-sticky-bar">
@@ -417,10 +548,15 @@ export default function FunctionNotebook({
             displayName={getDisplayName(activeBox)}
             hasSourceFraction={hasSourceFraction}
             canSquareDenominator={Boolean(activeFraction?.denominator?.trim())}
+            canUndo={activeHistory.past.length > 0}
+            canRedo={activeHistory.future.length > 0}
             onInsertText={(text, options) => insertText(activeBox.id, text, options)}
             onInsertFraction={() => insertFraction(activeBox.id)}
             onInsertSourceFraction={() => insertFraction(activeBox.id, { useSourceOnly: true })}
+            onInsertQuotientRule={() => insertFraction(activeBox.id, { quotientRule: true })}
             onSquareDenominator={() => squareActiveDenominator(activeBox.id)}
+            onUndo={() => handleUndo(activeBox.id)}
+            onRedo={() => handleRedo(activeBox.id)}
           />
         </div>
       )}
@@ -512,6 +648,8 @@ export default function FunctionNotebook({
                   )}
                   onFocusField={handleFocusField}
                   onBlur={onBlur}
+                  onUndo={() => handleUndo(box.id)}
+                  onRedo={() => handleRedo(box.id)}
                   registerInputRef={(key, element) => {
                     const inputKey = `${box.id}:${key}`;
                     if (element) inputRefs.current.set(inputKey, element);

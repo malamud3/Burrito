@@ -36,6 +36,10 @@ export default function FunctionSketchAssessmentView({
           <div className="sketch-notebook-column">
             <FunctionNotebook
               workspace={workspace}
+              defaultFraction={{
+                numerator: assessmentFunction.numerator,
+                denominator: assessmentFunction.denominator,
+              }}
               onWorkspaceChange={onWorkspaceChange}
               onBlur={onWorkspaceBlur}
             />

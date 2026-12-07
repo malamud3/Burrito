@@ -1479,154 +1479,10 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     outline: 3px solid #91a68d;
     outline-offset: 2px;
 }
-.function-notebook-fraction-glyph {
-    display: grid;
-    width: 14px;
-    grid-template-rows: 1fr 1px 1fr;
-    align-items: center;
-    justify-items: center;
-    gap: 1px;
-    font-size: 0.68rem;
-    line-height: 1;
-}
-.function-notebook-fraction-glyph-bar {
-    width: 13px;
-    height: 1px;
-    background: currentColor;
-}
 .function-notebook-fraction-trigger {
     flex: 0 0 auto;
 }
 .function-notebook-fraction-tools { position: relative; }
-.function-notebook-fraction-trigger.is-active {
-    border-color: var(--primary);
-    background: #e2ece1;
-    color: #294d32;
-}
-.function-notebook-fraction-builder:not([hidden]) {
-    position: absolute;
-    top: calc(100% + 8px);
-    inset-inline-end: 0;
-    z-index: 30;
-    display: grid;
-    gap: 10px;
-    width: min(320px, 86vw);
-    padding: 14px;
-    border: 1px solid #cbd6c9;
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 14px 36px rgba(41, 55, 45, 0.16);
-}
-.function-notebook-fraction-fields {
-    display: grid;
-    gap: 5px;
-    width: 100%;
-}
-.function-notebook-fraction-fields label {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    color: #68736a;
-    font-size: 0.78rem;
-    font-weight: 600;
-    direction: rtl;
-    text-align: right;
-}
-.function-notebook-fraction-fields input {
-    width: 100%;
-    min-width: 0;
-    min-height: 38px;
-    padding: 8px 11px;
-    border: 1px solid #e1e7df;
-    border-radius: 8px;
-    background: #fff;
-    color: #29372d;
-    font-size: 0.92rem;
-}
-.function-notebook-fraction-fields input:focus-visible {
-    border-color: #7c997f;
-    outline: 3px solid rgba(102, 131, 107, 0.2);
-    outline-offset: 1px;
-}
-.function-notebook-fraction-bar {
-    width: 100%;
-    height: 2px;
-    background: #65766a;
-}
-.function-notebook-fraction-help {
-    margin: 0;
-    color: #788178;
-    font-size: 0.78rem;
-}
-.function-notebook-fraction-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid #edf0eb;
-}
-.function-notebook-fraction-preview {
-    display: inline-grid;
-    min-width: 52px;
-    grid-template-rows: auto auto;
-    justify-items: stretch;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: #f3f5f1;
-    color: #385840;
-    font-size: 0.84rem;
-    font-weight: 600;
-    line-height: 1.15;
-    text-align: center;
-}
-.function-notebook-fraction-preview-numerator {
-    padding: 0 6px 2px;
-    border-bottom: 1px solid currentColor;
-    white-space: nowrap;
-}
-.function-notebook-fraction-preview-denominator {
-    padding: 2px 6px 0;
-    white-space: nowrap;
-}
-.function-notebook-fraction-actions { display: flex; gap: 6px; }
-.function-notebook-fraction-cancel {
-    min-height: 36px;
-    padding: 6px 10px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: #68736a;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-.function-notebook-fraction-cancel:hover { background: #f2f4f0; color: #29372d; }
-.function-notebook-fraction-insert {
-    min-height: 38px;
-    padding: 8px 13px;
-    border: 1px solid #cbd9c9;
-    border-radius: 8px;
-    background: #edf3ec;
-    color: #385840;
-    font: inherit;
-    font-size: 0.86rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background-color 160ms ease, border-color 160ms ease;
-}
-.function-notebook-fraction-insert:hover:not(:disabled) {
-    border-color: #9fb49f;
-    background: #e2ece1;
-}
-.function-notebook-fraction-insert:focus-visible {
-    outline: 3px solid #91a68d;
-    outline-offset: 2px;
-}
-.function-notebook-fraction-insert:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
 .function-notebook-box textarea {
     flex: 1 1 auto;
     width: 100%;
@@ -1776,4 +1632,249 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .sketch-split-layout { grid-template-columns: minmax(0, 1fr); }
     .sketch-graph-column { position: static; }
     .assessment-intro-card.is-sticky { position: static; }
+}
+
+.function-notebook-sticky-bar {
+    gap: 10px;
+    padding: 14px;
+    border-color: #d7e1d4;
+    background: rgba(253, 254, 252, 0.98);
+    box-shadow: 0 10px 26px rgba(41, 55, 45, 0.12);
+}
+.function-notebook-symbol-tools {
+    align-items: stretch;
+    gap: 9px;
+}
+.function-notebook-math-group,
+.function-notebook-fraction-tools {
+    gap: 7px;
+    min-height: 54px;
+    padding: 7px 9px;
+    background: #fcfdfb;
+}
+.function-notebook-symbol-button {
+    height: 40px;
+    min-width: 40px;
+    border-color: #dce5da;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 2px 0 #e1e7df, 0 3px 7px rgba(41, 55, 45, 0.06);
+    color: #334d39;
+    transition:
+        transform 120ms ease,
+        box-shadow 120ms ease,
+        background-color 160ms ease,
+        border-color 160ms ease;
+}
+.function-notebook-symbol-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 0 #d9e3d6, 0 5px 10px rgba(41, 55, 45, 0.08);
+}
+.function-notebook-symbol-button:active {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 transparent;
+}
+.function-notebook-math-group.is-operator .function-notebook-symbol-button {
+    border-color: #eadfcf;
+    background: #fffdf9;
+    color: #735a36;
+    box-shadow: 0 2px 0 #eee5d7, 0 3px 7px rgba(91, 67, 33, 0.06);
+}
+.function-notebook-math-group.is-operator .function-notebook-symbol-button:hover {
+    border-color: #d8c6a9;
+    background: #faf4e9;
+}
+.function-notebook-math-group.is-math .function-notebook-symbol-button {
+    border-color: #d6e5e3;
+    background: #f9fdfc;
+    color: #315e59;
+    box-shadow: 0 2px 0 #dfebe9, 0 3px 7px rgba(35, 83, 78, 0.06);
+}
+.function-notebook-math-group.is-math .function-notebook-symbol-button:hover {
+    border-color: #b7d2ce;
+    background: #edf7f5;
+}
+.function-notebook-math-group.is-template .function-notebook-symbol-button {
+    border-color: #dcd7eb;
+    background: #fcfbff;
+    color: #5a4c7f;
+    box-shadow: 0 2px 0 #e6e2f0, 0 3px 7px rgba(78, 63, 117, 0.06);
+}
+.function-notebook-math-group.is-template .function-notebook-symbol-button:hover {
+    border-color: #c8bee1;
+    background: #f3f0fb;
+}
+.function-notebook-symbol-button.is-expression {
+    min-width: 52px;
+    padding-inline: 9px;
+    font-size: 0.86rem;
+}
+.function-notebook-fraction-trigger.is-hero {
+    width: 52px;
+    min-width: 52px;
+    height: 44px;
+    border: 1px solid #9db59b;
+    border-radius: 11px;
+    background: linear-gradient(180deg, #f3f8f1 0%, #e5eee2 100%);
+    box-shadow: 0 3px 0 #c6d6c3, 0 5px 12px rgba(54, 91, 60, 0.12);
+    color: #294d32;
+}
+.function-notebook-fraction-trigger.is-hero:hover,
+.function-notebook-fraction-trigger.is-hero.is-active {
+    border-color: #799879;
+    background: linear-gradient(180deg, #eaf3e7 0%, #d9e8d5 100%);
+    color: #25492d;
+}
+.function-notebook-fraction-trigger.is-hero:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #c6d6c3;
+}
+.casio-fraction-glyph {
+    display: inline-grid;
+    grid-template-rows: 7px 1.5px 7px;
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+}
+.casio-glyph-box {
+    width: 9px;
+    height: 7px;
+    border: 1.5px dashed currentColor;
+    border-radius: 2px;
+}
+.casio-glyph-bar {
+    width: 14px;
+    height: 1.5px;
+    background: currentColor;
+}
+.casio-notebook-surface {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 6px 4px;
+    min-height: 120px;
+    padding: 14px 16px;
+    border: 1px solid #e6eae3;
+    border-radius: 10px;
+    background: #fff;
+    cursor: text;
+}
+.casio-notebook-surface:focus-within {
+    border-color: #8ba38d;
+    box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.12);
+}
+.function-notebook-box .casio-text-segment {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 48px;
+    min-height: 36px;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #242820;
+    font-size: 1rem;
+    line-height: 1.75;
+    resize: none;
+    box-shadow: none;
+}
+.function-notebook-box .casio-text-segment.is-full {
+    flex: 1 1 100%;
+    min-height: 100px;
+}
+.function-notebook-box .casio-text-segment:focus {
+    outline: none;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+}
+.casio-fraction-block {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px 4px 8px;
+    margin: 2px 4px;
+    border: 1px solid #dce4da;
+    border-radius: 10px;
+    background: #f8faf7;
+    vertical-align: middle;
+}
+.casio-fraction-block:focus-within {
+    border-color: var(--primary);
+    background: #f2f7f1;
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.14);
+}
+.casio-fraction-stack {
+    display: inline-grid;
+    grid-template-rows: auto 2px auto;
+    gap: 4px;
+    justify-items: center;
+}
+.casio-slot {
+    min-height: 28px;
+    padding: 2px 6px;
+    border: 1.5px dashed #b9c7b8;
+    border-radius: 6px;
+    background: #fff;
+    color: #233327;
+    font-family: Georgia, "Cambria Math", "Times New Roman", serif;
+    font-size: 0.96rem;
+    text-align: center;
+    line-height: 1.3;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+.casio-slot:focus {
+    outline: none;
+    border-style: solid;
+    border-color: var(--primary);
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.16);
+}
+.casio-slot.is-empty { background: #fbfcfa; }
+.casio-fraction-bar {
+    width: 100%;
+    min-width: 44px;
+    height: 2px;
+    border-radius: 2px;
+    background: #304736;
+}
+.casio-fraction-remove {
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #d7c7c5;
+    border-radius: 50%;
+    background: #fff;
+    color: #9e4b43;
+    font-size: 0.78rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.casio-fraction-block:hover .casio-fraction-remove,
+.casio-fraction-block:focus-within .casio-fraction-remove {
+    opacity: 1;
+}
+.casio-fraction-remove:focus-visible {
+    opacity: 1;
+    outline: 2px solid #9e4b43;
+    outline-offset: 2px;
+}
+@media (max-width: 520px) {
+    .function-notebook-sticky-bar { padding: 10px; }
+    .function-notebook-symbol-tools { gap: 6px; }
+    .function-notebook-math-group,
+    .function-notebook-fraction-tools {
+        flex: 1 1 100%;
+        gap: 5px;
+        padding: 6px;
+    }
 }

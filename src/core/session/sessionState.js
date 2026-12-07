@@ -111,6 +111,25 @@ export const createInitialSessionState = () => ({
   },
 });
 
+function hasValidNotebookSegments(segments) {
+  return Array.isArray(segments)
+    && segments.length > 0
+    && segments.every((segment) => (
+      segment
+      && typeof segment === 'object'
+      && typeof segment.id === 'string'
+      && segment.id.length > 0
+      && (
+        (segment.type === 'text' && typeof segment.value === 'string')
+        || (
+          segment.type === 'fraction'
+          && typeof segment.numerator === 'string'
+          && typeof segment.denominator === 'string'
+        )
+      )
+    ));
+}
+
 export function normalizeSessionState(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
 
@@ -252,6 +271,7 @@ export function normalizeSessionState(parsed) {
           : (notebookBoxes.length === 0 ? 'טיוטה' : `תיבה ${notebookBoxes.length + 1}`)),
       name: typeof box.name === 'string' ? box.name : '',
       text: box.text,
+      ...(hasValidNotebookSegments(box.segments) ? { segments: box.segments } : {}),
       width: Number.isFinite(box.width)
         ? Math.max(260, Math.min(1000, box.width))
         : null,

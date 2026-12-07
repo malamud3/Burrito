@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { generateId } from '../../core/utils/idGenerator';
+import CasioBoxEditor, {
+  createFractionSegment,
+  createTextSegment,
+  ensureSegments,
+  serializeSegmentsToText,
+} from './CasioBoxEditor';
 import FunctionNotebookToolbar from './FunctionNotebookToolbar';
 
 function getNextBoxLabel(boxes) {
@@ -15,18 +21,48 @@ function getDisplayName(box) {
     : box.label;
 }
 
+function getFractionValues(fraction) {
+  return {
+    numerator: fraction?.numerator || '',
+    denominator: fraction?.denominator || '',
+  };
+}
+
+function getInsertion(value, insertedText, options = {}, selectionStart, selectionEnd) {
+  const start = selectionStart ?? value.length;
+  const end = selectionEnd ?? start;
+  const selected = value.slice(start, end);
+  let textToInsert = insertedText;
+  let caret = start + insertedText.length;
+
+  if (Array.isArray(options.wrap)) {
+    const [prefix, suffix] = options.wrap;
+    textToInsert = `${prefix}${selected}${suffix}`;
+    caret = selected ? start + textToInsert.length : start + prefix.length;
+  } else if (typeof options.caretOffset === 'number') {
+    caret = start + options.caretOffset;
+  }
+
+  const nextValue = `${value.slice(0, start)}${textToInsert}${value.slice(end)}`;
+  return {
+    value: nextValue,
+    caret: Math.max(0, Math.min(caret, nextValue.length)),
+  };
+}
+
 export default function FunctionNotebook({
   workspace,
+  defaultFraction = null,
   onWorkspaceChange,
   onBlur,
 }) {
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
-  const textareas = useRef(new Map());
-  const savedSelections = useRef(new Map());
+  const activeFieldRef = useRef(null);
+  const inputRefs = useRef(new Map());
   const resizeStartSizes = useRef(new Map());
-  const [fractionEditorOpen, setFractionEditorOpen] = useState(false);
+  const [focusTarget, setFocusTarget] = useState(null);
+  const [activeFractionId, setActiveFractionId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [focusBoxId, setFocusBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(
     workspace.selectedBoxId || boxes[0]?.id || null,
   );
@@ -36,31 +72,10 @@ export default function FunctionNotebook({
     || boxes[0]
     || null;
 
-  useEffect(() => {
-    if (!focusBoxId) return undefined;
-
-    const focusNewBox = () => {
-      const textarea = textareas.current.get(focusBoxId);
-      if (!textarea) return;
-      textarea.focus();
-      setFocusBoxId(null);
-    };
-
-    if (typeof requestAnimationFrame === 'function') {
-      const frame = requestAnimationFrame(focusNewBox);
-      return () => {
-        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
-      };
-    }
-
-    focusNewBox();
-    return undefined;
-  }, [boxes.length, focusBoxId]);
-
   const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
     const text = nextBoxes
       .map((box, index) => {
-        const answer = box.text.trim();
+        const answer = (box.text || '').trim();
         if (!answer) return '';
         const name = typeof box.name === 'string' ? box.name.trim() : '';
         const heading = name || (index === 0 ? '' : box.label);
@@ -76,13 +91,222 @@ export default function FunctionNotebook({
     });
   };
 
+  const updateBox = (boxId, patch) => {
+    updateBoxes(boxes.map((box) => (
+      box.id === boxId ? { ...box, ...patch } : box
+    )));
+  };
+
+  const handleBoxSegmentsChange = (boxId, nextSegments, nextFocus) => {
+    updateBox(boxId, {
+      segments: nextSegments,
+      text: serializeSegmentsToText(nextSegments),
+    });
+    if (nextFocus) setFocusTarget(nextFocus);
+  };
+
   const selectBox = (boxId) => {
     activeBoxIdRef.current = boxId;
     setActiveBoxId(boxId);
     if (workspace.selectedBoxId === boxId) return;
-    setFractionEditorOpen(false);
     setConfirmDeleteId(null);
     onWorkspaceChange({ selectedBoxId: boxId });
+  };
+
+  const getLastFraction = () => {
+    for (let boxIndex = boxes.length - 1; boxIndex >= 0; boxIndex -= 1) {
+      const segments = ensureSegments(boxes[boxIndex]);
+      for (let segmentIndex = segments.length - 1; segmentIndex >= 0; segmentIndex -= 1) {
+        const segment = segments[segmentIndex];
+        if (segment.type === 'fraction') return getFractionValues(segment);
+      }
+    }
+    return null;
+  };
+
+  const insertFraction = (boxId, { useSourceOnly = false } = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const activeField = activeFieldRef.current?.boxId === boxId
+      ? activeFieldRef.current
+      : null;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+    const textIndex = segments.findIndex((segment) => segment.id === textSegment.id);
+    const textValue = textSegment.value || '';
+    const textElement = inputRefs.current.get(`${boxId}:${textSegment.id}:value`);
+    const hasActiveTextField = activeField?.part === 'value'
+      && activeField.segmentId === textSegment.id;
+    const start = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionStart
+      : (hasActiveTextField ? activeField.start : textValue.length);
+    const end = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionEnd
+      : (hasActiveTextField ? activeField.end : start);
+    const selected = !useSourceOnly && end > start
+      ? textValue.slice(start, end)
+      : '';
+    const initial = useSourceOnly
+      ? getFractionValues(defaultFraction)
+      : getLastFraction() || getFractionValues(defaultFraction);
+    const fraction = createFractionSegment(
+      selected || initial.numerator,
+      selected ? '' : initial.denominator,
+    );
+    const before = createTextSegment(textValue.slice(0, start));
+    const after = createTextSegment(textValue.slice(end));
+    const nextSegments = [
+      ...segments.slice(0, textIndex < 0 ? segments.length : textIndex),
+      before,
+      fraction,
+      after,
+      ...segments.slice(textIndex < 0 ? segments.length : textIndex + 1),
+    ];
+
+    setActiveFractionId(fraction.id);
+    handleBoxSegmentsChange(boxId, nextSegments, {
+      boxId,
+      segmentId: fraction.id,
+      part: selected ? 'denominator' : 'numerator',
+      ...(selected ? {} : { selectAll: true }),
+    });
+  };
+
+  const updateField = (boxId, segmentId, part, insertedText, options = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const segment = segments.find((item) => item.id === segmentId);
+    if (!segment) return;
+    const currentValue = part === 'value'
+      ? segment.value || ''
+      : segment[part] || '';
+    const input = inputRefs.current.get(`${boxId}:${segmentId}:${part}`);
+    const activeField = activeFieldRef.current;
+    const isActive = activeField?.boxId === boxId
+      && activeField.segmentId === segmentId
+      && activeField.part === part;
+    const selectionStart = isActive && input === document.activeElement
+      ? input.selectionStart
+      : (isActive ? activeField.start : currentValue.length);
+    const selectionEnd = isActive && input === document.activeElement
+      ? input.selectionEnd
+      : (isActive ? activeField.end : selectionStart);
+    const inserted = getInsertion(
+      currentValue,
+      insertedText,
+      options,
+      selectionStart,
+      selectionEnd,
+    );
+    const nextSegments = segments.map((item) => (
+      item.id === segmentId ? { ...item, [part]: inserted.value } : item
+    ));
+
+    if (part !== 'value') setActiveFractionId(segmentId);
+    activeFieldRef.current = {
+      boxId,
+      segmentId,
+      part,
+      start: inserted.caret,
+      end: inserted.caret,
+    };
+    handleBoxSegmentsChange(boxId, nextSegments, {
+      boxId,
+      segmentId,
+      part,
+      caret: inserted.caret,
+    });
+  };
+
+  const insertText = (boxId, insertedText, options = {}) => {
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const activeField = activeFieldRef.current?.boxId === boxId
+      ? activeFieldRef.current
+      : null;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+
+    if (
+      activeSegment?.type === 'fraction'
+      && ['numerator', 'denominator'].includes(activeField.part)
+    ) {
+      updateField(boxId, activeSegment.id, activeField.part, insertedText, options);
+      return;
+    }
+
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+    if (!segments.some((segment) => segment.id === textSegment.id)) {
+      const inserted = getInsertion('', insertedText, options);
+      handleBoxSegmentsChange(boxId, [
+        ...segments,
+        { ...textSegment, value: inserted.value },
+      ], {
+        boxId,
+        segmentId: textSegment.id,
+        part: 'value',
+        caret: inserted.caret,
+      });
+      activeFieldRef.current = {
+        boxId,
+        segmentId: textSegment.id,
+        part: 'value',
+        start: inserted.caret,
+        end: inserted.caret,
+      };
+      return;
+    }
+    updateField(boxId, textSegment.id, 'value', insertedText, options);
+  };
+
+  const squareActiveDenominator = (boxId) => {
+    if (!activeFractionId) return;
+    const box = boxes.find((item) => item.id === boxId);
+    if (!box) return;
+    const segments = ensureSegments(box);
+    const fraction = segments.find((segment) => (
+      segment.id === activeFractionId && segment.type === 'fraction'
+    ));
+    if (!fraction) return;
+    const denominator = (fraction.denominator || '').trim();
+    if (!denominator) return;
+    const squared = denominator.startsWith('(') && denominator.endsWith(')')
+      ? `${denominator}²`
+      : `(${denominator})²`;
+    handleBoxSegmentsChange(boxId, segments.map((segment) => (
+      segment.id === fraction.id
+        ? { ...segment, denominator: squared }
+        : segment
+    )), {
+      boxId,
+      segmentId: fraction.id,
+      part: 'denominator',
+      caret: squared.length,
+    });
+  };
+
+  const handleFocusField = ({ boxId, segmentId, part, element }) => {
+    const start = typeof element.selectionStart === 'number'
+      ? element.selectionStart
+      : 0;
+    const end = typeof element.selectionEnd === 'number'
+      ? element.selectionEnd
+      : start;
+    activeFieldRef.current = { boxId, segmentId, part, start, end };
+    setActiveFractionId(part === 'value' ? null : segmentId);
+    if (activeBoxIdRef.current !== boxId) selectBox(boxId);
   };
 
   const addBox = () => {
@@ -94,12 +318,16 @@ export default function FunctionNotebook({
       width: null,
       height: 360,
     };
-    setFractionEditorOpen(false);
     setConfirmDeleteId(null);
     activeBoxIdRef.current = box.id;
     setActiveBoxId(box.id);
     updateBoxes([...boxes, box], box.id);
-    setFocusBoxId(box.id);
+    setFocusTarget({
+      boxId: box.id,
+      segmentId: `${box.id}-text-0`,
+      part: 'value',
+      caret: 0,
+    });
   };
 
   const removeBox = (boxId) => {
@@ -112,7 +340,6 @@ export default function FunctionNotebook({
       ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
       : workspace.selectedBoxId;
     setConfirmDeleteId(null);
-    setFractionEditorOpen(false);
     if (activeBoxId === boxId) {
       activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
       setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
@@ -123,58 +350,8 @@ export default function FunctionNotebook({
   const requestRemoveBox = (boxId) => {
     const box = boxes.find((item) => item.id === boxId);
     if (!box || box.label === 'טיוטה') return;
-    setFractionEditorOpen(false);
-    if (box.text.trim()) setConfirmDeleteId(boxId);
+    if ((box.text || '').trim()) setConfirmDeleteId(boxId);
     else removeBox(boxId);
-  };
-
-  const updateBox = (boxId, patch) => {
-    updateBoxes(boxes.map((box) => (
-      box.id === boxId ? { ...box, ...patch } : box
-    )));
-  };
-
-  const rememberSelection = (boxId, textarea) => {
-    savedSelections.current.set(boxId, {
-      start: textarea.selectionStart,
-      end: textarea.selectionEnd,
-    });
-  };
-
-  const insertText = (boxId, insertedText) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-
-    const textarea = textareas.current.get(boxId);
-    const selection = textarea === document.activeElement
-      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
-      : savedSelections.current.get(boxId);
-    const start = selection?.start ?? box.text.length;
-    const end = selection?.end ?? start;
-    const nextText = `${box.text.slice(0, start)}${insertedText}${box.text.slice(end)}`;
-    const nextCaret = start + insertedText.length;
-    updateBox(boxId, { text: nextText });
-    savedSelections.current.set(boxId, { start: nextCaret, end: nextCaret });
-
-    if (textarea) {
-      const restoreCaret = () => {
-        if (activeBoxIdRef.current !== boxId) return;
-        textarea.focus();
-        textarea.setSelectionRange(nextCaret, nextCaret);
-      };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreCaret);
-      else setTimeout(restoreCaret, 0);
-    }
-  };
-
-  const getSelectedText = (box) => {
-    if (!box) return '';
-    const textarea = textareas.current.get(box.id);
-    const selection = textarea === document.activeElement
-      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
-      : savedSelections.current.get(box.id);
-    if (!selection || selection.start === selection.end) return '';
-    return box.text.slice(selection.start, selection.end);
   };
 
   const rememberBoxSize = (boxId, event) => {
@@ -199,6 +376,14 @@ export default function FunctionNotebook({
     if (!box || (width === box.width && height === box.height)) return;
     updateBox(boxId, { width, height });
   };
+
+  const activeBoxSegments = activeBox ? ensureSegments(activeBox) : [];
+  const activeFraction = activeBoxSegments.find((segment) => (
+    segment.id === activeFractionId && segment.type === 'fraction'
+  ));
+  const hasSourceFraction = Boolean(
+    defaultFraction?.numerator || defaultFraction?.denominator,
+  );
 
   return (
     <section
@@ -229,14 +414,13 @@ export default function FunctionNotebook({
           </div>
           <FunctionNotebookToolbar
             key={activeBox.id}
-            boxId={activeBox.id}
             displayName={getDisplayName(activeBox)}
-            selectedText={fractionEditorOpen ? getSelectedText(activeBox) : ''}
-            fractionEditorOpen={fractionEditorOpen}
-            onCloseFractionEditor={() => setFractionEditorOpen(false)}
-            onInsertText={(text) => insertText(activeBox.id, text)}
-            onSelectBox={() => selectBox(activeBox.id)}
-            onToggleFractionEditor={() => setFractionEditorOpen((isOpen) => !isOpen)}
+            hasSourceFraction={hasSourceFraction}
+            canSquareDenominator={Boolean(activeFraction?.denominator?.trim())}
+            onInsertText={(text, options) => insertText(activeBox.id, text, options)}
+            onInsertFraction={() => insertFraction(activeBox.id)}
+            onInsertSourceFraction={() => insertFraction(activeBox.id, { useSourceOnly: true })}
+            onSquareDenominator={() => squareActiveDenominator(activeBox.id)}
           />
         </div>
       )}
@@ -317,27 +501,22 @@ export default function FunctionNotebook({
                     </button>
                   )}
                 </header>
-                <textarea
-                  ref={(element) => {
-                    if (element) textareas.current.set(box.id, element);
-                    else textareas.current.delete(box.id);
+                <CasioBoxEditor
+                  box={box}
+                  displayName={displayName}
+                  sourceFraction={defaultFraction}
+                  focusTarget={focusTarget}
+                  onClearFocusTarget={() => setFocusTarget(null)}
+                  onSegmentsChange={(segments, nextFocus) => (
+                    handleBoxSegmentsChange(box.id, segments, nextFocus)
+                  )}
+                  onFocusField={handleFocusField}
+                  onBlur={onBlur}
+                  registerInputRef={(key, element) => {
+                    const inputKey = `${box.id}:${key}`;
+                    if (element) inputRefs.current.set(inputKey, element);
+                    else inputRefs.current.delete(inputKey);
                   }}
-                  aria-label={displayName}
-                  dir="auto"
-                  value={box.text}
-                  onFocus={() => selectBox(box.id)}
-                  onChange={(event) => {
-                    rememberSelection(box.id, event.currentTarget);
-                    updateBox(box.id, { text: event.target.value });
-                  }}
-                  onClick={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onKeyUp={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onSelect={(event) => rememberSelection(box.id, event.currentTarget)}
-                  onBlur={(event) => {
-                    rememberSelection(box.id, event.currentTarget);
-                    onBlur();
-                  }}
-                  placeholder="כתבו כאן את דרך הפתרון והשלבים החשובים..."
                 />
               </section>
             );

@@ -146,6 +146,45 @@ test('restores a starter box and preserves additional saved writing boxes', () =
   });
 });
 
+test('preserves valid inline fraction segments when restoring notebook boxes', () => {
+  const segments = [
+    { id: 'text-before', type: 'text', value: 'f(x) = ' },
+    {
+      id: 'fraction-1',
+      type: 'fraction',
+      numerator: 'x+1',
+      denominator: 'x-2',
+    },
+    { id: 'text-after', type: 'text', value: ' + 3' },
+  ];
+  const session = normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        text: 'f(x) = (x+1)/(x-2) + 3',
+        boxes: [{
+          id: 'student-answer',
+          label: 'טיוטה',
+          text: 'f(x) = (x+1)/(x-2) + 3',
+          segments,
+        }],
+      },
+    },
+  });
+
+  expect(session.renatoWork.workspace.boxes[0].segments).toEqual(segments);
+  expect(normalizeSessionState({
+    renatoWork: {
+      workspace: {
+        boxes: [{
+          id: 'student-answer',
+          text: 'legacy text',
+          segments: [{ id: 'bad-segment', type: 'fraction', numerator: 'x' }],
+        }],
+      },
+    },
+  }).renatoWork.workspace.boxes[0]).not.toHaveProperty('segments');
+});
+
 test('preserves legacy pre-assessment answers in the draft workspace', () => {
   const session = normalizeSessionState({
     preAssessment: {

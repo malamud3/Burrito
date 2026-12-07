@@ -31,6 +31,10 @@ export default function RenatoScreen() {
   });
   const notebook = {
     workspace,
+    defaultFraction: {
+      numerator: 'x²',
+      denominator: 'x² − 4x + 3',
+    },
     onWorkspaceChange: updateWorkspace,
     onBlur: logWorkspace,
   };

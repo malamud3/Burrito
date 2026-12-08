@@ -116,6 +116,14 @@ test('opening the root path shows login without an authenticated server session'
   expect(window.location.pathname).toBe('/login');
 });
 
+test('opening the pre-assessment path without a session redirects to login', async () => {
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+});
+
 test('researcher login opens the dashboard directly', async () => {
   render(<App />);
   await screen.findByRole('heading', { name: 'מתחילים כאן' });
@@ -269,7 +277,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   let firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
   expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('');
   expect(screen.getAllByRole('textbox')).toHaveLength(3);
-  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 1' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן מינוס (-) לתיבה תיבה 1' }))
     .toBeInTheDocument();
@@ -411,7 +419,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   fireEvent.change(firstNumberedBox, { target: { value: 'אסימפטוטות' } });
   expect(screen.queryByText('שינוי גודל')).not.toBeInTheDocument();
   expect(screen.queryAllByRole('slider')).toHaveLength(0);
-  expect(screen.getByText('הסבר משלים')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'הסבר משלים' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
     .toBeInTheDocument();
 
@@ -423,6 +431,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getAllByLabelText('מכנה לתיבה הסבר משלים').at(-1)).toHaveValue('(x-2)²');
   fireEvent.click(screen.getByRole('button', { name: 'מחיקת הסבר משלים' }));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ביטול' }));
 
   const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
   vi.stubGlobal('requestAnimationFrame', undefined);
@@ -432,8 +441,8 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   vi.stubGlobal('requestAnimationFrame', originalRequestAnimationFrame);
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
-    .not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
+    .toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 2' }))
     .toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה תיבה 2' }));
@@ -513,7 +522,7 @@ test('selected text becomes the numerator of an inline fraction', async () => {
   });
 });
 
-test('Casio notebook supports smart typing, quick fractions, investigation pages, and history', async () => {
+test('Casio notebook supports smart typing, quick fractions, named pages, and history', async () => {
   globalThis.__burritoTestApi.authenticateStudent('R07', {
     isActive: true,
     studentId: 'R07',
@@ -542,9 +551,11 @@ test('Casio notebook supports smart typing, quick fractions, investigation pages
   expect(denominator).toHaveValue('x²');
   fireEvent.click(screen.getByRole('button', { name: 'החלפת מונה ומכנה' }));
 
-  fireEvent.click(screen.getByRole('button', { name: '+ נגזרת' }));
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
+    target: { value: 'נגזרת' },
+  });
   const derivative = await screen.findByRole('textbox', { name: 'נגזרת' });
-  expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('נגזרת');
   fireEvent.click(screen.getByRole('button', { name: 'הוספת תבנית כלל המנה לתיבה נגזרת' }));
   expect(screen.getByLabelText('מונה לתיבה נגזרת'))
     .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
@@ -561,4 +572,69 @@ test('Casio notebook supports smart typing, quick fractions, investigation pages
   });
   expect(screen.getByLabelText('מונה לתיבה נגזרת'))
     .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+});
+
+test('notebook pages collapse to a content preview and reopen independently', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R08', {
+    isActive: true,
+    studentId: 'R08',
+    sessionId: 'session-notebook-accordion',
+    mode: 'student',
+    activityPath: 'renato',
+    learningStartedAt: Date.now(),
+  });
+  window.history.replaceState({}, '', '/renato/domain');
+  render(<App />);
+
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
+  const draft = screen.getByRole('textbox', { name: 'טיוטה' });
+  fireEvent.change(draft, { target: { value: 'פתרון לדוגמה' } });
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  const secondBox = screen.getByRole('textbox', { name: 'תיבה 1' });
+  const secondCard = secondBox.closest('.function-notebook-box');
+  const makeBounds = (width, height) => ({
+    width,
+    height,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  const boundsSpy = vi.spyOn(secondCard, 'getBoundingClientRect');
+  boundsSpy.mockReturnValue(makeBounds(400, 360));
+  fireEvent.pointerDown(secondCard);
+  boundsSpy.mockReturnValue(makeBounds(400, 520));
+  fireEvent.pointerUp(secondCard);
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
+      .toMatchObject({ height: 520 });
+  });
+  boundsSpy.mockRestore();
+
+  const collapseButton = screen.getByRole('button', { name: 'כיווץ טיוטה' });
+  expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(collapseButton);
+
+  expect(screen.queryByRole('textbox', { name: 'טיוטה' })).not.toBeInTheDocument();
+  expect(secondBox).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'כיווץ תיבה 1' }))
+    .toHaveAttribute('aria-expanded', 'true');
+  expect(document.querySelector('.function-notebook-collapsed-preview'))
+    .toHaveTextContent('פתרון לדוגמה');
+  expect(screen.getByRole('button', { name: 'פתיחת טיוטה' }))
+    .toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת טיוטה' }));
+  expect(screen.getByRole('textbox', { name: 'טיוטה' })).toHaveValue('פתרון לדוגמה');
+  expect(screen.getByRole('button', { name: 'כיווץ טיוטה' }))
+    .toHaveAttribute('aria-expanded', 'true');
+
+  fireEvent.click(screen.getByRole('button', { name: 'כיווץ תיבה 1' }));
+  expect(secondCard).toHaveClass('is-collapsed');
+  expect(secondCard).toHaveStyle({ height: 'auto' });
+  expect(secondCard.querySelector('.function-notebook-collapsed-preview'))
+    .toHaveTextContent('ריקה');
 });

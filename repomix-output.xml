@@ -113,9 +113,7 @@ src/
       ResearcherDashboard.jsx
       TransferAssessmentScreen.jsx
     study/
-      CasioBoxEditor.jsx
       FunctionNotebook.jsx
-      FunctionNotebookToolbar.jsx
     system/
       AppErrorBoundary.jsx
     ui/
@@ -602,329 +600,6 @@ try {
 } catch (error) {
   await pool.end();
   throw error;
-}
-</file>
-
-<file path="src/components/study/CasioBoxEditor.jsx">
-import { useEffect, useRef } from 'react';
-import { generateId } from '../../core/utils/idGenerator';
-
-export function ensureSegments(box) {
-  if (Array.isArray(box.segments) && box.segments.length > 0) {
-    return box.segments;
-  }
-  return [{ id: `${box.id}-text-0`, type: 'text', value: box.text || '' }];
-}
-
-export function serializeSegmentsToText(segments) {
-  return segments
-    .map((segment) => {
-      if (segment.type === 'fraction') {
-        const numerator = (segment.numerator || '').trim();
-        const denominator = (segment.denominator || '').trim();
-        if (!numerator && !denominator) return '';
-        return `(${numerator})/(${denominator})`;
-      }
-      return segment.value || '';
-    })
-    .join('');
-}
-
-export function createFractionSegment(numerator = '', denominator = '') {
-  return {
-    id: generateId('frac'),
-    type: 'fraction',
-    numerator,
-    denominator,
-  };
-}
-
-export function createTextSegment(value = '') {
-  return {
-    id: generateId('txt'),
-    type: 'text',
-    value,
-  };
-}
-
-function getFieldWidthCh(value, placeholder = '') {
-  const length = Math.max((value || '').length, (placeholder || '').length, 3);
-  return `${Math.min(Math.max(length + 2, 5), 26)}ch`;
-}
-
-export default function CasioBoxEditor({
-  box,
-  displayName,
-  sourceFraction,
-  focusTarget,
-  onClearFocusTarget,
-  onSegmentsChange,
-  onFocusField,
-  onBlur,
-  registerInputRef,
-}) {
-  const segments = ensureSegments(box);
-  const localRefs = useRef(new Map());
-
-  const setInputRef = (key, element) => {
-    if (element) localRefs.current.set(key, element);
-    else localRefs.current.delete(key);
-    registerInputRef(key, element);
-  };
-
-  useEffect(() => {
-    if (!focusTarget || focusTarget.boxId !== box.id) return;
-    const key = `${focusTarget.segmentId}:${focusTarget.part}`;
-    const element = localRefs.current.get(key);
-    if (!element) return;
-    element.focus();
-    if (focusTarget.selectAll && typeof element.select === 'function') {
-      element.select();
-    } else if (
-      typeof focusTarget.caret === 'number'
-      && typeof element.setSelectionRange === 'function'
-    ) {
-      element.setSelectionRange(focusTarget.caret, focusTarget.caret);
-    }
-    onClearFocusTarget();
-  }, [box.id, focusTarget, onClearFocusTarget, segments]);
-
-  const updateSegment = (segmentId, patch) => {
-    onSegmentsChange(
-      segments.map((segment) => (
-        segment.id === segmentId ? { ...segment, ...patch } : segment
-      )),
-    );
-  };
-
-  const removeFraction = (segmentId) => {
-    const index = segments.findIndex((segment) => segment.id === segmentId);
-    if (index < 0) return;
-    const before = segments[index - 1];
-    const after = segments[index + 1];
-
-    if (before?.type === 'text' && after?.type === 'text') {
-      onSegmentsChange([
-        ...segments.slice(0, index - 1),
-        { ...before, value: `${before.value}${after.value}` },
-        ...segments.slice(index + 2),
-      ], {
-        boxId: box.id,
-        segmentId: before.id,
-        part: 'value',
-        caret: before.value.length,
-      });
-      return;
-    }
-
-    const nextSegments = segments.filter((segment) => segment.id !== segmentId);
-    if (nextSegments.length === 0) {
-      const fresh = createTextSegment('');
-      onSegmentsChange([fresh], {
-        boxId: box.id,
-        segmentId: fresh.id,
-        part: 'value',
-        caret: 0,
-      });
-      return;
-    }
-
-    const adjacentText = before?.type === 'text' ? before : after;
-    onSegmentsChange(nextSegments, adjacentText?.type === 'text'
-      ? {
-        boxId: box.id,
-        segmentId: adjacentText.id,
-        part: 'value',
-        caret: adjacentText.value.length,
-      }
-      : undefined);
-  };
-
-  const focusAfterFraction = (fractionIndex) => {
-    const nextSegment = segments[fractionIndex + 1];
-    if (nextSegment?.type === 'text') {
-      const element = localRefs.current.get(`${nextSegment.id}:value`);
-      element?.focus();
-      element?.setSelectionRange(0, 0);
-      return;
-    }
-
-    const textSegment = createTextSegment('');
-    onSegmentsChange([
-      ...segments.slice(0, fractionIndex + 1),
-      textSegment,
-      ...segments.slice(fractionIndex + 1),
-    ], {
-      boxId: box.id,
-      segmentId: textSegment.id,
-      part: 'value',
-      caret: 0,
-    });
-  };
-
-  const isSingleEmptyText = segments.length === 1
-    && segments[0].type === 'text'
-    && !segments[0].value;
-
-  return (
-    <div
-      className="casio-notebook-surface"
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const lastText = [...segments].reverse().find((segment) => segment.type === 'text');
-        if (lastText) {
-          localRefs.current.get(`${lastText.id}:value`)?.focus();
-          return;
-        }
-        const textSegment = createTextSegment('');
-        onSegmentsChange([...segments, textSegment], {
-          boxId: box.id,
-          segmentId: textSegment.id,
-          part: 'value',
-          caret: 0,
-        });
-      }}
-    >
-      {segments.map((segment, index) => {
-        if (segment.type === 'text') {
-          const fieldKey = `${segment.id}:value`;
-          const handleFocus = (event) => onFocusField({
-            boxId: box.id,
-            segmentId: segment.id,
-            part: 'value',
-            element: event.currentTarget,
-          });
-          return (
-            <textarea
-              key={segment.id}
-              ref={(element) => setInputRef(fieldKey, element)}
-              className={`casio-text-segment${isSingleEmptyText ? ' is-full' : ''}`}
-              aria-label={index === 0 ? displayName : `${displayName} המשך ${index}`}
-              dir="auto"
-              rows={isSingleEmptyText ? 4 : Math.max(1, segment.value.split('\n').length)}
-              value={segment.value}
-              placeholder={index === 0 && segments.length === 1
-                ? 'כתבו כאן את דרך הפתרון, או לחצו על קוביית השבר בסרגל...'
-                : ''}
-              onFocus={handleFocus}
-              onClick={handleFocus}
-              onKeyUp={handleFocus}
-              onSelect={handleFocus}
-              onChange={(event) => {
-                handleFocus(event);
-                updateSegment(segment.id, { value: event.target.value });
-              }}
-              onBlur={onBlur}
-            />
-          );
-        }
-
-        const numeratorKey = `${segment.id}:numerator`;
-        const denominatorKey = `${segment.id}:denominator`;
-        const numeratorPlaceholder = sourceFraction?.numerator || '□';
-        const denominatorPlaceholder = sourceFraction?.denominator || '□';
-        const handleFractionFieldFocus = (part, event) => onFocusField({
-          boxId: box.id,
-          segmentId: segment.id,
-          part,
-          element: event.currentTarget,
-        });
-
-        return (
-          <span
-            key={segment.id}
-            className="casio-fraction-block"
-            dir="ltr"
-            role="group"
-            aria-label={`שבר בתוך ${displayName}`}
-          >
-            <button
-              type="button"
-              className="casio-fraction-remove"
-              title="מחיקת שבר"
-              aria-label="מחיקת שבר"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => removeFraction(segment.id)}
-            >
-              ×
-            </button>
-            <span className="casio-fraction-stack">
-              <input
-                ref={(element) => setInputRef(numeratorKey, element)}
-                type="text"
-                dir="ltr"
-                className={`casio-slot casio-slot-numerator${!segment.numerator ? ' is-empty' : ''}`}
-                aria-label={`מונה לתיבה ${displayName}`}
-                placeholder={numeratorPlaceholder}
-                value={segment.numerator}
-                style={{ width: getFieldWidthCh(segment.numerator, numeratorPlaceholder) }}
-                onFocus={(event) => handleFractionFieldFocus('numerator', event)}
-                onClick={(event) => handleFractionFieldFocus('numerator', event)}
-                onSelect={(event) => handleFractionFieldFocus('numerator', event)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    const element = localRefs.current.get(denominatorKey);
-                    element?.focus();
-                    element?.select();
-                  } else if (
-                    event.key === 'Backspace'
-                    && !segment.numerator
-                    && !segment.denominator
-                  ) {
-                    event.preventDefault();
-                    removeFraction(segment.id);
-                  }
-                }}
-                onChange={(event) => {
-                  handleFractionFieldFocus('numerator', event);
-                  updateSegment(segment.id, { numerator: event.target.value });
-                }}
-                onBlur={onBlur}
-              />
-              <span className="casio-fraction-bar" aria-hidden="true" />
-              <input
-                ref={(element) => setInputRef(denominatorKey, element)}
-                type="text"
-                dir="ltr"
-                className={`casio-slot casio-slot-denominator${!segment.denominator ? ' is-empty' : ''}`}
-                aria-label={`מכנה לתיבה ${displayName}`}
-                placeholder={denominatorPlaceholder}
-                value={segment.denominator}
-                style={{ width: getFieldWidthCh(segment.denominator, denominatorPlaceholder) }}
-                onFocus={(event) => handleFractionFieldFocus('denominator', event)}
-                onClick={(event) => handleFractionFieldFocus('denominator', event)}
-                onSelect={(event) => handleFractionFieldFocus('denominator', event)}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    const element = localRefs.current.get(numeratorKey);
-                    element?.focus();
-                    element?.select();
-                  } else if (event.key === 'Enter') {
-                    event.preventDefault();
-                    focusAfterFraction(index);
-                  } else if (
-                    event.key === 'Backspace'
-                    && !segment.numerator
-                    && !segment.denominator
-                  ) {
-                    event.preventDefault();
-                    removeFraction(segment.id);
-                  }
-                }}
-                onChange={(event) => {
-                  handleFractionFieldFocus('denominator', event);
-                  updateSegment(segment.id, { denominator: event.target.value });
-                }}
-                onBlur={onBlur}
-              />
-            </span>
-          </span>
-        );
-      })}
-    </div>
-  );
 }
 </file>
 
@@ -3414,20 +3089,6 @@ dist
 !.env.example
 </file>
 
-<file path="vite.config.js">
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/api': 'http://127.0.0.1:3001',
-    },
-  },
-});
-</file>
-
 <file path="src/app/LearningTimeoutController.jsx">
 import { useEffect, useRef, useState } from 'react';
 import { useSessionContext } from '../context/SessionContext';
@@ -4209,6 +3870,21 @@ if (typeof window !== 'undefined') {
 }
 </file>
 
+<file path="vite.config.js">
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    open: '/login',
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+    },
+  },
+});
+</file>
+
 <file path="src/app/PhaseRoute.jsx">
 import { Navigate, useLocation } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
@@ -4809,143 +4485,6 @@ export function FirstExamOnlyCompletionScreen() {
         <p>קוד תלמיד/ה: {session.studentId}</p>
       </ScreenCard>
     </LearningScreen>
-  );
-}
-</file>
-
-<file path="src/components/study/FunctionNotebookToolbar.jsx">
-const MATH_SYMBOL_GROUPS = [
-  {
-    id: 'operations',
-    label: 'פעולות',
-    ariaLabel: 'פעולות חשבון',
-    tone: 'operator',
-    symbols: [
-      { value: '+', display: '+', name: 'פלוס' },
-      { value: '-', display: '−', name: 'מינוס' },
-      { value: '*', display: '×', name: 'כפל' },
-      { value: '/', display: '÷', name: 'חילוק' },
-      { value: '=', display: '=', name: 'שווה' },
-      { value: '()', display: '( )', name: 'סוגריים', wrap: ['(', ')'] },
-    ],
-  },
-  {
-    id: 'notation',
-    label: 'חקירה',
-    ariaLabel: 'סימני חקירת פונקציה',
-    tone: 'math',
-    symbols: [
-      { value: 'x', display: 'x', name: 'משתנה x' },
-      { value: 'y', display: 'y', name: 'משתנה y' },
-      { value: '²', display: 'x²', name: 'חזקה שנייה' },
-      { value: '≠', display: '≠', name: 'שונה מ' },
-      { value: '∞', display: '∞', name: 'אינסוף' },
-      { value: '→', display: '→', name: 'שואף ל' },
-    ],
-  },
-  {
-    id: 'expressions',
-    label: 'תבניות',
-    ariaLabel: 'תבניות פונקציה',
-    tone: 'template',
-    symbols: [
-      { value: 'x=', display: 'x =', name: 'x שווה' },
-      { value: 'x≠', display: 'x ≠', name: 'x שונה מ' },
-      { value: 'y=', display: 'y =', name: 'y שווה' },
-      { value: 'h(x)=', display: 'h(x) =', name: 'h של x שווה' },
-      { value: "h'(x)=", display: "h'(x) =", name: "נגזרת h של x שווה" },
-    ],
-  },
-];
-
-export default function FunctionNotebookToolbar({
-  displayName,
-  hasSourceFraction = false,
-  canSquareDenominator = false,
-  onInsertText,
-  onInsertFraction,
-  onInsertSourceFraction,
-  onSquareDenominator,
-}) {
-  return (
-    <div
-      className="function-notebook-symbol-tools"
-      role="group"
-      aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
-    >
-      <div
-        className="function-notebook-fraction-tools"
-        role="group"
-        aria-label={`כלי שברים לתיבה ${displayName}`}
-      >
-        <span className="function-notebook-symbol-label">שבר</span>
-        <button
-          type="button"
-          className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
-          dir="ltr"
-          title="הוספת קוביית שבר (כמו בקסיו)"
-          aria-label={`הוספת שבר לתיבה ${displayName}`}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onInsertFraction}
-        >
-          <span className="casio-fraction-glyph" aria-hidden="true">
-            <span className="casio-glyph-box" />
-            <span className="casio-glyph-bar" />
-            <span className="casio-glyph-box" />
-          </span>
-        </button>
-
-        {hasSourceFraction && (
-          <button
-            type="button"
-            className="function-notebook-symbol-button is-template is-expression"
-            title="הכנסת פונקציית המקור כשבר"
-            aria-label={`הוספת פונקציית המקור לתיבה ${displayName}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={onInsertSourceFraction}
-          >
-            פונקציית המקור
-          </button>
-        )}
-
-        <button
-          type="button"
-          className="function-notebook-symbol-button is-math is-expression"
-          title="העלאת המכנה בשבר הפעיל בריבוע"
-          aria-label={`העלאת המכנה בריבוע לתיבה ${displayName}`}
-          disabled={!canSquareDenominator}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onSquareDenominator}
-        >
-          מכנה²
-        </button>
-      </div>
-
-      {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (
-        <div
-          key={id}
-          className={`function-notebook-math-group is-${tone}`}
-          role="group"
-          aria-label={`${ariaLabel} לתיבה ${displayName}`}
-        >
-          <span className="function-notebook-symbol-label">{label}</span>
-          {symbols.map(({ value, display, name, wrap }) => (
-            <button
-              key={value}
-              type="button"
-              className={`function-notebook-symbol-button is-${tone}${value.length > 1 ? ' is-expression' : ''}`}
-              dir="ltr"
-              title={name}
-              aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onInsertText(value, wrap ? { wrap } : undefined)}
-            >
-              {display}
-            </button>
-          ))}
-        </div>
-      ))}
-    </div>
   );
 }
 </file>
@@ -6213,541 +5752,6 @@ export default function LoginForm({
           {mode === Mode.STUDENT ? 'התחל/י בוחן מקדים' : 'פתח/י לוח בקרה'}
         </ActionButton>
       </ScreenActions>
-    </section>
-  );
-}
-</file>
-
-<file path="src/components/study/FunctionNotebook.jsx">
-import { useRef, useState } from 'react';
-import { generateId } from '../../core/utils/idGenerator';
-import CasioBoxEditor, {
-  createFractionSegment,
-  createTextSegment,
-  ensureSegments,
-  serializeSegmentsToText,
-} from './CasioBoxEditor';
-import FunctionNotebookToolbar from './FunctionNotebookToolbar';
-
-function getNextBoxLabel(boxes) {
-  const existingLabels = new Set(boxes.map(({ label }) => label));
-  let number = 1;
-  while (existingLabels.has(`תיבה ${number}`)) number += 1;
-  return `תיבה ${number}`;
-}
-
-function getDisplayName(box) {
-  return typeof box.name === 'string' && box.name.trim()
-    ? box.name.trim()
-    : box.label;
-}
-
-function getFractionValues(fraction) {
-  return {
-    numerator: fraction?.numerator || '',
-    denominator: fraction?.denominator || '',
-  };
-}
-
-function getInsertion(value, insertedText, options = {}, selectionStart, selectionEnd) {
-  const start = selectionStart ?? value.length;
-  const end = selectionEnd ?? start;
-  const selected = value.slice(start, end);
-  let textToInsert = insertedText;
-  let caret = start + insertedText.length;
-
-  if (Array.isArray(options.wrap)) {
-    const [prefix, suffix] = options.wrap;
-    textToInsert = `${prefix}${selected}${suffix}`;
-    caret = selected ? start + textToInsert.length : start + prefix.length;
-  } else if (typeof options.caretOffset === 'number') {
-    caret = start + options.caretOffset;
-  }
-
-  const nextValue = `${value.slice(0, start)}${textToInsert}${value.slice(end)}`;
-  return {
-    value: nextValue,
-    caret: Math.max(0, Math.min(caret, nextValue.length)),
-  };
-}
-
-export default function FunctionNotebook({
-  workspace,
-  defaultFraction = null,
-  onWorkspaceChange,
-  onBlur,
-}) {
-  const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
-  const activeFieldRef = useRef(null);
-  const inputRefs = useRef(new Map());
-  const resizeStartSizes = useRef(new Map());
-  const [focusTarget, setFocusTarget] = useState(null);
-  const [activeFractionId, setActiveFractionId] = useState(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [activeBoxId, setActiveBoxId] = useState(
-    workspace.selectedBoxId || boxes[0]?.id || null,
-  );
-  const activeBoxIdRef = useRef(activeBoxId);
-  const activeBox = boxes.find(({ id }) => id === activeBoxId)
-    || boxes.find(({ id }) => id === workspace.selectedBoxId)
-    || boxes[0]
-    || null;
-
-  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
-    const text = nextBoxes
-      .map((box, index) => {
-        const answer = (box.text || '').trim();
-        if (!answer) return '';
-        const name = typeof box.name === 'string' ? box.name.trim() : '';
-        const heading = name || (index === 0 ? '' : box.label);
-        return heading ? `${heading}:\n${answer}` : answer;
-      })
-      .filter(Boolean)
-      .join('\n\n');
-    onWorkspaceChange({
-      boxes: nextBoxes,
-      selectedBoxId,
-      text,
-      pageHeight: nextBoxes[0]?.height || workspace.pageHeight,
-    });
-  };
-
-  const updateBox = (boxId, patch) => {
-    updateBoxes(boxes.map((box) => (
-      box.id === boxId ? { ...box, ...patch } : box
-    )));
-  };
-
-  const handleBoxSegmentsChange = (boxId, nextSegments, nextFocus) => {
-    updateBox(boxId, {
-      segments: nextSegments,
-      text: serializeSegmentsToText(nextSegments),
-    });
-    if (nextFocus) setFocusTarget(nextFocus);
-  };
-
-  const selectBox = (boxId) => {
-    activeBoxIdRef.current = boxId;
-    setActiveBoxId(boxId);
-    if (workspace.selectedBoxId === boxId) return;
-    setConfirmDeleteId(null);
-    onWorkspaceChange({ selectedBoxId: boxId });
-  };
-
-  const getLastFraction = () => {
-    for (let boxIndex = boxes.length - 1; boxIndex >= 0; boxIndex -= 1) {
-      const segments = ensureSegments(boxes[boxIndex]);
-      for (let segmentIndex = segments.length - 1; segmentIndex >= 0; segmentIndex -= 1) {
-        const segment = segments[segmentIndex];
-        if (segment.type === 'fraction') return getFractionValues(segment);
-      }
-    }
-    return null;
-  };
-
-  const insertFraction = (boxId, { useSourceOnly = false } = {}) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-    const segments = ensureSegments(box);
-    const activeField = activeFieldRef.current?.boxId === boxId
-      ? activeFieldRef.current
-      : null;
-    const activeSegment = activeField
-      ? segments.find((segment) => segment.id === activeField.segmentId)
-      : null;
-    const textSegment = activeSegment?.type === 'text'
-      ? activeSegment
-      : [...segments].reverse().find((segment) => segment.type === 'text')
-        || createTextSegment('');
-    const textIndex = segments.findIndex((segment) => segment.id === textSegment.id);
-    const textValue = textSegment.value || '';
-    const textElement = inputRefs.current.get(`${boxId}:${textSegment.id}:value`);
-    const hasActiveTextField = activeField?.part === 'value'
-      && activeField.segmentId === textSegment.id;
-    const start = hasActiveTextField && textElement === document.activeElement
-      ? textElement.selectionStart
-      : (hasActiveTextField ? activeField.start : textValue.length);
-    const end = hasActiveTextField && textElement === document.activeElement
-      ? textElement.selectionEnd
-      : (hasActiveTextField ? activeField.end : start);
-    const selected = !useSourceOnly && end > start
-      ? textValue.slice(start, end)
-      : '';
-    const initial = useSourceOnly
-      ? getFractionValues(defaultFraction)
-      : getLastFraction() || getFractionValues(defaultFraction);
-    const fraction = createFractionSegment(
-      selected || initial.numerator,
-      selected ? '' : initial.denominator,
-    );
-    const before = createTextSegment(textValue.slice(0, start));
-    const after = createTextSegment(textValue.slice(end));
-    const nextSegments = [
-      ...segments.slice(0, textIndex < 0 ? segments.length : textIndex),
-      before,
-      fraction,
-      after,
-      ...segments.slice(textIndex < 0 ? segments.length : textIndex + 1),
-    ];
-
-    setActiveFractionId(fraction.id);
-    handleBoxSegmentsChange(boxId, nextSegments, {
-      boxId,
-      segmentId: fraction.id,
-      part: selected ? 'denominator' : 'numerator',
-      ...(selected ? {} : { selectAll: true }),
-    });
-  };
-
-  const updateField = (boxId, segmentId, part, insertedText, options = {}) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-    const segments = ensureSegments(box);
-    const segment = segments.find((item) => item.id === segmentId);
-    if (!segment) return;
-    const currentValue = part === 'value'
-      ? segment.value || ''
-      : segment[part] || '';
-    const input = inputRefs.current.get(`${boxId}:${segmentId}:${part}`);
-    const activeField = activeFieldRef.current;
-    const isActive = activeField?.boxId === boxId
-      && activeField.segmentId === segmentId
-      && activeField.part === part;
-    const selectionStart = isActive && input === document.activeElement
-      ? input.selectionStart
-      : (isActive ? activeField.start : currentValue.length);
-    const selectionEnd = isActive && input === document.activeElement
-      ? input.selectionEnd
-      : (isActive ? activeField.end : selectionStart);
-    const inserted = getInsertion(
-      currentValue,
-      insertedText,
-      options,
-      selectionStart,
-      selectionEnd,
-    );
-    const nextSegments = segments.map((item) => (
-      item.id === segmentId ? { ...item, [part]: inserted.value } : item
-    ));
-
-    if (part !== 'value') setActiveFractionId(segmentId);
-    activeFieldRef.current = {
-      boxId,
-      segmentId,
-      part,
-      start: inserted.caret,
-      end: inserted.caret,
-    };
-    handleBoxSegmentsChange(boxId, nextSegments, {
-      boxId,
-      segmentId,
-      part,
-      caret: inserted.caret,
-    });
-  };
-
-  const insertText = (boxId, insertedText, options = {}) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-    const segments = ensureSegments(box);
-    const activeField = activeFieldRef.current?.boxId === boxId
-      ? activeFieldRef.current
-      : null;
-    const activeSegment = activeField
-      ? segments.find((segment) => segment.id === activeField.segmentId)
-      : null;
-
-    if (
-      activeSegment?.type === 'fraction'
-      && ['numerator', 'denominator'].includes(activeField.part)
-    ) {
-      updateField(boxId, activeSegment.id, activeField.part, insertedText, options);
-      return;
-    }
-
-    const textSegment = activeSegment?.type === 'text'
-      ? activeSegment
-      : [...segments].reverse().find((segment) => segment.type === 'text')
-        || createTextSegment('');
-    if (!segments.some((segment) => segment.id === textSegment.id)) {
-      const inserted = getInsertion('', insertedText, options);
-      handleBoxSegmentsChange(boxId, [
-        ...segments,
-        { ...textSegment, value: inserted.value },
-      ], {
-        boxId,
-        segmentId: textSegment.id,
-        part: 'value',
-        caret: inserted.caret,
-      });
-      activeFieldRef.current = {
-        boxId,
-        segmentId: textSegment.id,
-        part: 'value',
-        start: inserted.caret,
-        end: inserted.caret,
-      };
-      return;
-    }
-    updateField(boxId, textSegment.id, 'value', insertedText, options);
-  };
-
-  const squareActiveDenominator = (boxId) => {
-    if (!activeFractionId) return;
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box) return;
-    const segments = ensureSegments(box);
-    const fraction = segments.find((segment) => (
-      segment.id === activeFractionId && segment.type === 'fraction'
-    ));
-    if (!fraction) return;
-    const denominator = (fraction.denominator || '').trim();
-    if (!denominator) return;
-    const squared = denominator.startsWith('(') && denominator.endsWith(')')
-      ? `${denominator}²`
-      : `(${denominator})²`;
-    handleBoxSegmentsChange(boxId, segments.map((segment) => (
-      segment.id === fraction.id
-        ? { ...segment, denominator: squared }
-        : segment
-    )), {
-      boxId,
-      segmentId: fraction.id,
-      part: 'denominator',
-      caret: squared.length,
-    });
-  };
-
-  const handleFocusField = ({ boxId, segmentId, part, element }) => {
-    const start = typeof element.selectionStart === 'number'
-      ? element.selectionStart
-      : 0;
-    const end = typeof element.selectionEnd === 'number'
-      ? element.selectionEnd
-      : start;
-    activeFieldRef.current = { boxId, segmentId, part, start, end };
-    setActiveFractionId(part === 'value' ? null : segmentId);
-    if (activeBoxIdRef.current !== boxId) selectBox(boxId);
-  };
-
-  const addBox = () => {
-    const box = {
-      id: generateId('notebook-box'),
-      label: getNextBoxLabel(boxes),
-      name: '',
-      text: '',
-      width: null,
-      height: 360,
-    };
-    setConfirmDeleteId(null);
-    activeBoxIdRef.current = box.id;
-    setActiveBoxId(box.id);
-    updateBoxes([...boxes, box], box.id);
-    setFocusTarget({
-      boxId: box.id,
-      segmentId: `${box.id}-text-0`,
-      part: 'value',
-      caret: 0,
-    });
-  };
-
-  const removeBox = (boxId) => {
-    const boxToRemove = boxes.find((box) => box.id === boxId);
-    if (!boxToRemove || boxToRemove.label === 'טיוטה') return;
-
-    const index = boxes.indexOf(boxToRemove);
-    const nextBoxes = boxes.filter((box) => box.id !== boxId);
-    const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
-      ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
-      : workspace.selectedBoxId;
-    setConfirmDeleteId(null);
-    if (activeBoxId === boxId) {
-      activeBoxIdRef.current = nextSelectedBoxId || nextBoxes[0]?.id || null;
-      setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
-    }
-    updateBoxes(nextBoxes, nextSelectedBoxId);
-  };
-
-  const requestRemoveBox = (boxId) => {
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box || box.label === 'טיוטה') return;
-    if ((box.text || '').trim()) setConfirmDeleteId(boxId);
-    else removeBox(boxId);
-  };
-
-  const rememberBoxSize = (boxId, event) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    resizeStartSizes.current.set(boxId, {
-      width: Math.round(bounds.width),
-      height: Math.round(bounds.height),
-    });
-  };
-
-  const saveBoxSizeAfterResize = (boxId, event) => {
-    const startSize = resizeStartSizes.current.get(boxId);
-    resizeStartSizes.current.delete(boxId);
-    if (!startSize) return;
-
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const width = Math.round(bounds.width);
-    const height = Math.round(bounds.height);
-    if (width === startSize.width && height === startSize.height) return;
-
-    const box = boxes.find((item) => item.id === boxId);
-    if (!box || (width === box.width && height === box.height)) return;
-    updateBox(boxId, { width, height });
-  };
-
-  const activeBoxSegments = activeBox ? ensureSegments(activeBox) : [];
-  const activeFraction = activeBoxSegments.find((segment) => (
-    segment.id === activeFractionId && segment.type === 'fraction'
-  ));
-  const hasSourceFraction = Boolean(
-    defaultFraction?.numerator || defaultFraction?.denominator,
-  );
-
-  return (
-    <section
-      id="function-notebook"
-      className="function-notebook"
-      aria-label="סביבת הכתיבה"
-    >
-      <header className="function-notebook-heading">
-        <div>
-          <h4>מחברת הפתרון</h4>
-          <p>כתבו את דרך הפתרון בדפים נפרדים, והוסיפו דף נוסף לפי הצורך.</p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={addBox}
-          aria-label="הוספת דף כתיבה"
-        >
-          + דף חדש
-        </button>
-      </header>
-
-      {activeBox && (
-        <div className="function-notebook-sticky-bar">
-          <div className="function-notebook-active-target" aria-live="polite">
-            <span>כתיבה ב:</span>
-            <strong>{getDisplayName(activeBox)}</strong>
-          </div>
-          <FunctionNotebookToolbar
-            key={activeBox.id}
-            displayName={getDisplayName(activeBox)}
-            hasSourceFraction={hasSourceFraction}
-            canSquareDenominator={Boolean(activeFraction?.denominator?.trim())}
-            onInsertText={(text, options) => insertText(activeBox.id, text, options)}
-            onInsertFraction={() => insertFraction(activeBox.id)}
-            onInsertSourceFraction={() => insertFraction(activeBox.id, { useSourceOnly: true })}
-            onSquareDenominator={() => squareActiveDenominator(activeBox.id)}
-          />
-        </div>
-      )}
-
-      {boxes.length > 0 ? (
-        <div className="function-notebook-boxes">
-          {boxes.map((box) => {
-            const isSelected = activeBox?.id === box.id;
-            const isDraftBox = box.label === 'טיוטה';
-            const displayName = getDisplayName(box);
-            const nameFieldId = `notebook-name-${box.id}`;
-            const isConfirmingDelete = confirmDeleteId === box.id;
-            return (
-              <section
-                key={box.id}
-                className={`function-notebook-box${isSelected ? ' is-selected' : ''}`}
-                aria-label={displayName}
-                onMouseDown={() => selectBox(box.id)}
-                onPointerDown={(event) => rememberBoxSize(box.id, event)}
-                onPointerUp={(event) => saveBoxSizeAfterResize(box.id, event)}
-                onPointerCancel={() => resizeStartSizes.current.delete(box.id)}
-                style={{
-                  width: box.width ? `${box.width}px` : '100%',
-                  height: `${box.height}px`,
-                }}
-              >
-                <header className="function-notebook-box-heading">
-                  {!isDraftBox && (
-                    <label className="function-notebook-name-field" htmlFor={nameFieldId}>
-                      <span>
-                        שם התיבה <span className="function-notebook-optional">(לא חובה)</span>
-                      </span>
-                      <input
-                        id={nameFieldId}
-                        type="text"
-                        dir="auto"
-                        value={box.name ?? ''}
-                        aria-label={`שם התיבה ${box.label} (לא חובה)`}
-                        placeholder="למשל: תחום הגדרה"
-                        onFocus={() => selectBox(box.id)}
-                        onChange={(event) => updateBox(box.id, { name: event.target.value })}
-                        onBlur={onBlur}
-                      />
-                    </label>
-                  )}
-                  {isConfirmingDelete ? (
-                    <div
-                      className="function-notebook-delete-confirm"
-                      role="alertdialog"
-                      aria-labelledby={`notebook-delete-message-${box.id}`}
-                    >
-                      <p id={`notebook-delete-message-${box.id}`}>
-                        למחוק את „{displayName}”? לא ניתן לשחזר את התוכן.
-                      </p>
-                      <button
-                        type="button"
-                        className="function-notebook-delete-cancel"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        ביטול
-                      </button>
-                      <button
-                        type="button"
-                        className="function-notebook-delete-confirm-button"
-                        onClick={() => removeBox(box.id)}
-                      >
-                        מחיקה
-                      </button>
-                    </div>
-                  ) : !isDraftBox && (
-                    <button
-                      type="button"
-                      className="function-notebook-remove-box"
-                      aria-label={`מחיקת ${displayName}`}
-                      onClick={() => requestRemoveBox(box.id)}
-                    >
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  )}
-                </header>
-                <CasioBoxEditor
-                  box={box}
-                  displayName={displayName}
-                  sourceFraction={defaultFraction}
-                  focusTarget={focusTarget}
-                  onClearFocusTarget={() => setFocusTarget(null)}
-                  onSegmentsChange={(segments, nextFocus) => (
-                    handleBoxSegmentsChange(box.id, segments, nextFocus)
-                  )}
-                  onFocusField={handleFocusField}
-                  onBlur={onBlur}
-                  registerInputRef={(key, element) => {
-                    const inputKey = `${box.id}:${key}`;
-                    if (element) inputRefs.current.set(inputKey, element);
-                    else inputRefs.current.delete(inputKey);
-                  }}
-                />
-              </section>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="function-notebook-empty">
-          עדיין אין דפי כתיבה. לחצו על „דף חדש” כדי להתחיל.
-        </p>
-      )}
     </section>
   );
 }
@@ -8578,6 +7582,1365 @@ export function RenatoGraphScreen() {
 }
 </file>
 
+<file path="src/components/study/FunctionNotebook.jsx">
+import { useEffect, useRef, useState } from 'react';
+import { generateId } from '../../core/utils/idGenerator';
+
+const MATH_SYMBOL_GROUPS = [
+  {
+    id: 'operations',
+    label: 'פעולות',
+    ariaLabel: 'פעולות חשבון',
+    tone: 'operator',
+    symbols: [
+      { value: '+', display: '+', name: 'פלוס' },
+      { value: '-', display: '−', name: 'מינוס' },
+      { value: '*', display: '×', name: 'כפל' },
+      { value: '/', display: '÷', name: 'חילוק' },
+      { value: '=', display: '=', name: 'שווה' },
+      { value: '()', display: '( )', name: 'סוגריים', wrap: ['(', ')'] },
+    ],
+  },
+  {
+    id: 'notation',
+    label: 'חקירה',
+    ariaLabel: 'סימני חקירת פונקציה',
+    tone: 'math',
+    symbols: [
+      { value: 'x', display: 'x', name: 'משתנה x' },
+      { value: 'y', display: 'y', name: 'משתנה y' },
+      { value: '²', display: 'x²', name: 'חזקה שנייה' },
+      { value: '≠', display: '≠', name: 'שונה מ' },
+      { value: '∞', display: '∞', name: 'אינסוף' },
+      { value: '→', display: '→', name: 'שואף ל' },
+    ],
+  },
+  {
+    id: 'expressions',
+    label: 'תבניות',
+    ariaLabel: 'תבניות פונקציה',
+    tone: 'template',
+    symbols: [
+      { value: 'x=', display: 'x =', name: 'x שווה' },
+      { value: 'x≠', display: 'x ≠', name: 'x שונה מ' },
+      { value: 'y=', display: 'y =', name: 'y שווה' },
+      { value: 'h(x)=', display: 'h(x) =', name: 'h של x שווה' },
+      { value: "h'(x)=", display: "h'(x) =", name: "נגזרת h של x שווה" },
+    ],
+  },
+];
+
+const SMART_MATH_REPLACEMENTS = [
+  ['^2', '²'],
+  ['^3', '³'],
+  ['!=', '≠'],
+  ['->', '→'],
+  ['<=', '≤'],
+  ['>=', '≥'],
+  ['+-', '±'],
+];
+
+export function ensureSegments(box) {
+  if (Array.isArray(box.segments) && box.segments.length > 0) {
+    return box.segments;
+  }
+  return [{ id: `${box.id}-text-0`, type: 'text', value: box.text || '' }];
+}
+
+export function serializeSegmentsToText(segments) {
+  return segments
+    .map((segment) => {
+      if (segment.type === 'fraction') {
+        const numerator = (segment.numerator || '').trim();
+        const denominator = (segment.denominator || '').trim();
+        if (!numerator && !denominator) return '';
+        return `(${numerator})/(${denominator})`;
+      }
+      return segment.value || '';
+    })
+    .join('');
+}
+
+function createFractionSegment(numerator = '', denominator = '') {
+  return {
+    id: generateId('frac'),
+    type: 'fraction',
+    numerator,
+    denominator,
+  };
+}
+
+function createTextSegment(value = '') {
+  return {
+    id: generateId('txt'),
+    type: 'text',
+    value,
+  };
+}
+
+function getNextBoxLabel(boxes) {
+  const existingLabels = new Set(boxes.map(({ label }) => label));
+  let number = 1;
+  while (existingLabels.has(`תיבה ${number}`)) number += 1;
+  return `תיבה ${number}`;
+}
+
+function getDisplayName(box) {
+  return typeof box.name === 'string' && box.name.trim()
+    ? box.name.trim()
+    : box.label;
+}
+
+function getFractionValues(fraction) {
+  return {
+    numerator: fraction?.numerator || '',
+    denominator: fraction?.denominator || '',
+  };
+}
+
+function getPreviewText(text) {
+  const normalized = (text || '').trim().replace(/\s+/g, ' ');
+  if (!normalized) return 'ריקה';
+  return normalized.length > 64 ? `${normalized.slice(0, 64)}…` : normalized;
+}
+
+function getInsertion(value, insertedText, options = {}, selectionStart, selectionEnd) {
+  const start = selectionStart ?? value.length;
+  const end = selectionEnd ?? start;
+  const selected = value.slice(start, end);
+  let textToInsert = insertedText;
+  let caret = start + insertedText.length;
+
+  if (Array.isArray(options.wrap)) {
+    const [prefix, suffix] = options.wrap;
+    textToInsert = `${prefix}${selected}${suffix}`;
+    caret = selected ? start + textToInsert.length : start + prefix.length;
+  } else if (typeof options.caretOffset === 'number') {
+    caret = start + options.caretOffset;
+  }
+
+  const nextValue = `${value.slice(0, start)}${textToInsert}${value.slice(end)}`;
+  return {
+    value: nextValue,
+    caret: Math.max(0, Math.min(caret, nextValue.length)),
+  };
+}
+
+function applySmartMathTyping(prevValue, nextValue, caretPos) {
+  if (nextValue.length <= prevValue.length || typeof caretPos !== 'number') {
+    return { value: nextValue, caret: caretPos, changed: false };
+  }
+  const before = nextValue.slice(0, caretPos);
+  const after = nextValue.slice(caretPos);
+
+  for (const [trigger, symbol] of SMART_MATH_REPLACEMENTS) {
+    if (before.endsWith(trigger)) {
+      const updatedBefore = `${before.slice(0, -trigger.length)}${symbol}`;
+      return {
+        value: `${updatedBefore}${after}`,
+        caret: updatedBefore.length,
+        changed: true,
+      };
+    }
+  }
+  return { value: nextValue, caret: caretPos, changed: false };
+}
+
+function extractLeadingTerm(text) {
+  const trimmedRight = text.replace(/[ \t]+$/, '');
+  if (!trimmedRight) return { prefix: text, term: '' };
+
+  if (trimmedRight.endsWith(')')) {
+    let depth = 0;
+    for (let i = trimmedRight.length - 1; i >= 0; i -= 1) {
+      if (trimmedRight[i] === ')') depth += 1;
+      else if (trimmedRight[i] === '(') {
+        depth -= 1;
+        if (depth === 0) {
+          return {
+            prefix: trimmedRight.slice(0, i),
+            term: trimmedRight.slice(i + 1, -1),
+          };
+        }
+      }
+    }
+  }
+
+  const match = trimmedRight.match(/([0-9a-zA-Z²³xXyY.']+)$/);
+  if (!match) return { prefix: text, term: '' };
+  return {
+    prefix: trimmedRight.slice(0, trimmedRight.length - match[1].length),
+    term: match[1],
+  };
+}
+
+function AutoGrowSlot({
+  inputRef,
+  value,
+  placeholder,
+  className = '',
+  ...props
+}) {
+  const mirrorText = value || placeholder || ' ';
+  return (
+    <span className={`casio-autogrow-wrap ${className}`} dir="ltr">
+      <span className="casio-autogrow-mirror" aria-hidden="true">
+        {mirrorText}
+      </span>
+      <input
+        ref={inputRef}
+        type="text"
+        dir="ltr"
+        value={value}
+        placeholder={placeholder}
+        className="casio-autogrow-input"
+        autoComplete="off"
+        spellCheck={false}
+        {...props}
+      />
+    </span>
+  );
+}
+
+function AutoGrowInlineTextarea({
+  inputRef,
+  value,
+  placeholder,
+  className = '',
+  ...props
+}) {
+  const isMultiline = value.includes('\n');
+  const mirrorText = value
+    ? (value.endsWith('\n') ? `${value}\u200b` : value)
+    : (placeholder || ' ');
+
+  return (
+    <span
+      className={`casio-inline-wrap${isMultiline ? ' is-multiline' : ''} ${className}`}
+      dir="auto"
+    >
+      <span className="casio-inline-mirror" aria-hidden="true">
+        {mirrorText}
+      </span>
+      <textarea
+        ref={inputRef}
+        rows={1}
+        dir="auto"
+        value={value}
+        placeholder={placeholder}
+        className="casio-inline-textarea"
+        {...props}
+      />
+    </span>
+  );
+}
+
+function AccordionMathBox({
+  box,
+  isSelected,
+  autoFocusOnMount,
+  defaultFraction,
+  lastFraction,
+  onSelect,
+  onUpdateBox,
+  onRemoveBox,
+  onBlur,
+}) {
+  const segments = ensureSegments(box);
+  const isDraftBox = box.label === 'טיוטה';
+  const displayName = getDisplayName(box);
+  const nameFieldId = `notebook-name-${box.id}`;
+  const panelId = `notebook-panel-${box.id}`;
+
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [activeFractionId, setActiveFractionId] = useState(null);
+  const [focusTarget, setFocusTarget] = useState(() => (
+    autoFocusOnMount
+      ? { segmentId: segments[0].id, part: 'value', caret: 0 }
+      : null
+  ));
+  const [, setHistoryTick] = useState(0);
+
+  const inputRefs = useRef(new Map());
+  const activeFieldRef = useRef(null);
+  const resizeStartSizeRef = useRef(null);
+  const historyRef = useRef({ past: [], future: [] });
+
+  const setInputRef = (key, element) => {
+    if (element) inputRefs.current.set(key, element);
+    else inputRefs.current.delete(key);
+  };
+
+  const focusFieldByKey = (key, caretPosition = 'end', selectAll = false) => {
+    const element = inputRefs.current.get(key);
+    if (!element) return false;
+    element.focus();
+    if (selectAll && typeof element.select === 'function') {
+      element.select();
+    } else if (typeof element.setSelectionRange === 'function') {
+      const len = (element.value || '').length;
+      const pos = caretPosition === 'start'
+        ? 0
+        : caretPosition === 'end'
+          ? len
+          : Math.max(0, Math.min(caretPosition, len));
+      element.setSelectionRange(pos, pos);
+    }
+    return true;
+  };
+
+  useEffect(() => {
+    if (!focusTarget || isCollapsed) return;
+    const key = `${focusTarget.segmentId}:${focusTarget.part}`;
+    const focused = focusFieldByKey(
+      key,
+      typeof focusTarget.caret === 'number' ? focusTarget.caret : 'end',
+      Boolean(focusTarget.selectAll),
+    );
+    if (focused) {
+      setFocusTarget(null);
+    }
+  }, [focusTarget, isCollapsed, segments]);
+
+  const commitSegments = (nextSegments, nextFocus = null, { recordHistory = true } = {}) => {
+    if (recordHistory) {
+      historyRef.current.past.push(segments);
+      if (historyRef.current.past.length > 40) historyRef.current.past.shift();
+      historyRef.current.future = [];
+      setHistoryTick((t) => t + 1);
+    }
+    onUpdateBox({
+      segments: nextSegments,
+      text: serializeSegmentsToText(nextSegments),
+    });
+    if (nextFocus) {
+      setIsCollapsed(false);
+      setFocusTarget(nextFocus);
+    }
+  };
+
+  const handleUndo = () => {
+    if (!historyRef.current.past.length) return;
+    const previous = historyRef.current.past.pop();
+    historyRef.current.future.push(segments);
+    setHistoryTick((t) => t + 1);
+    commitSegments(previous, null, { recordHistory: false });
+  };
+
+  const handleRedo = () => {
+    if (!historyRef.current.future.length) return;
+    const next = historyRef.current.future.pop();
+    historyRef.current.past.push(segments);
+    setHistoryTick((t) => t + 1);
+    commitSegments(next, null, { recordHistory: false });
+  };
+
+  const updateSegment = (segmentId, patch, nextFocus = null) => {
+    commitSegments(
+      segments.map((segment) => (
+        segment.id === segmentId ? { ...segment, ...patch } : segment
+      )),
+      nextFocus,
+    );
+  };
+
+  const handleFocusField = (segmentId, part, element) => {
+    const start = typeof element.selectionStart === 'number' ? element.selectionStart : 0;
+    const end = typeof element.selectionEnd === 'number' ? element.selectionEnd : start;
+    activeFieldRef.current = { segmentId, part, start, end };
+    setActiveFractionId(part === 'value' ? null : segmentId);
+    onSelect();
+  };
+
+  const updateFieldText = (segmentId, part, insertedText, options = {}) => {
+    const segment = segments.find((item) => item.id === segmentId);
+    if (!segment) return;
+    const currentValue = part === 'value' ? segment.value || '' : segment[part] || '';
+    const input = inputRefs.current.get(`${segmentId}:${part}`);
+    const activeField = activeFieldRef.current;
+    const isActive = activeField?.segmentId === segmentId && activeField?.part === part;
+    const selectionStart = isActive && input === document.activeElement
+      ? input.selectionStart
+      : (isActive ? activeField.start : currentValue.length);
+    const selectionEnd = isActive && input === document.activeElement
+      ? input.selectionEnd
+      : (isActive ? activeField.end : selectionStart);
+
+    const inserted = getInsertion(
+      currentValue,
+      insertedText,
+      options,
+      selectionStart,
+      selectionEnd,
+    );
+    const nextSegments = segments.map((item) => (
+      item.id === segmentId ? { ...item, [part]: inserted.value } : item
+    ));
+
+    if (part !== 'value') setActiveFractionId(segmentId);
+    activeFieldRef.current = {
+      segmentId,
+      part,
+      start: inserted.caret,
+      end: inserted.caret,
+    };
+    commitSegments(nextSegments, { segmentId, part, caret: inserted.caret });
+  };
+
+  const handleInsertText = (insertedText, options = {}) => {
+    const activeField = activeFieldRef.current;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+
+    if (
+      activeSegment?.type === 'fraction'
+      && ['numerator', 'denominator'].includes(activeField.part)
+    ) {
+      updateFieldText(activeSegment.id, activeField.part, insertedText, options);
+      return;
+    }
+
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+
+    if (!segments.some((segment) => segment.id === textSegment.id)) {
+      const inserted = getInsertion('', insertedText, options);
+      activeFieldRef.current = {
+        segmentId: textSegment.id,
+        part: 'value',
+        start: inserted.caret,
+        end: inserted.caret,
+      };
+      commitSegments(
+        [...segments, { ...textSegment, value: inserted.value }],
+        { segmentId: textSegment.id, part: 'value', caret: inserted.caret },
+      );
+      return;
+    }
+
+    updateFieldText(textSegment.id, 'value', insertedText, options);
+  };
+
+  const handleInsertFraction = ({ useSourceOnly = false, quotientRule = false } = {}) => {
+    const activeField = activeFieldRef.current;
+    const activeSegment = activeField
+      ? segments.find((segment) => segment.id === activeField.segmentId)
+      : null;
+    const textSegment = activeSegment?.type === 'text'
+      ? activeSegment
+      : [...segments].reverse().find((segment) => segment.type === 'text')
+        || createTextSegment('');
+    const textIndex = segments.findIndex((segment) => segment.id === textSegment.id);
+    const textValue = textSegment.value || '';
+    const textElement = inputRefs.current.get(`${textSegment.id}:value`);
+    const hasActiveTextField = activeField?.part === 'value'
+      && activeField.segmentId === textSegment.id;
+
+    const start = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionStart
+      : (hasActiveTextField ? activeField.start : textValue.length);
+    const end = hasActiveTextField && textElement === document.activeElement
+      ? textElement.selectionEnd
+      : (hasActiveTextField ? activeField.end : start);
+
+    const selected = !useSourceOnly && !quotientRule && end > start
+      ? textValue.slice(start, end)
+      : '';
+
+    let fraction;
+    if (quotientRule) {
+      const src = getFractionValues(defaultFraction);
+      const u = src.numerator || 'u';
+      const v = src.denominator || 'v';
+      fraction = createFractionSegment(`()·(${v}) − (${u})·()`, `(${v})²`);
+    } else {
+      const initial = useSourceOnly
+        ? getFractionValues(defaultFraction)
+        : lastFraction || getFractionValues(defaultFraction);
+      fraction = createFractionSegment(
+        selected || initial.numerator,
+        selected ? '' : initial.denominator,
+      );
+    }
+
+    const before = createTextSegment(textValue.slice(0, start));
+    const after = createTextSegment(textValue.slice(end));
+    const nextSegments = [
+      ...segments.slice(0, textIndex < 0 ? segments.length : textIndex),
+      before,
+      fraction,
+      after,
+      ...segments.slice(textIndex < 0 ? segments.length : textIndex + 1),
+    ];
+
+    setActiveFractionId(fraction.id);
+    commitSegments(nextSegments, {
+      segmentId: fraction.id,
+      part: selected ? 'denominator' : 'numerator',
+      ...(quotientRule ? { caret: 1 } : selected ? {} : { selectAll: true }),
+    });
+  };
+
+  const insertQuickFractionFromText = (segmentIndex, rawValue, caretPos) => {
+    const current = segments[segmentIndex];
+    if (!current || current.type !== 'text') return;
+
+    const beforeCursor = rawValue.slice(0, caretPos);
+    const afterCursor = rawValue.slice(caretPos);
+    const { prefix, term } = extractLeadingTerm(beforeCursor);
+
+    const newFraction = createFractionSegment(term, '');
+    const afterSegment = createTextSegment(afterCursor);
+
+    const nextSegments = [
+      ...segments.slice(0, segmentIndex),
+      { ...current, value: prefix },
+      newFraction,
+      afterSegment,
+      ...segments.slice(segmentIndex + 1),
+    ];
+
+    setActiveFractionId(newFraction.id);
+    commitSegments(nextSegments, {
+      segmentId: newFraction.id,
+      part: term ? 'denominator' : 'numerator',
+      caret: 0,
+    });
+  };
+
+  const removeFraction = (segmentId) => {
+    const index = segments.findIndex((segment) => segment.id === segmentId);
+    if (index < 0) return;
+    const before = segments[index - 1];
+    const after = segments[index + 1];
+
+    if (before?.type === 'text' && after?.type === 'text') {
+      commitSegments([
+        ...segments.slice(0, index - 1),
+        { ...before, value: `${before.value}${after.value}` },
+        ...segments.slice(index + 2),
+      ], {
+        segmentId: before.id,
+        part: 'value',
+        caret: before.value.length,
+      });
+      return;
+    }
+
+    const nextSegments = segments.filter((segment) => segment.id !== segmentId);
+    if (nextSegments.length === 0) {
+      const fresh = createTextSegment('');
+      commitSegments([fresh], { segmentId: fresh.id, part: 'value', caret: 0 });
+      return;
+    }
+
+    const adjacentText = before?.type === 'text' ? before : after;
+    commitSegments(
+      nextSegments,
+      adjacentText?.type === 'text'
+        ? {
+          segmentId: adjacentText.id,
+          part: 'value',
+          caret: before?.type === 'text' ? adjacentText.value.length : 0,
+        }
+        : null,
+    );
+  };
+
+  const squareFractionDenominator = (segment) => {
+    const denominator = (segment?.denominator || '').trim();
+    if (!denominator) return;
+    const squared = denominator.startsWith('(') && denominator.endsWith(')')
+      ? `${denominator}²`
+      : `(${denominator})²`;
+    updateSegment(
+      segment.id,
+      { denominator: squared },
+      { segmentId: segment.id, part: 'denominator', caret: squared.length },
+    );
+  };
+
+  const swapFractionParts = (segment) => {
+    updateSegment(
+      segment.id,
+      { numerator: segment.denominator, denominator: segment.numerator },
+      { segmentId: segment.id, part: 'numerator', selectAll: true },
+    );
+  };
+
+  const focusBeforeFraction = (fractionIndex) => {
+    const prevSegment = segments[fractionIndex - 1];
+    if (prevSegment?.type === 'text') {
+      focusFieldByKey(`${prevSegment.id}:value`, 'end');
+      return;
+    }
+    if (prevSegment?.type === 'fraction') {
+      focusFieldByKey(`${prevSegment.id}:denominator`, 'end');
+      return;
+    }
+    const textSegment = createTextSegment('');
+    commitSegments([
+      ...segments.slice(0, fractionIndex),
+      textSegment,
+      ...segments.slice(fractionIndex),
+    ], { segmentId: textSegment.id, part: 'value', caret: 0 });
+  };
+
+  const focusAfterFraction = (fractionIndex) => {
+    const nextSegment = segments[fractionIndex + 1];
+    if (nextSegment?.type === 'text') {
+      focusFieldByKey(`${nextSegment.id}:value`, 'start');
+      return;
+    }
+    if (nextSegment?.type === 'fraction') {
+      focusFieldByKey(`${nextSegment.id}:numerator`, 'start');
+      return;
+    }
+    const textSegment = createTextSegment('');
+    commitSegments([
+      ...segments.slice(0, fractionIndex + 1),
+      textSegment,
+      ...segments.slice(fractionIndex + 1),
+    ], { segmentId: textSegment.id, part: 'value', caret: 0 });
+  };
+
+  const handleGlobalShortcuts = (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return false;
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      handleUndo();
+      return true;
+    }
+    if ((key === 'z' && event.shiftKey) || key === 'y') {
+      event.preventDefault();
+      handleRedo();
+      return true;
+    }
+    return false;
+  };
+
+  const rememberBoxSize = (event) => {
+    if (isCollapsed) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    resizeStartSizeRef.current = {
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+    };
+  };
+
+  const saveBoxSizeAfterResize = (event) => {
+    const startSize = resizeStartSizeRef.current;
+    resizeStartSizeRef.current = null;
+    if (!startSize || isCollapsed) return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const width = Math.round(bounds.width);
+    const height = Math.round(bounds.height);
+    if (width === startSize.width && height === startSize.height) return;
+    if (width === box.width && height === box.height) return;
+    onUpdateBox({ width, height });
+  };
+
+  const activeFraction = segments.find((segment) => (
+    segment.id === activeFractionId && segment.type === 'fraction'
+  ));
+  const hasSourceFraction = Boolean(
+    defaultFraction?.numerator || defaultFraction?.denominator,
+  );
+  const hasFractions = segments.some((segment) => segment.type === 'fraction');
+  const isSingleEmptyText = segments.length === 1
+    && segments[0].type === 'text'
+    && !segments[0].value;
+  const canUndo = historyRef.current.past.length > 0;
+  const canRedo = historyRef.current.future.length > 0;
+
+  return (
+    <section
+      className={`function-notebook-box${isSelected ? ' is-selected' : ''}${isCollapsed ? ' is-collapsed' : ''}`}
+      aria-label={displayName}
+      onMouseDown={onSelect}
+      onPointerDown={rememberBoxSize}
+      onPointerUp={saveBoxSizeAfterResize}
+      onPointerCancel={() => { resizeStartSizeRef.current = null; }}
+      style={{
+        width: box.width ? `${box.width}px` : '100%',
+        height: isCollapsed ? 'auto' : `${box.height}px`,
+      }}
+    >
+      <header className="function-notebook-box-heading function-notebook-accordion-header">
+        <button
+          type="button"
+          className="function-notebook-accordion-toggle"
+          aria-expanded={!isCollapsed}
+          aria-controls={panelId}
+          aria-label={isCollapsed ? `פתיחת ${displayName}` : `כיווץ ${displayName}`}
+          onClick={() => {
+            onSelect();
+            setIsCollapsed((prev) => !prev);
+          }}
+        >
+          <span className="function-notebook-accordion-chevron" aria-hidden="true">
+            ▾
+          </span>
+        </button>
+
+        {isDraftBox ? (
+          <button
+            type="button"
+            className="function-notebook-draft-title"
+            onClick={() => {
+              onSelect();
+              setIsCollapsed((prev) => !prev);
+            }}
+          >
+            <strong className="function-notebook-collapsed-title">{displayName}</strong>
+            {isCollapsed && (
+              <span className="function-notebook-collapsed-preview">
+                {getPreviewText(box.text)}
+              </span>
+            )}
+          </button>
+        ) : (
+          isCollapsed ? (
+            <div className="function-notebook-title-cluster is-collapsed">
+              <strong className="function-notebook-collapsed-title">{displayName}</strong>
+              <span className="function-notebook-collapsed-preview">
+                {getPreviewText(box.text)}
+              </span>
+            </div>
+          ) : (
+            <label className="function-notebook-name-field" htmlFor={nameFieldId}>
+              <span>
+                שם התיבה <span className="function-notebook-optional">(לא חובה)</span>
+              </span>
+              <input
+                id={nameFieldId}
+                type="text"
+                dir="auto"
+                value={box.name ?? ''}
+                aria-label={`שם התיבה ${box.label} (לא חובה)`}
+                placeholder="למשל: תחום הגדרה"
+                onFocus={onSelect}
+                onChange={(event) => onUpdateBox({ name: event.target.value })}
+                onBlur={onBlur}
+              />
+            </label>
+          )
+        )}
+
+        {isConfirmingDelete ? (
+          <div
+            className="function-notebook-delete-confirm"
+            role="alertdialog"
+            aria-labelledby={`notebook-delete-message-${box.id}`}
+          >
+            <p id={`notebook-delete-message-${box.id}`}>
+              למחוק את „{displayName}”? לא ניתן לשחזר את התוכן.
+            </p>
+            <button
+              type="button"
+              className="function-notebook-delete-cancel"
+              onClick={() => setIsConfirmingDelete(false)}
+            >
+              ביטול
+            </button>
+            <button
+              type="button"
+              className="function-notebook-delete-confirm-button"
+              onClick={onRemoveBox}
+            >
+              מחיקה
+            </button>
+          </div>
+        ) : !isDraftBox && (
+          <button
+            type="button"
+            className="function-notebook-remove-box"
+            aria-label={`מחיקת ${displayName}`}
+            onClick={() => {
+              if ((box.text || '').trim()) setIsConfirmingDelete(true);
+              else onRemoveBox();
+            }}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </header>
+
+      <div
+        id={panelId}
+        className="function-notebook-accordion-body"
+        hidden={isCollapsed}
+      >
+        <div
+          className="function-notebook-box-toolbar function-notebook-symbol-tools"
+          role="group"
+          aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
+        >
+          <div
+            className="function-notebook-fraction-tools"
+            role="group"
+            aria-label={`כלי שברים לתיבה ${displayName}`}
+          >
+            <span className="function-notebook-symbol-label">שבר</span>
+            <button
+              type="button"
+              className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
+              dir="ltr"
+              title="הוספת קוביית שבר (Ctrl+/)"
+              aria-label={`הוספת שבר לתיבה ${displayName}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => handleInsertFraction()}
+            >
+              <span className="casio-fraction-glyph" aria-hidden="true">
+                <span className="casio-glyph-box" />
+                <span className="casio-glyph-bar" />
+                <span className="casio-glyph-box" />
+              </span>
+            </button>
+
+            {hasSourceFraction && (
+              <button
+                type="button"
+                className="function-notebook-symbol-button is-template is-expression"
+                title="הכנסת פונקציית המקור כשבר"
+                aria-label={`הוספת פונקציית המקור לתיבה ${displayName}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleInsertFraction({ useSourceOnly: true })}
+              >
+                פונקציית המקור
+              </button>
+            )}
+
+            {hasSourceFraction && (
+              <button
+                type="button"
+                className="function-notebook-symbol-button is-template is-expression"
+                title="הכנסת תבנית כלל המנה לגזירה"
+                aria-label={`הוספת תבנית כלל המנה לתיבה ${displayName}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleInsertFraction({ quotientRule: true })}
+              >
+                כלל מנה
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="function-notebook-symbol-button is-math is-expression"
+              title="העלאת המכנה בשבר הפעיל בריבוע"
+              aria-label={`העלאת המכנה בריבוע לתיבה ${displayName}`}
+              disabled={!activeFraction?.denominator?.trim()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => squareFractionDenominator(activeFraction)}
+            >
+              מכנה²
+            </button>
+
+            <span className="function-notebook-history-tools">
+              <button
+                type="button"
+                className="function-notebook-symbol-button is-history"
+                title="ביטול (Ctrl+Z)"
+                aria-label={`ביטול פעולה אחרונה בתיבה ${displayName}`}
+                disabled={!canUndo}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleUndo}
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                className="function-notebook-symbol-button is-history"
+                title="שחזור (Ctrl+Y)"
+                aria-label={`שחזור פעולה בתיבה ${displayName}`}
+                disabled={!canRedo}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleRedo}
+              >
+                ↷
+              </button>
+            </span>
+          </div>
+
+          {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (
+            <div
+              key={id}
+              className={`function-notebook-math-group is-${tone}`}
+              role="group"
+              aria-label={`${ariaLabel} לתיבה ${displayName}`}
+            >
+              <span className="function-notebook-symbol-label">{label}</span>
+              {symbols.map(({ value, display, name, wrap }) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`function-notebook-symbol-button is-${tone}${value.length > 1 ? ' is-expression' : ''}`}
+                  dir="ltr"
+                  title={name}
+                  aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => handleInsertText(value, wrap ? { wrap } : undefined)}
+                >
+                  {display}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        <div className="casio-editor-shell">
+          <div
+            className={`casio-notebook-surface${hasFractions ? ' has-fractions' : ''}`}
+            onClick={(event) => {
+              if (event.target !== event.currentTarget) return;
+              const lastSegment = segments[segments.length - 1];
+              if (lastSegment?.type === 'text') {
+                focusFieldByKey(`${lastSegment.id}:value`, 'end');
+                return;
+              }
+              const textSegment = createTextSegment('');
+              commitSegments([...segments, textSegment], {
+                segmentId: textSegment.id,
+                part: 'value',
+                caret: 0,
+              });
+            }}
+          >
+            {segments.map((segment, index) => {
+              if (segment.type === 'text') {
+                const fieldKey = `${segment.id}:value`;
+                const onFieldFocus = (event) => (
+                  handleFocusField(segment.id, 'value', event.currentTarget)
+                );
+
+                const handleTextChange = (event) => {
+                  const el = event.currentTarget;
+                  const rawValue = el.value;
+                  const caretPos = el.selectionStart ?? rawValue.length;
+
+                  if (
+                    rawValue.length > segment.value.length
+                    && rawValue.slice(0, caretPos).endsWith('//')
+                  ) {
+                    const cleaned = `${rawValue.slice(0, caretPos - 2)}${rawValue.slice(caretPos)}`;
+                    insertQuickFractionFromText(index, cleaned, caretPos - 2);
+                    return;
+                  }
+
+                  const smart = applySmartMathTyping(segment.value, rawValue, caretPos);
+                  onFieldFocus(event);
+                  if (smart.changed) {
+                    updateSegment(
+                      segment.id,
+                      { value: smart.value },
+                      { segmentId: segment.id, part: 'value', caret: smart.caret },
+                    );
+                  } else {
+                    updateSegment(segment.id, { value: rawValue });
+                  }
+                };
+
+                const handleTextKeyDown = (event) => {
+                  if (handleGlobalShortcuts(event)) return;
+                  const el = event.currentTarget;
+                  const start = el.selectionStart ?? 0;
+                  const end = el.selectionEnd ?? 0;
+                  const isCollapsed = start === end;
+
+                  if (
+                    (event.ctrlKey || event.metaKey || event.altKey)
+                    && event.key === '/'
+                  ) {
+                    event.preventDefault();
+                    insertQuickFractionFromText(index, segment.value, start);
+                    return;
+                  }
+
+                  if (event.key === 'ArrowRight' && isCollapsed && end === segment.value.length) {
+                    const next = segments[index + 1];
+                    if (next?.type === 'fraction') {
+                      event.preventDefault();
+                      focusFieldByKey(`${next.id}:numerator`, 'start');
+                    }
+                    return;
+                  }
+
+                  if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
+                    const prev = segments[index - 1];
+                    if (prev?.type === 'fraction') {
+                      event.preventDefault();
+                      focusFieldByKey(`${prev.id}:denominator`, 'end');
+                    }
+                    return;
+                  }
+
+                  if (event.key === 'Backspace' && isCollapsed && start === 0) {
+                    const prev = segments[index - 1];
+                    if (prev?.type === 'fraction') {
+                      event.preventDefault();
+                      if (!prev.numerator && !prev.denominator) {
+                        removeFraction(prev.id);
+                      } else {
+                        focusFieldByKey(`${prev.id}:denominator`, 'end');
+                      }
+                    }
+                  }
+                };
+
+                if (!hasFractions) {
+                  return (
+                    <textarea
+                      key={segment.id}
+                      ref={(element) => setInputRef(fieldKey, element)}
+                      className={`casio-text-segment is-full${isSingleEmptyText ? ' is-empty' : ''}`}
+                      aria-label={displayName}
+                      dir="auto"
+                      rows={Math.max(4, segment.value.split('\n').length + 1)}
+                      value={segment.value}
+                      placeholder="כתבו כאן את דרך הפתרון… (טיפ: Ctrl+/ או // לשבר מהיר, ^2 לחזקה)"
+                      onFocus={onFieldFocus}
+                      onClick={onFieldFocus}
+                      onKeyUp={onFieldFocus}
+                      onSelect={onFieldFocus}
+                      onKeyDown={handleTextKeyDown}
+                      onChange={handleTextChange}
+                      onBlur={onBlur}
+                    />
+                  );
+                }
+
+                return (
+                  <AutoGrowInlineTextarea
+                    key={segment.id}
+                    inputRef={(element) => setInputRef(fieldKey, element)}
+                    aria-label={index === 0 ? displayName : `${displayName} המשך ${index}`}
+                    value={segment.value}
+                    placeholder={index === 0 && !segment.value ? ' ' : ''}
+                    onFocus={onFieldFocus}
+                    onClick={onFieldFocus}
+                    onKeyUp={onFieldFocus}
+                    onSelect={onFieldFocus}
+                    onKeyDown={handleTextKeyDown}
+                    onChange={handleTextChange}
+                    onBlur={onBlur}
+                  />
+                );
+              }
+
+              const numeratorKey = `${segment.id}:numerator`;
+              const denominatorKey = `${segment.id}:denominator`;
+              const numeratorPlaceholder = defaultFraction?.numerator || '□';
+              const denominatorPlaceholder = defaultFraction?.denominator || '□';
+
+              const handleFractionChange = (part, event) => {
+                const el = event.currentTarget;
+                const rawValue = el.value;
+                const caretPos = el.selectionStart ?? rawValue.length;
+                const prevValue = segment[part] || '';
+                const smart = applySmartMathTyping(prevValue, rawValue, caretPos);
+
+                handleFocusField(segment.id, part, el);
+                if (smart.changed) {
+                  updateSegment(
+                    segment.id,
+                    { [part]: smart.value },
+                    { segmentId: segment.id, part, caret: smart.caret },
+                  );
+                } else {
+                  updateSegment(segment.id, { [part]: rawValue });
+                }
+              };
+
+              return (
+                <span
+                  key={segment.id}
+                  className="casio-fraction-block"
+                  dir="ltr"
+                  role="group"
+                  aria-label={`שבר בתוך ${displayName}`}
+                >
+                  <span className="casio-fraction-actions">
+                    <button
+                      type="button"
+                      className="casio-fraction-mini-btn"
+                      title="העלאת מכנה בריבוע"
+                      aria-label="העלאת מכנה השבר בריבוע"
+                      tabIndex={-1}
+                      disabled={!segment.denominator?.trim()}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => squareFractionDenominator(segment)}
+                    >
+                      ²
+                    </button>
+                    <button
+                      type="button"
+                      className="casio-fraction-mini-btn"
+                      title="החלפת מונה ומכנה"
+                      aria-label="החלפת מונה ומכנה"
+                      tabIndex={-1}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => swapFractionParts(segment)}
+                    >
+                      ⇅
+                    </button>
+                    <button
+                      type="button"
+                      className="casio-fraction-remove"
+                      title="מחיקת שבר"
+                      aria-label="מחיקת שבר"
+                      tabIndex={-1}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => removeFraction(segment.id)}
+                    >
+                      ×
+                    </button>
+                  </span>
+
+                  <span className="casio-fraction-stack">
+                    <AutoGrowSlot
+                      inputRef={(element) => setInputRef(numeratorKey, element)}
+                      className={`casio-slot casio-slot-numerator${!segment.numerator ? ' is-empty' : ''}`}
+                      aria-label={`מונה לתיבה ${displayName}`}
+                      placeholder={numeratorPlaceholder}
+                      value={segment.numerator}
+                      onFocus={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
+                      onClick={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
+                      onSelect={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
+                      onKeyDown={(event) => {
+                        if (handleGlobalShortcuts(event)) return;
+                        const el = event.currentTarget;
+                        const start = el.selectionStart ?? 0;
+                        const end = el.selectionEnd ?? 0;
+                        const isCollapsed = start === end;
+
+                        if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                          event.preventDefault();
+                          focusFieldByKey(denominatorKey, 'end', true);
+                        } else if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
+                          event.preventDefault();
+                          focusBeforeFraction(index);
+                        } else if (
+                          event.key === 'ArrowRight'
+                          && isCollapsed
+                          && end === segment.numerator.length
+                        ) {
+                          event.preventDefault();
+                          focusAfterFraction(index);
+                        } else if (
+                          event.key === 'Backspace'
+                          && !segment.numerator
+                          && !segment.denominator
+                        ) {
+                          event.preventDefault();
+                          removeFraction(segment.id);
+                        }
+                      }}
+                      onChange={(event) => handleFractionChange('numerator', event)}
+                      onBlur={onBlur}
+                    />
+                    <span className="casio-fraction-bar" aria-hidden="true" />
+                    <AutoGrowSlot
+                      inputRef={(element) => setInputRef(denominatorKey, element)}
+                      className={`casio-slot casio-slot-denominator${!segment.denominator ? ' is-empty' : ''}`}
+                      aria-label={`מכנה לתיבה ${displayName}`}
+                      placeholder={denominatorPlaceholder}
+                      value={segment.denominator}
+                      onFocus={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
+                      onClick={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
+                      onSelect={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
+                      onKeyDown={(event) => {
+                        if (handleGlobalShortcuts(event)) return;
+                        const el = event.currentTarget;
+                        const start = el.selectionStart ?? 0;
+                        const end = el.selectionEnd ?? 0;
+                        const isCollapsed = start === end;
+
+                        if (event.key === 'ArrowUp') {
+                          event.preventDefault();
+                          focusFieldByKey(numeratorKey, 'end', true);
+                        } else if (
+                          event.key === 'Enter'
+                          || (event.key === 'ArrowRight' && isCollapsed && end === segment.denominator.length)
+                        ) {
+                          event.preventDefault();
+                          focusAfterFraction(index);
+                        } else if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
+                          event.preventDefault();
+                          focusBeforeFraction(index);
+                        } else if (
+                          event.key === 'Backspace'
+                          && !segment.numerator
+                          && !segment.denominator
+                        ) {
+                          event.preventDefault();
+                          removeFraction(segment.id);
+                        }
+                      }}
+                      onChange={(event) => handleFractionChange('denominator', event)}
+                      onBlur={onBlur}
+                    />
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="casio-editor-hints" aria-hidden="true">
+            <span><kbd>Ctrl</kbd>+<kbd>/</kbd> או <kbd>//</kbd> שבר מהיר</span>
+            <span><kbd>^2</kbd> חזקה</span>
+            <span><kbd>!=</kbd> שונה</span>
+            <span><kbd>↑</kbd><kbd>↓</kbd> ניווט בשבר</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function FunctionNotebook({
+  workspace,
+  defaultFraction = null,
+  onWorkspaceChange,
+  onBlur,
+}) {
+  const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
+  const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
+  const [activeBoxId, setActiveBoxId] = useState(
+    workspace.selectedBoxId || boxes[0]?.id || null,
+  );
+  const activeBox = boxes.find(({ id }) => id === activeBoxId)
+    || boxes.find(({ id }) => id === workspace.selectedBoxId)
+    || boxes[0]
+    || null;
+
+  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
+    const text = nextBoxes
+      .map((box, index) => {
+        const answer = (box.text || '').trim();
+        if (!answer) return '';
+        const name = typeof box.name === 'string' ? box.name.trim() : '';
+        const heading = name || (index === 0 ? '' : box.label);
+        return heading ? `${heading}:\n${answer}` : answer;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+    onWorkspaceChange({
+      boxes: nextBoxes,
+      selectedBoxId,
+      text,
+      pageHeight: nextBoxes[0]?.height || workspace.pageHeight,
+    });
+  };
+
+  const updateBox = (boxId, patch) => {
+    updateBoxes(boxes.map((box) => (
+      box.id === boxId ? { ...box, ...patch } : box
+    )));
+  };
+
+  const selectBox = (boxId) => {
+    setActiveBoxId(boxId);
+    if (workspace.selectedBoxId !== boxId) {
+      onWorkspaceChange({ selectedBoxId: boxId });
+    }
+  };
+
+  const getLastFraction = () => {
+    for (let boxIndex = boxes.length - 1; boxIndex >= 0; boxIndex -= 1) {
+      const segments = ensureSegments(boxes[boxIndex]);
+      for (let segmentIndex = segments.length - 1; segmentIndex >= 0; segmentIndex -= 1) {
+        const segment = segments[segmentIndex];
+        if (segment.type === 'fraction') return getFractionValues(segment);
+      }
+    }
+    return null;
+  };
+
+  const addBox = () => {
+    const box = {
+      id: generateId('notebook-box'),
+      label: getNextBoxLabel(boxes),
+      name: '',
+      text: '',
+      width: null,
+      height: 420,
+    };
+    setNewlyAddedBoxId(box.id);
+    setActiveBoxId(box.id);
+    updateBoxes([...boxes, box], box.id);
+  };
+
+  const removeBox = (boxId) => {
+    const boxToRemove = boxes.find((box) => box.id === boxId);
+    if (!boxToRemove || boxToRemove.label === 'טיוטה') return;
+
+    const index = boxes.indexOf(boxToRemove);
+    const nextBoxes = boxes.filter((box) => box.id !== boxId);
+    const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
+      ? nextBoxes[Math.min(index, nextBoxes.length - 1)]?.id || null
+      : workspace.selectedBoxId;
+    if (activeBoxId === boxId) {
+      setActiveBoxId(nextSelectedBoxId || nextBoxes[0]?.id || null);
+    }
+    updateBoxes(nextBoxes, nextSelectedBoxId);
+  };
+
+  const lastFraction = getLastFraction();
+
+  return (
+    <section
+      id="function-notebook"
+      className="function-notebook"
+      aria-label="סביבת הכתיבה"
+    >
+      <header className="function-notebook-heading">
+        <div>
+          <h4>מחברת הפתרון</h4>
+          <p>כתבו את דרך הפתרון בדפים נפרדים, והוסיפו דף נוסף לפי הצורך.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={addBox}
+          aria-label="הוספת דף כתיבה"
+        >
+          + דף חדש
+        </button>
+      </header>
+
+      {boxes.length > 0 ? (
+        <div className="function-notebook-boxes">
+          {boxes.map((box) => (
+            <AccordionMathBox
+              key={box.id}
+              box={box}
+              isSelected={activeBox?.id === box.id}
+              autoFocusOnMount={box.id === newlyAddedBoxId}
+              defaultFraction={defaultFraction}
+              lastFraction={lastFraction}
+              onSelect={() => selectBox(box.id)}
+              onUpdateBox={(patch) => updateBox(box.id, patch)}
+              onRemoveBox={() => removeBox(box.id)}
+              onBlur={onBlur}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="function-notebook-empty">
+          עדיין אין דפי כתיבה. לחצו על „דף חדש” כדי להתחיל.
+        </p>
+      )}
+    </section>
+  );
+}
+</file>
+
 <file path="src/core/constants/phases.js">
 // ============================================================
 // src/core/constants/phases.js
@@ -9750,6 +10113,14 @@ test('opening the root path shows login without an authenticated server session'
   expect(window.location.pathname).toBe('/login');
 });
 
+test('opening the pre-assessment path without a session redirects to login', async () => {
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+});
+
 test('researcher login opens the dashboard directly', async () => {
   render(<App />);
   await screen.findByRole('heading', { name: 'מתחילים כאן' });
@@ -9903,7 +10274,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   let firstNumberedBox = screen.getByRole('textbox', { name: 'תיבה 1' });
   expect(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)')).toHaveValue('');
   expect(screen.getAllByRole('textbox')).toHaveLength(3);
-  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה טיוטה' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 1' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן מינוס (-) לתיבה תיבה 1' }))
     .toBeInTheDocument();
@@ -10045,7 +10416,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   fireEvent.change(firstNumberedBox, { target: { value: 'אסימפטוטות' } });
   expect(screen.queryByText('שינוי גודל')).not.toBeInTheDocument();
   expect(screen.queryAllByRole('slider')).toHaveLength(0);
-  expect(screen.getByText('הסבר משלים')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'הסבר משלים' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
     .toBeInTheDocument();
 
@@ -10057,6 +10428,7 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   expect(screen.getAllByLabelText('מכנה לתיבה הסבר משלים').at(-1)).toHaveValue('(x-2)²');
   fireEvent.click(screen.getByRole('button', { name: 'מחיקת הסבר משלים' }));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ביטול' }));
 
   const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
   vi.stubGlobal('requestAnimationFrame', undefined);
@@ -10066,8 +10438,8 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
   vi.stubGlobal('requestAnimationFrame', originalRequestAnimationFrame);
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  expect(screen.queryByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
-    .not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה הסבר משלים' }))
+    .toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'סימנים מתמטיים לתיבה תיבה 2' }))
     .toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה תיבה 2' }));
@@ -10145,6 +10517,123 @@ test('selected text becomes the numerator of an inline fraction', async () => {
     expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1].text)
       .not.toContain('x² − 4x + 3');
   });
+});
+
+test('Casio notebook supports smart typing, quick fractions, named pages, and history', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R07', {
+    isActive: true,
+    studentId: 'R07',
+    sessionId: 'session-casio-workflow',
+    mode: 'student',
+    activityPath: 'renato',
+    learningStartedAt: Date.now(),
+  });
+  window.history.replaceState({}, '', '/renato/domain');
+  render(<App />);
+
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
+  const draft = screen.getByRole('textbox', { name: 'טיוטה' });
+  fireEvent.change(draft, { target: { value: 'x^' } });
+  fireEvent.change(draft, { target: { value: 'x^2' } });
+  expect(draft).toHaveValue('x²');
+
+  fireEvent.change(draft, { target: { value: 'x²//' } });
+  const numerator = screen.getByLabelText('מונה לתיבה טיוטה');
+  const denominator = screen.getByLabelText('מכנה לתיבה טיוטה');
+  expect(numerator).toHaveValue('x²');
+  expect(denominator).toHaveValue('');
+
+  fireEvent.click(screen.getByRole('button', { name: 'החלפת מונה ומכנה' }));
+  expect(numerator).toHaveValue('');
+  expect(denominator).toHaveValue('x²');
+  fireEvent.click(screen.getByRole('button', { name: 'החלפת מונה ומכנה' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
+    target: { value: 'נגזרת' },
+  });
+  const derivative = await screen.findByRole('textbox', { name: 'נגזרת' });
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת תבנית כלל המנה לתיבה נגזרת' }));
+  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
+    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('(x² − 4x + 3)²');
+
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
+    key: 'z',
+    ctrlKey: true,
+  });
+  expect(screen.queryByLabelText('מונה לתיבה נגזרת')).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
+    key: 'y',
+    ctrlKey: true,
+  });
+  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
+    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+});
+
+test('notebook pages collapse to a content preview and reopen independently', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R08', {
+    isActive: true,
+    studentId: 'R08',
+    sessionId: 'session-notebook-accordion',
+    mode: 'student',
+    activityPath: 'renato',
+    learningStartedAt: Date.now(),
+  });
+  window.history.replaceState({}, '', '/renato/domain');
+  render(<App />);
+
+  await screen.findByRole('heading', { name: 'חקירת פונקציה — הכול בדף אחד' });
+  const draft = screen.getByRole('textbox', { name: 'טיוטה' });
+  fireEvent.change(draft, { target: { value: 'פתרון לדוגמה' } });
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  const secondBox = screen.getByRole('textbox', { name: 'תיבה 1' });
+  const secondCard = secondBox.closest('.function-notebook-box');
+  const makeBounds = (width, height) => ({
+    width,
+    height,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  const boundsSpy = vi.spyOn(secondCard, 'getBoundingClientRect');
+  boundsSpy.mockReturnValue(makeBounds(400, 360));
+  fireEvent.pointerDown(secondCard);
+  boundsSpy.mockReturnValue(makeBounds(400, 520));
+  fireEvent.pointerUp(secondCard);
+  await waitFor(() => {
+    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
+      .toMatchObject({ height: 520 });
+  });
+  boundsSpy.mockRestore();
+
+  const collapseButton = screen.getByRole('button', { name: 'כיווץ טיוטה' });
+  expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(collapseButton);
+
+  expect(screen.queryByRole('textbox', { name: 'טיוטה' })).not.toBeInTheDocument();
+  expect(secondBox).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'כיווץ תיבה 1' }))
+    .toHaveAttribute('aria-expanded', 'true');
+  expect(document.querySelector('.function-notebook-collapsed-preview'))
+    .toHaveTextContent('פתרון לדוגמה');
+  expect(screen.getByRole('button', { name: 'פתיחת טיוטה' }))
+    .toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(screen.getByRole('button', { name: 'פתיחת טיוטה' }));
+  expect(screen.getByRole('textbox', { name: 'טיוטה' })).toHaveValue('פתרון לדוגמה');
+  expect(screen.getByRole('button', { name: 'כיווץ טיוטה' }))
+    .toHaveAttribute('aria-expanded', 'true');
+
+  fireEvent.click(screen.getByRole('button', { name: 'כיווץ תיבה 1' }));
+  expect(secondCard).toHaveClass('is-collapsed');
+  expect(secondCard).toHaveStyle({ height: 'auto' });
+  expect(secondCard.querySelector('.function-notebook-collapsed-preview'))
+    .toHaveTextContent('ריקה');
 });
 </file>
 
@@ -11396,31 +11885,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     font-size: 0.9rem;
     line-height: 1.5;
 }
-.function-notebook-sticky-bar {
-    position: sticky;
-    top: 8px;
-    z-index: 5;
-    display: grid;
-    gap: 8px;
-    margin-block: 14px;
-    padding: 12px;
-    border: 1px solid #dfe6dc;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.97);
-    box-shadow: 0 8px 22px rgba(41, 55, 45, 0.1);
-    backdrop-filter: blur(8px);
-}
-.function-notebook-active-target {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    color: #68736a;
-    font-size: 0.82rem;
-}
-.function-notebook-active-target strong {
-    color: #385840;
-    font-size: 0.92rem;
-}
 .function-notebook-box textarea::placeholder {
     color: #8b8b83;
 }
@@ -11785,13 +12249,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .assessment-intro-card.is-sticky { position: static; }
 }
 
-.function-notebook-sticky-bar {
-    gap: 10px;
-    padding: 14px;
-    border-color: #d7e1d4;
-    background: rgba(253, 254, 252, 0.98);
-    box-shadow: 0 10px 26px rgba(41, 55, 45, 0.12);
-}
 .function-notebook-symbol-tools {
     align-items: stretch;
     gap: 9px;
@@ -12020,7 +12477,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     outline-offset: 2px;
 }
 @media (max-width: 520px) {
-    .function-notebook-sticky-bar { padding: 10px; }
     .function-notebook-symbol-tools { gap: 6px; }
     .function-notebook-math-group,
     .function-notebook-fraction-tools {
@@ -12028,6 +12484,403 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
         gap: 5px;
         padding: 6px;
     }
+}
+
+.function-notebook-history-tools button:focus-visible,
+.casio-fraction-actions button:focus-visible {
+    outline: 3px solid rgba(85, 116, 94, 0.3);
+    outline-offset: 2px;
+}
+.function-notebook-symbol-button {
+    box-shadow: 0 2px 0 rgba(71, 65, 48, 0.12);
+    transition:
+        transform 100ms ease,
+        box-shadow 100ms ease,
+        background-color 140ms ease,
+        border-color 140ms ease;
+}
+.function-notebook-symbol-button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 0 0 rgba(71, 65, 48, 0.12);
+}
+.function-notebook-history-tools {
+    display: inline-flex;
+    gap: 4px;
+    margin-inline-start: 4px;
+    padding-inline-start: 6px;
+    border-inline-start: 1px solid var(--border);
+}
+.function-notebook-symbol-button.is-history {
+    min-width: 32px;
+    font-size: 1rem;
+    color: var(--text2);
+}
+.casio-editor-shell {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1.5px solid #d5d0c4;
+    border-radius: 12px;
+    background:
+        radial-gradient(circle at 1px 1px, rgba(114, 110, 96, 0.12) 1px, transparent 0),
+        #fffefa;
+    background-size: 18px 18px;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.casio-editor-shell:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.14);
+}
+.casio-notebook-surface {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 8px 3px;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: text;
+}
+.casio-notebook-surface:focus-within {
+    border-color: transparent;
+    box-shadow: none;
+}
+.function-notebook-box .casio-text-segment.is-full {
+    width: 100%;
+    height: 100%;
+    min-height: 140px;
+    padding: 0;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    resize: none;
+    background: transparent !important;
+    color: var(--text);
+    font-size: 1.06rem;
+    line-height: 1.75;
+}
+.casio-inline-wrap {
+    display: inline-grid;
+    align-items: center;
+    max-width: 100%;
+    min-width: 12px;
+}
+.casio-inline-wrap.is-multiline {
+    flex: 1 1 100%;
+    width: 100%;
+}
+.casio-inline-mirror,
+.function-notebook-box .casio-inline-textarea {
+    grid-area: 1 / 1;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 3px 4px;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font-family: inherit;
+    font-size: 1.06rem;
+    line-height: 1.6;
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.casio-inline-mirror {
+    visibility: hidden;
+    pointer-events: none;
+}
+.function-notebook-box .casio-inline-textarea {
+    width: 100%;
+    height: 100%;
+    color: var(--text);
+}
+.casio-autogrow-wrap {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+    min-width: 28px;
+    max-width: 100%;
+}
+.casio-autogrow-wrap.casio-slot {
+    box-sizing: border-box;
+    min-height: 28px;
+    padding: 0;
+    border: 1.5px dashed #b9c7b8;
+    border-radius: 6px;
+    background: #fff;
+}
+.casio-autogrow-wrap.casio-slot:focus-within {
+    border-style: solid;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(85, 116, 94, 0.16);
+}
+.casio-autogrow-wrap.casio-slot.is-empty {
+    background: #fbfcfa;
+}
+.casio-autogrow-mirror,
+.casio-autogrow-input {
+    grid-area: 1 / 1;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 2px 8px;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.04rem;
+    line-height: 1.3;
+    text-align: center;
+}
+.casio-autogrow-mirror {
+    visibility: hidden;
+    white-space: pre;
+    pointer-events: none;
+}
+.casio-autogrow-input {
+    width: 100%;
+    color: var(--text);
+}
+.casio-slot.is-empty .casio-autogrow-input::placeholder {
+    color: #9b988d;
+}
+.casio-fraction-block {
+    margin: 6px 5px;
+    padding: 5px 10px;
+    border-color: #dbd5c5;
+    border-radius: 10px;
+    background: #f5f2e9;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.casio-fraction-block:hover {
+    border-color: #b7c4b4;
+}
+.casio-fraction-block:focus-within {
+    border-color: var(--primary);
+    background: #eef4ec;
+    box-shadow: 0 3px 10px rgba(85, 116, 94, 0.14);
+}
+.casio-fraction-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 40px;
+}
+.casio-fraction-bar {
+    display: block;
+    width: 100%;
+    height: 2px;
+    margin: 2px 0;
+    border-radius: 2px;
+    background: #302f2a;
+}
+.casio-fraction-actions {
+    position: absolute;
+    top: -13px;
+    inset-inline-end: 4px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px;
+    border: 1px solid #d5d0c4;
+    border-radius: 99px;
+    background: #f9f7f0;
+    box-shadow: 0 2px 6px rgba(48, 47, 42, 0.1);
+    opacity: 0;
+    transform: translateY(3px);
+    pointer-events: none;
+    transition: opacity 130ms ease, transform 130ms ease;
+}
+.casio-fraction-block:hover .casio-fraction-actions,
+.casio-fraction-block:focus-within .casio-fraction-actions {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+.casio-fraction-mini-btn,
+.casio-fraction-remove {
+    position: static;
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 1;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+.casio-fraction-mini-btn {
+    background: transparent;
+    color: #495d4e;
+}
+.casio-fraction-mini-btn:hover:not(:disabled) {
+    background: #e2ebe0;
+}
+.casio-fraction-mini-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.casio-fraction-remove {
+    color: #a64f46;
+    background: #f3e2e0;
+}
+.casio-fraction-remove:hover {
+    color: #fff;
+    background: #a64f46;
+}
+.casio-editor-hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 6px 12px;
+    border-top: 1px solid #ebe7dc;
+    background: rgba(244, 241, 232, 0.72);
+    color: #77756c;
+    font-size: 0.74rem;
+}
+.casio-editor-hints kbd {
+    display: inline-block;
+    padding: 0 5px;
+    margin-inline: 1px;
+    border: 1px solid #d5d0c4;
+    border-radius: 4px;
+    background: #fffefa;
+    color: #494840;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.7rem;
+}
+@media (max-width: 520px) {
+    .casio-notebook-surface { padding: 10px; }
+    .casio-editor-hints { gap: 5px 8px; }
+}
+
+.function-notebook-box-toolbar {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border: 1px solid #e2ded3;
+    border-radius: 10px;
+    background: #f4f1e8;
+}
+.function-notebook-accordion-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+.function-notebook-accordion-body[hidden] {
+    display: none;
+}
+.function-notebook-box.is-collapsed {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 12px;
+    resize: none;
+}
+.function-notebook-accordion-header {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+}
+.function-notebook-accordion-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #d5d0c4;
+    border-radius: 9px;
+    background: #f8f6ef;
+    color: #495d4e;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.function-notebook-accordion-toggle:hover {
+    border-color: var(--primary);
+    background: #e6ede3;
+    color: #354e3c;
+}
+.function-notebook-accordion-toggle:focus-visible,
+.function-notebook-draft-title:focus-visible {
+    outline: 3px solid rgba(85, 116, 94, 0.3);
+    outline-offset: 2px;
+}
+.function-notebook-accordion-chevron {
+    display: inline-block;
+    font-size: 0.95rem;
+    line-height: 1;
+    transition: transform 180ms ease;
+}
+.function-notebook-box.is-collapsed .function-notebook-accordion-chevron {
+    transform: rotate(90deg);
+}
+.function-notebook-draft-title {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 2px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.function-notebook-title-cluster {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+.function-notebook-title-cluster.is-collapsed {
+    align-items: center;
+    flex-direction: row;
+    gap: 12px;
+}
+.function-notebook-collapsed-title {
+    flex: 0 1 auto;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 0.96rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.function-notebook-collapsed-preview {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text2);
+    font-size: 0.84rem;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+@media (max-width: 520px) {
+    .function-notebook-accordion-header { gap: 6px; }
+    .function-notebook-box-toolbar { padding: 6px; }
 }
 </file>
 

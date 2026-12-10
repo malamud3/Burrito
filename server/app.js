@@ -158,7 +158,7 @@ export function createApp({ repository, sessionStore, config }) {
   api.post('/auth/login', loginLimiter, asyncRoute(async (req, res) => {
     const body = isRecord(req.body) ? req.body : {};
     if (body.role === 'student') {
-      const code = typeof body.code === 'string' ? body.code.trim() : '';
+      const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
       if (!code || !config.studentAccessCodes.has(code)) {
         throw new HttpError(401, 'קוד הכניסה אינו תקין.');
       }

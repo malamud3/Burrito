@@ -5,9 +5,11 @@ const GRAPH_HEIGHT = 420;
 const DEFAULT_STROKE_COLOR = 'rust';
 const GRAPH_STROKE_COLORS = [
   { id: 'rust', label: 'חום', value: '#b35d3d' },
-  { id: 'blue', label: 'שחור', value: '#000000' },
+  { id: 'black', label: 'שחור', value: '#000000' },
   { id: 'green', label: 'ירוק', value: '#477653' },
 ];
+
+const LEGACY_STROKE_COLORS = { blue: '#000000' };
 
 function graphCoordinates(x, y) {
   return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
@@ -37,6 +39,7 @@ function buildSmoothSvgPath(points) {
 }
 
 function getStrokeColor(colorId) {
+  if (colorId === 'blue') return LEGACY_STROKE_COLORS.blue;
   return GRAPH_STROKE_COLORS.find(({ id }) => id === colorId)?.value
     || GRAPH_STROKE_COLORS[0].value;
 }
@@ -52,13 +55,16 @@ export default function FunctionGraph({
   const majorGridId = `${uid}-major-grid`;
   const [draftStroke, setDraftStroke] = useState('');
   const [cursorCoords, setCursorCoords] = useState(null);
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false);
   const pointsRef = useRef([]);
   const isDrawing = useRef(false);
   const graphStrokes = work.graphStrokes || [];
   const graphStrokeStyles = work.graphStrokeStyles || [];
   const graphStrokeColors = work.graphStrokeColors || [];
   const activeStrokeStyle = work.graphStrokeStyle === 'dashed' ? 'dashed' : 'solid';
-  const activeStrokeColor = work.graphStrokeColor || DEFAULT_STROKE_COLOR;
+  const activeStrokeColor = work.graphStrokeColor === 'blue'
+    ? 'black'
+    : work.graphStrokeColor || DEFAULT_STROKE_COLOR;
   const getGraphPoint = (event) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const width = bounds.width || GRAPH_WIDTH;
@@ -126,6 +132,15 @@ export default function FunctionGraph({
     });
   }, [graphStrokes, graphStrokeColors, graphStrokeStyles, onUpdate]);
 
+  const clearStrokes = () => {
+    onUpdate({
+      graphStrokes: [],
+      graphStrokeStyles: [],
+      graphStrokeColors: [],
+    });
+    setIsConfirmingClear(false);
+  };
+
   useEffect(() => {
     if (readOnly || !work.drawMode || !graphStrokes.length) return undefined;
     const handleKeyDown = (event) => {
@@ -191,17 +206,35 @@ export default function FunctionGraph({
           >
             ביטול אחרון
           </button>
-          <button
-            className="renato-secondary-button"
-            onClick={() => onUpdate({
-              graphStrokes: [],
-              graphStrokeStyles: [],
-              graphStrokeColors: [],
-            })}
-            disabled={!graphStrokes.length}
-          >
-            ניקוי השרטוט
-          </button>
+          {isConfirmingClear ? (
+            <div className="renato-clear-confirmation" role="group" aria-label="אישור ניקוי השרטוט">
+              <span>למחוק את כל השרטוט?</span>
+              <button
+                type="button"
+                className="renato-secondary-button"
+                onClick={() => setIsConfirmingClear(false)}
+              >
+                ביטול
+              </button>
+              <button
+                type="button"
+                className="renato-secondary-button"
+                onClick={clearStrokes}
+                disabled={!graphStrokes.length}
+              >
+                ניקוי
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="renato-secondary-button"
+              onClick={() => setIsConfirmingClear(true)}
+              disabled={!graphStrokes.length}
+            >
+              ניקוי השרטוט
+            </button>
+          )}
         </div>
         <div className="renato-graph-color-picker" role="group" aria-label="בחירת צבע קו">
           <span className="renato-graph-color-label">צבע הקו</span>

@@ -31,6 +31,25 @@ describe('phase coordinator', () => {
     })).toBe(getPathForPhase(Phase.LOGIN));
   });
 
+  test('redirects active sessions away from the login page', () => {
+    expect(getRedirect({
+      phase: Phase.LOGIN,
+      session: activeStudent,
+    })).toBe(getPathForPhase(Phase.PRE_ASSESSMENT));
+    expect(getRedirect({
+      phase: Phase.LOGIN,
+      session: activeStudent,
+      logs: [{
+        actionType: LogActionType.PRE_ASSESSMENT_SUBMIT,
+        data: { sessionId: activeStudent.sessionId },
+      }],
+    })).toBe('/pre-test/complete');
+    expect(getRedirect({
+      phase: Phase.LOGIN,
+      session: { ...activeStudent, mode: Mode.RESEARCHER },
+    })).toBe(getPathForPhase(Phase.DASHBOARD));
+  });
+
   test('allows an in-flow transfer route and blocks direct access', () => {
     expect(getRedirect({
       phase: Phase.TRANSFER_EXAM,

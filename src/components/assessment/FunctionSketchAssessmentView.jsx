@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import ActionButton from '../ui/ActionButton';
 import FunctionGraph from '../math/FunctionGraph';
 import FunctionNotebook from '../study/FunctionNotebook';
@@ -20,6 +21,16 @@ export default function FunctionSketchAssessmentView({
   submitLabel,
   submitDisabled = false,
 }) {
+  const initializedDrawMode = useRef(false);
+
+  useEffect(() => {
+    if (initializedDrawMode.current) return;
+    initializedDrawMode.current = true;
+    if (!graphWork.drawMode && !graphWork.graphStrokes?.length) {
+      onGraphUpdate({ drawMode: true });
+    }
+  }, [graphWork.drawMode, graphWork.graphStrokes, onGraphUpdate]);
+
   return (
     <FunctionAssessmentView
       eyebrow={eyebrow}
@@ -29,7 +40,6 @@ export default function FunctionSketchAssessmentView({
       functionAriaLabel={functionAriaLabel}
       showProgress={false}
       className="sketch-assessment-screen"
-      stickyIntro
     >
       <ScreenCard className="sketch-workspace-card" aria-label="טיוטה ושרטוט הפונקציה">
         <div className="sketch-split-layout">

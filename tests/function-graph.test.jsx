@@ -89,6 +89,16 @@ test('draws dashed strokes and undoes strokes one at a time', () => {
   fireEvent.click(undoButton);
   expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
   expect(undoButton).toBeDisabled();
+
+  drawStroke(graph, 30, 120);
+  const clearButton = screen.getByRole('button', { name: 'ניקוי השרטוט' });
+  fireEvent.click(clearButton);
+  expect(screen.getByText('למחוק את כל השרטוט?')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ביטול' }));
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'ניקוי השרטוט' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ניקוי', exact: true }));
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
 });
 
 test('keeps the selected color on each stroke when the color changes', () => {
@@ -138,7 +148,8 @@ test('renders saved graphs read-only with unique SVG pattern ids', () => {
   expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
   expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
   expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
-  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
+  expect(graphs[0].querySelector('.renato-student-stroke'))
+    .toHaveStyle({ stroke: '#000000' });
 
   firePointerEvent(graphs[0], 'pointerdown', {
     pointerId: 1,

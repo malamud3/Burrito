@@ -4971,192 +4971,6 @@ export const appTheme = createTheme({
 });
 </file>
 
-<file path="tests/function-graph.test.jsx">
-import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import FunctionGraph from '../src/components/math/FunctionGraph';
-
-function GraphHarness() {
-  const [work, setWork] = useState({
-    grid: false,
-    graphStrokes: [],
-    graphStrokeStyles: [],
-    graphStrokeStyle: 'solid',
-    drawMode: false,
-  });
-
-  return (
-    <FunctionGraph
-      work={work}
-      onUpdate={(patch) => setWork((currentWork) => ({ ...currentWork, ...patch }))}
-      showDrawingHint={false}
-    />
-  );
-}
-
-function drawStroke(graph, startX, endX) {
-  firePointerEvent(graph, 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: startX,
-    clientY: 40,
-  });
-  firePointerEvent(graph, 'pointermove', {
-    pointerId: 1,
-    clientX: endX,
-    clientY: 90,
-  });
-  firePointerEvent(graph, 'pointerup', {
-    pointerId: 1,
-    clientX: endX,
-    clientY: 90,
-  });
-}
-
-function firePointerEvent(graph, type, properties) {
-  const event = new Event(type, { bubbles: true });
-  Object.assign(event, properties);
-  fireEvent(graph, event);
-}
-
-function drawPoints(graph, points) {
-  const [first, ...rest] = points;
-  firePointerEvent(graph, 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: first.x,
-    clientY: first.y,
-  });
-  rest.forEach(({ x, y }) => {
-    firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: x, clientY: y });
-  });
-  const last = points[points.length - 1];
-  firePointerEvent(graph, 'pointerup', {
-    pointerId: 1,
-    clientX: last.x,
-    clientY: last.y,
-  });
-}
-
-test('draws dashed strokes and undoes strokes one at a time', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  drawStroke(graph, 30, 120);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
-  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
-    'd',
-    'M 30.0 40.0 L 120.0 90.0',
-  );
-  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
-
-  fireEvent.click(screen.getByRole('button', { name: 'סגנון קו: מלא' }));
-  drawStroke(graph, 180, 260);
-  expect(graph.querySelectorAll('.renato-student-stroke.is-dashed')).toHaveLength(1);
-
-  const undoButton = screen.getByRole('button', { name: 'ביטול השרטוט האחרון' });
-  fireEvent.click(undoButton);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
-  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
-
-  fireEvent.click(undoButton);
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
-  expect(undoButton).toBeDisabled();
-});
-
-test('keeps the selected color on each stroke when the color changes', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  expect(screen.getByRole('group', { name: 'בחירת צבע קו' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'בחירת צבע חום' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', {
-    name: 'האם מותר לחצות אסימפטוטה אופקית?',
-  })).not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע כחול' }));
-  drawStroke(graph, 30, 120);
-  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע ירוק' }));
-  drawStroke(graph, 180, 260);
-
-  const strokes = graph.querySelectorAll('.renato-student-stroke');
-  expect(strokes).toHaveLength(2);
-  expect(strokes[0]).toHaveStyle({ stroke: '#315f9b' });
-  expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
-});
-
-test('renders saved graphs read-only with unique SVG pattern ids', () => {
-  let updateCount = 0;
-  const work = {
-    grid: true,
-    drawMode: true,
-    graphStrokes: ['M 10 10 L 30 30'],
-    graphStrokeStyles: ['solid'],
-    graphStrokeColors: ['blue'],
-  };
-  const onUpdate = () => { updateCount += 1; };
-
-  render(
-    <>
-      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
-      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
-    </>,
-  );
-
-  const graphs = screen.getAllByRole('img', { name: 'שרטוט הפונקציה של התלמיד' });
-  expect(graphs).toHaveLength(2);
-  expect(screen.queryByRole('button', { name: 'ביטול השרטוט האחרון' })).not.toBeInTheDocument();
-  expect(document.querySelectorAll('.renato-panel-heading')).toHaveLength(0);
-  expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
-  expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
-  expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
-  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
-
-  firePointerEvent(graphs[0], 'pointerdown', {
-    pointerId: 1,
-    button: 0,
-    clientX: 30,
-    clientY: 40,
-  });
-  firePointerEvent(graphs[0], 'pointermove', {
-    pointerId: 1,
-    clientX: 120,
-    clientY: 90,
-  });
-  firePointerEvent(graphs[0], 'pointerup', {
-    pointerId: 1,
-    clientX: 120,
-    clientY: 90,
-  });
-  expect(updateCount).toBe(0);
-});
-
-test('smooths multi-point strokes, shows live coordinates, and supports Ctrl+Z', () => {
-  render(<GraphHarness />);
-
-  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
-  firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: 315, clientY: 147 });
-  expect(screen.getByText('(1.0, 1.0)')).toBeInTheDocument();
-
-  drawPoints(graph, [
-    { x: 30, y: 40 },
-    { x: 60, y: 70 },
-    { x: 100, y: 110 },
-  ]);
-  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
-    'd',
-    expect.stringContaining(' Q '),
-  );
-
-  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
-  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'ביטול השרטוט האחרון' })).toBeDisabled();
-});
-</file>
-
 <file path="tests/routing.test.js">
 import { describe, expect, test } from 'vitest';
 import { SCREEN_REGISTRY } from '../src/app/screenRegistry';
@@ -6059,6 +5873,192 @@ export function downloadAssessmentScoresCSV(logs) {
 }
 </file>
 
+<file path="tests/function-graph.test.jsx">
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import FunctionGraph from '../src/components/math/FunctionGraph';
+
+function GraphHarness() {
+  const [work, setWork] = useState({
+    grid: false,
+    graphStrokes: [],
+    graphStrokeStyles: [],
+    graphStrokeStyle: 'solid',
+    drawMode: false,
+  });
+
+  return (
+    <FunctionGraph
+      work={work}
+      onUpdate={(patch) => setWork((currentWork) => ({ ...currentWork, ...patch }))}
+      showDrawingHint={false}
+    />
+  );
+}
+
+function drawStroke(graph, startX, endX) {
+  firePointerEvent(graph, 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: startX,
+    clientY: 40,
+  });
+  firePointerEvent(graph, 'pointermove', {
+    pointerId: 1,
+    clientX: endX,
+    clientY: 90,
+  });
+  firePointerEvent(graph, 'pointerup', {
+    pointerId: 1,
+    clientX: endX,
+    clientY: 90,
+  });
+}
+
+function firePointerEvent(graph, type, properties) {
+  const event = new Event(type, { bubbles: true });
+  Object.assign(event, properties);
+  fireEvent(graph, event);
+}
+
+function drawPoints(graph, points) {
+  const [first, ...rest] = points;
+  firePointerEvent(graph, 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: first.x,
+    clientY: first.y,
+  });
+  rest.forEach(({ x, y }) => {
+    firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: x, clientY: y });
+  });
+  const last = points[points.length - 1];
+  firePointerEvent(graph, 'pointerup', {
+    pointerId: 1,
+    clientX: last.x,
+    clientY: last.y,
+  });
+}
+
+test('draws dashed strokes and undoes strokes one at a time', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  drawStroke(graph, 30, 120);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    'M 30.0 40.0 L 120.0 90.0',
+  );
+  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
+
+  fireEvent.click(screen.getByRole('button', { name: 'סגנון קו: מלא' }));
+  drawStroke(graph, 180, 260);
+  expect(graph.querySelectorAll('.renato-student-stroke.is-dashed')).toHaveLength(1);
+
+  const undoButton = screen.getByRole('button', { name: 'ביטול השרטוט האחרון' });
+  fireEvent.click(undoButton);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(1);
+  expect(graph.querySelector('.renato-student-stroke')).not.toHaveClass('is-dashed');
+
+  fireEvent.click(undoButton);
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
+  expect(undoButton).toBeDisabled();
+});
+
+test('keeps the selected color on each stroke when the color changes', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  expect(screen.getByRole('group', { name: 'בחירת צבע קו' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'בחירת צבע חום' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', {
+    name: 'האם מותר לחצות אסימפטוטה אופקית?',
+  })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע שחור' }));
+  drawStroke(graph, 30, 120);
+  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע ירוק' }));
+  drawStroke(graph, 180, 260);
+
+  const strokes = graph.querySelectorAll('.renato-student-stroke');
+  expect(strokes).toHaveLength(2);
+  expect(strokes[0]).toHaveStyle({ stroke: '#000000' });
+  expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
+});
+
+test('renders saved graphs read-only with unique SVG pattern ids', () => {
+  let updateCount = 0;
+  const work = {
+    grid: true,
+    drawMode: true,
+    graphStrokes: ['M 10 10 L 30 30'],
+    graphStrokeStyles: ['solid'],
+    graphStrokeColors: ['blue'],
+  };
+  const onUpdate = () => { updateCount += 1; };
+
+  render(
+    <>
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+      <FunctionGraph work={work} onUpdate={onUpdate} readOnly />
+    </>,
+  );
+
+  const graphs = screen.getAllByRole('img', { name: 'שרטוט הפונקציה של התלמיד' });
+  expect(graphs).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'ביטול השרטוט האחרון' })).not.toBeInTheDocument();
+  expect(document.querySelectorAll('.renato-panel-heading')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-plot-steps')).toHaveLength(0);
+  expect(document.querySelectorAll('.renato-drawing-hint')).toHaveLength(0);
+  expect(new Set([...document.querySelectorAll('pattern')].map(({ id }) => id)).size).toBe(4);
+  expect(graphs[0].querySelector('.renato-student-stroke')).toBeInTheDocument();
+
+  firePointerEvent(graphs[0], 'pointerdown', {
+    pointerId: 1,
+    button: 0,
+    clientX: 30,
+    clientY: 40,
+  });
+  firePointerEvent(graphs[0], 'pointermove', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
+  firePointerEvent(graphs[0], 'pointerup', {
+    pointerId: 1,
+    clientX: 120,
+    clientY: 90,
+  });
+  expect(updateCount).toBe(0);
+});
+
+test('smooths multi-point strokes, shows live coordinates, and supports Ctrl+Z', () => {
+  render(<GraphHarness />);
+
+  const graph = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
+  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
+  firePointerEvent(graph, 'pointermove', { pointerId: 1, clientX: 315, clientY: 147 });
+  expect(screen.getByText('(1.0, 1.0)')).toBeInTheDocument();
+
+  drawPoints(graph, [
+    { x: 30, y: 40 },
+    { x: 60, y: 70 },
+    { x: 100, y: 110 },
+  ]);
+  expect(graph.querySelector('.renato-student-stroke')).toHaveAttribute(
+    'd',
+    expect.stringContaining(' Q '),
+  );
+
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(graph.querySelectorAll('.renato-student-stroke')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'ביטול השרטוט האחרון' })).toBeDisabled();
+});
+</file>
+
 <file path="src/app/AppRouter.jsx">
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
@@ -6138,327 +6138,6 @@ export default function AppRouter() {
 <file path="src/app/screenRegistry.js">
 // Backward-compatible export for code that consumes the screen registry.
 export { SCREEN_REGISTRY } from './routeConfig';
-</file>
-
-<file path="src/components/math/FunctionGraph.jsx">
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-
-const GRAPH_WIDTH = 700;
-const GRAPH_HEIGHT = 420;
-const DEFAULT_STROKE_COLOR = 'rust';
-const GRAPH_STROKE_COLORS = [
-  { id: 'rust', label: 'חום', value: '#b35d3d' },
-  { id: 'blue', label: 'כחול', value: '#315f9b' },
-  { id: 'green', label: 'ירוק', value: '#477653' },
-];
-
-function graphCoordinates(x, y) {
-  return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
-}
-
-function svgToMathCoordinates(svgX, svgY) {
-  return {
-    x: Number(((svgX / 70) - 3.5).toFixed(1)),
-    y: Number((4.5 - (svgY / 42)).toFixed(1)),
-  };
-}
-
-function buildSmoothSvgPath(points) {
-  if (points.length < 2) return '';
-  if (points.length === 2) {
-    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
-  }
-
-  let path = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
-  for (let index = 1; index < points.length - 1; index += 1) {
-    const midpointX = (points[index].x + points[index + 1].x) / 2;
-    const midpointY = (points[index].y + points[index + 1].y) / 2;
-    path += ` Q ${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)} ${midpointX.toFixed(1)} ${midpointY.toFixed(1)}`;
-  }
-  const lastPoint = points[points.length - 1];
-  return `${path} L ${lastPoint.x.toFixed(1)} ${lastPoint.y.toFixed(1)}`;
-}
-
-function getStrokeColor(colorId) {
-  return GRAPH_STROKE_COLORS.find(({ id }) => id === colorId)?.value
-    || GRAPH_STROKE_COLORS[0].value;
-}
-
-export default function FunctionGraph({
-  work,
-  onUpdate = () => {},
-  showDrawingHint = true,
-  readOnly = false,
-}) {
-  const uid = useId();
-  const smallGridId = `${uid}-small-grid`;
-  const majorGridId = `${uid}-major-grid`;
-  const [draftStroke, setDraftStroke] = useState('');
-  const [cursorCoords, setCursorCoords] = useState(null);
-  const pointsRef = useRef([]);
-  const isDrawing = useRef(false);
-  const graphStrokes = work.graphStrokes || [];
-  const graphStrokeStyles = work.graphStrokeStyles || [];
-  const graphStrokeColors = work.graphStrokeColors || [];
-  const activeStrokeStyle = work.graphStrokeStyle === 'dashed' ? 'dashed' : 'solid';
-  const activeStrokeColor = work.graphStrokeColor || DEFAULT_STROKE_COLOR;
-  const getGraphPoint = (event) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const width = bounds.width || GRAPH_WIDTH;
-    const height = bounds.height || GRAPH_HEIGHT;
-    const x = ((event.clientX - bounds.left) / width) * GRAPH_WIDTH;
-    const y = ((event.clientY - bounds.top) / height) * GRAPH_HEIGHT;
-    return {
-      x: Math.max(0, Math.min(GRAPH_WIDTH, x)),
-      y: Math.max(0, Math.min(GRAPH_HEIGHT, y)),
-    };
-  };
-
-  const startDrawing = (event) => {
-    if (readOnly || !work.drawMode || (event.button !== undefined && event.button !== 0)) return;
-    const point = getGraphPoint(event);
-    isDrawing.current = true;
-    pointsRef.current = [point];
-    setDraftStroke(`M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
-    setCursorCoords(svgToMathCoordinates(point.x, point.y));
-    if (event.currentTarget.setPointerCapture && Number.isInteger(event.pointerId)) {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-  };
-
-  const continueDrawing = (event) => {
-    const point = getGraphPoint(event);
-    if (work.drawMode && !readOnly) {
-      setCursorCoords(svgToMathCoordinates(point.x, point.y));
-    }
-    if (!isDrawing.current) return;
-
-    const previousPoint = pointsRef.current[pointsRef.current.length - 1];
-    if (Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) < 2.5) return;
-    pointsRef.current.push(point);
-    setDraftStroke(buildSmoothSvgPath(pointsRef.current));
-  };
-
-  const finishDrawing = () => {
-    if (!isDrawing.current) return;
-    isDrawing.current = false;
-    const completedStroke = buildSmoothSvgPath(pointsRef.current);
-    pointsRef.current = [];
-    setDraftStroke('');
-    if (completedStroke) {
-      const existingStyles = graphStrokes.map((_, index) => (
-        graphStrokeStyles[index] === 'dashed' ? 'dashed' : 'solid'
-      ));
-      const existingColors = graphStrokes.map((_, index) => (
-        graphStrokeColors[index] || DEFAULT_STROKE_COLOR
-      ));
-      onUpdate({
-        graphStrokes: [...graphStrokes, completedStroke],
-        graphStrokeStyles: [...existingStyles, activeStrokeStyle],
-        graphStrokeColors: [...existingColors, activeStrokeColor],
-      });
-    }
-  };
-
-  const undoLastStroke = useCallback(() => {
-    const nextStrokes = graphStrokes.slice(0, -1);
-    onUpdate({
-      graphStrokes: nextStrokes,
-      graphStrokeStyles: graphStrokeStyles.slice(0, nextStrokes.length),
-      graphStrokeColors: graphStrokeColors.slice(0, nextStrokes.length),
-    });
-  }, [graphStrokes, graphStrokeColors, graphStrokeStyles, onUpdate]);
-
-  useEffect(() => {
-    if (readOnly || !work.drawMode || !graphStrokes.length) return undefined;
-    const handleKeyDown = (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
-      const target = event.target;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      event.preventDefault();
-      undoLastStroke();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [graphStrokes.length, readOnly, undoLastStroke, work.drawMode]);
-
-  return (
-    <section className="renato-panel renato-graph-panel">
-      {!readOnly && (
-        <div className="renato-panel-heading">
-          <div>
-            <h2>שרטוט הפונקציה</h2>
-            <p>שרטטו את הפונקציה על מערכת הצירים לפי המסקנות שלכם.</p>
-          </div>
-          <div className="renato-graph-controls">
-            <button
-              className="renato-secondary-button"
-              onClick={() => onUpdate({ grid: !work.grid })}
-              aria-pressed={work.grid}
-            >
-              {work.grid ? 'רקע משובץ' : 'רקע חלק'}
-            </button>
-            <button
-              className="renato-secondary-button"
-              onClick={() => onUpdate({
-                graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
-              })}
-              aria-pressed={activeStrokeStyle === 'dashed'}
-            >
-              סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!readOnly && <div className="renato-plot-steps">
-        <div className="renato-graph-drawing-actions" role="group" aria-label="פעולות שרטוט">
-          <button
-            className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
-            onClick={() => onUpdate({ drawMode: !work.drawMode })}
-            aria-pressed={Boolean(work.drawMode)}
-          >
-            {work.drawMode ? 'סיום שרטוט' : '✏️ שרטוט ביד חופשית'}
-          </button>
-          <button
-            className="renato-secondary-button"
-            onClick={undoLastStroke}
-            disabled={!graphStrokes.length}
-            aria-label="ביטול השרטוט האחרון"
-          >
-            ביטול אחרון
-          </button>
-          <button
-            className="renato-secondary-button"
-            onClick={() => onUpdate({
-              graphStrokes: [],
-              graphStrokeStyles: [],
-              graphStrokeColors: [],
-            })}
-            disabled={!graphStrokes.length}
-          >
-            ניקוי השרטוט
-          </button>
-        </div>
-        <div className="renato-graph-color-picker" role="group" aria-label="בחירת צבע קו">
-          <span className="renato-graph-color-label">צבע הקו</span>
-          {GRAPH_STROKE_COLORS.map(({ id, label, value }) => (
-            <button
-              key={id}
-              type="button"
-              className={`renato-graph-color-button${activeStrokeColor === id ? ' is-selected' : ''}`}
-              aria-label={`בחירת צבע ${label}`}
-              aria-pressed={activeStrokeColor === id}
-              onClick={() => onUpdate({ graphStrokeColor: id })}
-            >
-              <span
-                className="renato-graph-color-swatch"
-                style={{ backgroundColor: value }}
-                aria-hidden="true"
-              >
-                {activeStrokeColor === id ? '✓' : ''}
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>}
-
-      <div className="renato-board-stage">
-        {!readOnly && work.drawMode && cursorCoords && (
-          <span className="renato-cursor-coords" dir="ltr" aria-hidden="true">
-            ({cursorCoords.x.toFixed(1)}, {cursorCoords.y.toFixed(1)})
-          </span>
-        )}
-        <svg
-          className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
-          direction="ltr"
-          viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
-          role="img"
-          aria-label={readOnly
-            ? 'שרטוט הפונקציה של התלמיד'
-            : 'לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע.'}
-          onPointerDown={readOnly ? undefined : startDrawing}
-          onPointerMove={readOnly ? undefined : continueDrawing}
-          onPointerUp={readOnly ? undefined : finishDrawing}
-          onPointerCancel={readOnly ? undefined : finishDrawing}
-          onPointerLeave={readOnly ? undefined : () => setCursorCoords(null)}
-        >
-          <defs>
-            <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
-              <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
-            </pattern>
-            <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
-              <rect width="70" height="42" fill={`url(#${smallGridId})`} />
-              <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
-            </pattern>
-          </defs>
-          {work.grid && (
-            <rect
-              width={GRAPH_WIDTH}
-              height={GRAPH_HEIGHT}
-              fill={`url(#${majorGridId})`}
-            />
-          )}
-          <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
-          <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
-          <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
-          <line x1="245" y1="12" x2="245" y2="408" className="renato-axis" />
-          <polygon points="245,7 240,17 250,17" className="renato-axis-arrow" />
-          <polygon points="245,413 240,403 250,403" className="renato-axis-arrow" />
-          <text x="675" y="178" className="renato-axis-label">x</text>
-          <text x="256" y="22" className="renato-axis-label">y</text>
-          {[-3, -2, -1, 1, 2, 3, 4, 5, 6].map((x) => {
-            const point = graphCoordinates(x, 0);
-            return (
-              <g key={`xtick-${x}`}>
-                <line x1={point.x} y1="185" x2={point.x} y2="193" className="renato-tick" />
-                <text x={point.x} y="205" className="renato-tick-label" textAnchor="middle">{x}</text>
-              </g>
-            );
-          })}
-          {[-5, -4, -3, -2, -1, 1, 2, 3, 4].map((y) => {
-            const point = graphCoordinates(0, y);
-            return (
-              <g key={`ytick-${y}`}>
-                <line x1="241" y1={point.y} x2="249" y2={point.y} className="renato-tick" />
-                <text x="233" y={point.y + 3} className="renato-tick-label" textAnchor="end">{y}</text>
-              </g>
-            );
-          })}
-          {graphStrokes.map((stroke, index) => (
-            <path
-              key={`student-stroke-${index}`}
-              d={stroke}
-              className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
-              style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
-            />
-          ))}
-          {draftStroke && (
-            <path
-              d={draftStroke}
-              className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
-              style={{ stroke: getStrokeColor(activeStrokeColor) }}
-            />
-          )}
-        </svg>
-      </div>
-      {!readOnly && showDrawingHint && (
-        <p className="renato-drawing-hint">
-          {work.drawMode
-            ? 'מצב שרטוט פעיל — ציירו על מערכת הצירים; השרטוט נשמר אוטומטית.'
-            : 'לחצו על „שרטוט ביד חופשית” כדי לצייר על מערכת הצירים.'}
-        </p>
-      )}
-    </section>
-  );
-}
 </file>
 
 <file path="src/components/screens/TransferAssessmentScreen.jsx">
@@ -7395,6 +7074,327 @@ test('session meaningful-data policy recognizes active and previously used sessi
 });
 </file>
 
+<file path="src/components/math/FunctionGraph.jsx">
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+
+const GRAPH_WIDTH = 700;
+const GRAPH_HEIGHT = 420;
+const DEFAULT_STROKE_COLOR = 'rust';
+const GRAPH_STROKE_COLORS = [
+  { id: 'rust', label: 'חום', value: '#b35d3d' },
+  { id: 'blue', label: 'שחור', value: '#000000' },
+  { id: 'green', label: 'ירוק', value: '#477653' },
+];
+
+function graphCoordinates(x, y) {
+  return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
+}
+
+function svgToMathCoordinates(svgX, svgY) {
+  return {
+    x: Number(((svgX / 70) - 3.5).toFixed(1)),
+    y: Number((4.5 - (svgY / 42)).toFixed(1)),
+  };
+}
+
+function buildSmoothSvgPath(points) {
+  if (points.length < 2) return '';
+  if (points.length === 2) {
+    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+  }
+
+  let path = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const midpointX = (points[index].x + points[index + 1].x) / 2;
+    const midpointY = (points[index].y + points[index + 1].y) / 2;
+    path += ` Q ${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)} ${midpointX.toFixed(1)} ${midpointY.toFixed(1)}`;
+  }
+  const lastPoint = points[points.length - 1];
+  return `${path} L ${lastPoint.x.toFixed(1)} ${lastPoint.y.toFixed(1)}`;
+}
+
+function getStrokeColor(colorId) {
+  return GRAPH_STROKE_COLORS.find(({ id }) => id === colorId)?.value
+    || GRAPH_STROKE_COLORS[0].value;
+}
+
+export default function FunctionGraph({
+  work,
+  onUpdate = () => {},
+  showDrawingHint = true,
+  readOnly = false,
+}) {
+  const uid = useId();
+  const smallGridId = `${uid}-small-grid`;
+  const majorGridId = `${uid}-major-grid`;
+  const [draftStroke, setDraftStroke] = useState('');
+  const [cursorCoords, setCursorCoords] = useState(null);
+  const pointsRef = useRef([]);
+  const isDrawing = useRef(false);
+  const graphStrokes = work.graphStrokes || [];
+  const graphStrokeStyles = work.graphStrokeStyles || [];
+  const graphStrokeColors = work.graphStrokeColors || [];
+  const activeStrokeStyle = work.graphStrokeStyle === 'dashed' ? 'dashed' : 'solid';
+  const activeStrokeColor = work.graphStrokeColor || DEFAULT_STROKE_COLOR;
+  const getGraphPoint = (event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const width = bounds.width || GRAPH_WIDTH;
+    const height = bounds.height || GRAPH_HEIGHT;
+    const x = ((event.clientX - bounds.left) / width) * GRAPH_WIDTH;
+    const y = ((event.clientY - bounds.top) / height) * GRAPH_HEIGHT;
+    return {
+      x: Math.max(0, Math.min(GRAPH_WIDTH, x)),
+      y: Math.max(0, Math.min(GRAPH_HEIGHT, y)),
+    };
+  };
+
+  const startDrawing = (event) => {
+    if (readOnly || !work.drawMode || (event.button !== undefined && event.button !== 0)) return;
+    const point = getGraphPoint(event);
+    isDrawing.current = true;
+    pointsRef.current = [point];
+    setDraftStroke(`M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
+    setCursorCoords(svgToMathCoordinates(point.x, point.y));
+    if (event.currentTarget.setPointerCapture && Number.isInteger(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  };
+
+  const continueDrawing = (event) => {
+    const point = getGraphPoint(event);
+    if (work.drawMode && !readOnly) {
+      setCursorCoords(svgToMathCoordinates(point.x, point.y));
+    }
+    if (!isDrawing.current) return;
+
+    const previousPoint = pointsRef.current[pointsRef.current.length - 1];
+    if (Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) < 2.5) return;
+    pointsRef.current.push(point);
+    setDraftStroke(buildSmoothSvgPath(pointsRef.current));
+  };
+
+  const finishDrawing = () => {
+    if (!isDrawing.current) return;
+    isDrawing.current = false;
+    const completedStroke = buildSmoothSvgPath(pointsRef.current);
+    pointsRef.current = [];
+    setDraftStroke('');
+    if (completedStroke) {
+      const existingStyles = graphStrokes.map((_, index) => (
+        graphStrokeStyles[index] === 'dashed' ? 'dashed' : 'solid'
+      ));
+      const existingColors = graphStrokes.map((_, index) => (
+        graphStrokeColors[index] || DEFAULT_STROKE_COLOR
+      ));
+      onUpdate({
+        graphStrokes: [...graphStrokes, completedStroke],
+        graphStrokeStyles: [...existingStyles, activeStrokeStyle],
+        graphStrokeColors: [...existingColors, activeStrokeColor],
+      });
+    }
+  };
+
+  const undoLastStroke = useCallback(() => {
+    const nextStrokes = graphStrokes.slice(0, -1);
+    onUpdate({
+      graphStrokes: nextStrokes,
+      graphStrokeStyles: graphStrokeStyles.slice(0, nextStrokes.length),
+      graphStrokeColors: graphStrokeColors.slice(0, nextStrokes.length),
+    });
+  }, [graphStrokes, graphStrokeColors, graphStrokeStyles, onUpdate]);
+
+  useEffect(() => {
+    if (readOnly || !work.drawMode || !graphStrokes.length) return undefined;
+    const handleKeyDown = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      event.preventDefault();
+      undoLastStroke();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [graphStrokes.length, readOnly, undoLastStroke, work.drawMode]);
+
+  return (
+    <section className="renato-panel renato-graph-panel">
+      {!readOnly && (
+        <div className="renato-panel-heading">
+          <div>
+            <h2>שרטוט הפונקציה</h2>
+            <p>שרטטו את הפונקציה על מערכת הצירים לפי המסקנות שלכם.</p>
+          </div>
+          <div className="renato-graph-controls">
+            <button
+              className="renato-secondary-button"
+              onClick={() => onUpdate({ grid: !work.grid })}
+              aria-pressed={work.grid}
+            >
+              {work.grid ? 'רקע משובץ' : 'רקע חלק'}
+            </button>
+            <button
+              className="renato-secondary-button"
+              onClick={() => onUpdate({
+                graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
+              })}
+              aria-pressed={activeStrokeStyle === 'dashed'}
+            >
+              סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!readOnly && <div className="renato-plot-steps">
+        <div className="renato-graph-drawing-actions" role="group" aria-label="פעולות שרטוט">
+          <button
+            className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
+            onClick={() => onUpdate({ drawMode: !work.drawMode })}
+            aria-pressed={Boolean(work.drawMode)}
+          >
+            {work.drawMode ? 'סיום שרטוט' : '✏️ שרטוט ביד חופשית'}
+          </button>
+          <button
+            className="renato-secondary-button"
+            onClick={undoLastStroke}
+            disabled={!graphStrokes.length}
+            aria-label="ביטול השרטוט האחרון"
+          >
+            ביטול אחרון
+          </button>
+          <button
+            className="renato-secondary-button"
+            onClick={() => onUpdate({
+              graphStrokes: [],
+              graphStrokeStyles: [],
+              graphStrokeColors: [],
+            })}
+            disabled={!graphStrokes.length}
+          >
+            ניקוי השרטוט
+          </button>
+        </div>
+        <div className="renato-graph-color-picker" role="group" aria-label="בחירת צבע קו">
+          <span className="renato-graph-color-label">צבע הקו</span>
+          {GRAPH_STROKE_COLORS.map(({ id, label, value }) => (
+            <button
+              key={id}
+              type="button"
+              className={`renato-graph-color-button${activeStrokeColor === id ? ' is-selected' : ''}`}
+              aria-label={`בחירת צבע ${label}`}
+              aria-pressed={activeStrokeColor === id}
+              onClick={() => onUpdate({ graphStrokeColor: id })}
+            >
+              <span
+                className="renato-graph-color-swatch"
+                style={{ backgroundColor: value }}
+                aria-hidden="true"
+              >
+                {activeStrokeColor === id ? '✓' : ''}
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>}
+
+      <div className="renato-board-stage">
+        {!readOnly && work.drawMode && cursorCoords && (
+          <span className="renato-cursor-coords" dir="ltr" aria-hidden="true">
+            ({cursorCoords.x.toFixed(1)}, {cursorCoords.y.toFixed(1)})
+          </span>
+        )}
+        <svg
+          className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
+          direction="ltr"
+          viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
+          role="img"
+          aria-label={readOnly
+            ? 'שרטוט הפונקציה של התלמיד'
+            : 'לוח שרטוט הפונקציה. במצב שרטוט, ציירו על הלוח עם העכבר או האצבע.'}
+          onPointerDown={readOnly ? undefined : startDrawing}
+          onPointerMove={readOnly ? undefined : continueDrawing}
+          onPointerUp={readOnly ? undefined : finishDrawing}
+          onPointerCancel={readOnly ? undefined : finishDrawing}
+          onPointerLeave={readOnly ? undefined : () => setCursorCoords(null)}
+        >
+          <defs>
+            <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
+              <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
+            </pattern>
+            <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
+              <rect width="70" height="42" fill={`url(#${smallGridId})`} />
+              <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
+            </pattern>
+          </defs>
+          {work.grid && (
+            <rect
+              width={GRAPH_WIDTH}
+              height={GRAPH_HEIGHT}
+              fill={`url(#${majorGridId})`}
+            />
+          )}
+          <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
+          <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
+          <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
+          <line x1="245" y1="12" x2="245" y2="408" className="renato-axis" />
+          <polygon points="245,7 240,17 250,17" className="renato-axis-arrow" />
+          <polygon points="245,413 240,403 250,403" className="renato-axis-arrow" />
+          <text x="675" y="178" className="renato-axis-label">x</text>
+          <text x="256" y="22" className="renato-axis-label">y</text>
+          {[-3, -2, -1, 1, 2, 3, 4, 5, 6].map((x) => {
+            const point = graphCoordinates(x, 0);
+            return (
+              <g key={`xtick-${x}`}>
+                <line x1={point.x} y1="185" x2={point.x} y2="193" className="renato-tick" />
+                <text x={point.x} y="205" className="renato-tick-label" textAnchor="middle">{x}</text>
+              </g>
+            );
+          })}
+          {[-5, -4, -3, -2, -1, 1, 2, 3, 4].map((y) => {
+            const point = graphCoordinates(0, y);
+            return (
+              <g key={`ytick-${y}`}>
+                <line x1="241" y1={point.y} x2="249" y2={point.y} className="renato-tick" />
+                <text x="233" y={point.y + 3} className="renato-tick-label" textAnchor="end">{y}</text>
+              </g>
+            );
+          })}
+          {graphStrokes.map((stroke, index) => (
+            <path
+              key={`student-stroke-${index}`}
+              d={stroke}
+              className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
+              style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
+            />
+          ))}
+          {draftStroke && (
+            <path
+              d={draftStroke}
+              className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
+              style={{ stroke: getStrokeColor(activeStrokeColor) }}
+            />
+          )}
+        </svg>
+      </div>
+      {!readOnly && showDrawingHint && (
+        <p className="renato-drawing-hint">
+          {work.drawMode
+            ? 'מצב שרטוט פעיל — ציירו על מערכת הצירים; השרטוט נשמר אוטומטית.'
+            : 'לחצו על „שרטוט ביד חופשית” כדי לצייר על מערכת הצירים.'}
+        </p>
+      )}
+    </section>
+  );
+}
+</file>
+
 <file path="src/components/screens/CompletionScreen.jsx">
 import { useMemo } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
@@ -7579,6 +7579,476 @@ export function RenatoExtremaScreen() {
 
 export function RenatoGraphScreen() {
   return <RenatoScreen />;
+}
+</file>
+
+<file path="src/core/constants/phases.js">
+// ============================================================
+// src/core/constants/phases.js
+// ============================================================
+
+import { Phase } from '../types/enums';
+
+export const PHASE_CONFIG = {
+  [Phase.LOGIN]: { label: 'כניסה', progress: 0, icon: '🔑' },
+  [Phase.PRE_ASSESSMENT]: { label: 'בוחן מקדים', progress: 10, icon: '📝' },
+  [Phase.PROBLEM]: { label: 'שלב 1: הצגת הבעיה', progress: 10, icon: '📖' },
+  [Phase.SOLVING]: { label: 'שלב 2: פתרון', progress: 30, icon: '🧠' },
+  [Phase.DIFFICULTY]: { label: 'זיהוי קושי', progress: 45, icon: '🔎' },
+  [Phase.ANALOG]: { label: 'משימת תמיכה אנלוגית', progress: 55, icon: '🔄' },
+  [Phase.RETURN]: { label: 'חזרה לבעיה המקורית', progress: 70, icon: '🔁' },
+  [Phase.TRANSFER]: { label: 'משימת העברה', progress: 85, icon: '🚀' },
+  [Phase.EFFORT]: { label: 'דירוג מאמץ', progress: 93, icon: '📊' },
+  [Phase.RENATO]: { label: 'שלב 1 מתוך 4 — תחום ההגדרה', progress: 30, icon: '📈' },
+  [Phase.RENATO_EXTREMA]: { label: 'שלב 2 מתוך 4 — נקודות קיצון', progress: 43, icon: '📈' },
+  [Phase.RENATO_ASYMPTOTES]: { label: 'שלב 3 מתוך 4 — אסימפטוטות', progress: 56, icon: '📈' },
+  [Phase.RENATO_INTERCEPTS]: { label: 'שלב 4 מתוך 4 — חיתוך עם הצירים', progress: 69, icon: '📈' },
+  [Phase.RENATO_GRAPH]: { label: 'פתרון מסכם — שרטוט הפונקציה', progress: 83, icon: '✏️' },
+  [Phase.TRANSFER_EXAM]: { label: 'בוחן העברה', progress: 92, icon: '📝' },
+  [Phase.COMPLETION]: { label: 'סיום', progress: 100, icon: '✅' },
+  [Phase.DASHBOARD]: { label: 'לוח בקרה', progress: 100, icon: '📋' },
+};
+</file>
+
+<file path="src/hooks/usePhaseNavigation.js">
+// ============================================================
+// src/hooks/usePhaseNavigation.js
+// Orchestration: every phase transition is logged.
+// ============================================================
+
+import { useCallback, useMemo } from 'react';
+import { usePhaseContext } from '../context/PhaseContext';
+import { useLogContext } from '../context/LogContext';
+import { useSessionContext } from '../context/SessionContext';
+import { LogActionType, Phase } from '../core/types/enums';
+
+export function usePhaseNavigation() {
+  const { currentPhase, phaseHistory, navigateTo, navigateNext } =
+    usePhaseContext();
+  const { addLog } = useLogContext();
+  const { session, endLearning } = useSessionContext();
+
+  const goTo = useCallback(
+    (phase) => navigateTo(phase),
+    [navigateTo],
+  );
+
+  const goNext = useCallback(() => navigateNext(), [navigateNext]);
+
+  const goToTransferAssessment = useCallback(
+    ({ reason = 'completed' } = {}) => {
+      const endedAt = session.learningEndedAt || Date.now();
+      if (!session.learningEndedAt) {
+        endLearning(endedAt);
+        addLog(LogActionType.LEARNING_COMPLETE, {
+          startedAt: session.learningStartedAt,
+          endedAt,
+          durationSeconds: session.learningStartedAt
+            ? Math.max(0, Math.round((endedAt - session.learningStartedAt) / 1000))
+            : null,
+          reason,
+          studentId: session.studentId,
+          sessionId: session.sessionId,
+          activityPath: session.activityPath,
+        });
+      }
+      goTo(Phase.TRANSFER_EXAM);
+    },
+    [
+      addLog,
+      endLearning,
+      goTo,
+      session.activityPath,
+      session.learningEndedAt,
+      session.learningStartedAt,
+      session.sessionId,
+      session.studentId,
+    ],
+  );
+
+  const shortcuts = useMemo(
+    () => ({
+      goToLogin: () => goTo(Phase.LOGIN),
+      goToPreAssessment: () => goTo(Phase.PRE_ASSESSMENT),
+      goToProblem: () => goTo(Phase.PROBLEM),
+      goToSolving: () => goTo(Phase.SOLVING),
+      goToDifficulty: () => goTo(Phase.DIFFICULTY),
+      goToAnalog: () => goTo(Phase.ANALOG),
+      goToReturn: () => goTo(Phase.RETURN),
+      goToTransfer: () => goTo(Phase.TRANSFER),
+      goToEffort: () => goTo(Phase.EFFORT),
+      goToRenato: () => goTo(Phase.RENATO),
+      goToRenatoAsymptotes: () => goTo(Phase.RENATO_ASYMPTOTES),
+      goToRenatoIntercepts: () => goTo(Phase.RENATO_INTERCEPTS),
+      goToRenatoExtrema: () => goTo(Phase.RENATO_EXTREMA),
+      goToRenatoGraph: () => goTo(Phase.RENATO_GRAPH),
+      goToTransferAssessment,
+      goToCompletion: () => goTo(Phase.COMPLETION),
+      goToDashboard: () => goTo(Phase.DASHBOARD),
+    }),
+    [goTo, goToTransferAssessment],
+  );
+
+  return { currentPhase, phaseHistory, goTo, goNext, ...shortcuts };
+}
+</file>
+
+<file path="src/app/App.jsx">
+import AppProviders from '../context/AppProviders';
+import AppErrorBoundary from '../components/system/AppErrorBoundary';
+import AppRouter from './AppRouter';
+
+export default function App() {
+  return (
+    <AppErrorBoundary>
+      <AppProviders>
+        <AppRouter />
+      </AppProviders>
+    </AppErrorBoundary>
+  );
+}
+</file>
+
+<file path="src/components/layout/AppHeader.jsx">
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useSessionContext } from '../../context/SessionContext';
+import { usePhaseContext } from '../../context/PhaseContext';
+import { PHASE_CONFIG } from '../../core/constants/phases';
+import { PRE_ASSESSMENT_COMPLETION_PATH } from '../../core/constants/routes';
+import { Mode, Phase } from '../../core/types/enums';
+import { STUDY_DURATION_SECONDS } from '../../core/constants/study';
+import { formatTime } from '../../core/utils/timeFormatter';
+import AppBadge from '../ui/AppBadge';
+import Chip from '@mui/material/Chip';
+
+function StudyTimer({ startedAt }) {
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    setNow(Date.now());
+    const timerId = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timerId);
+  }, [startedAt]);
+
+  const elapsedSeconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const seconds = Math.max(0, STUDY_DURATION_SECONDS - elapsedSeconds);
+
+  return (
+    <Chip
+      className="timer"
+      size="small"
+      aria-label="זמן נותר"
+      label={formatTime(seconds)}
+    />
+  );
+}
+
+export default function AppHeader() {
+  const { session } = useSessionContext();
+  const { currentPhase } = usePhaseContext();
+  const { pathname } = useLocation();
+
+  if (
+    pathname.startsWith('/first-exam') ||
+    pathname === PRE_ASSESSMENT_COMPLETION_PATH ||
+    currentPhase === Phase.LOGIN ||
+    currentPhase === Phase.DASHBOARD
+  ) {
+    return null;
+  }
+
+  const phaseConfig = PHASE_CONFIG[currentPhase];
+
+  return (
+    <header className="app-header">
+      <h1 className="app-brand">
+        <span className="app-brand-mark" aria-hidden="true">B</span>
+        <span>Burrito</span>
+      </h1>
+      <div className="header-info">
+        <AppBadge>{session.studentId}</AppBadge>
+        <AppBadge className="badge badge-renato">
+          מסלול רנאטו — חשיבה חישובית
+        </AppBadge>
+        <AppBadge>
+          {phaseConfig?.icon} {phaseConfig?.label}
+        </AppBadge>
+        {session.mode === Mode.STUDENT && session.learningStartedAt && !session.learningEndedAt && (
+          <StudyTimer startedAt={session.learningStartedAt} />
+        )}
+      </div>
+    </header>
+  );
+}
+</file>
+
+<file path="src/components/screens/PreAssessmentScreen.jsx">
+import { useEffect, useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useSessionContext } from '../../context/SessionContext';
+import { useLogContext } from '../../context/LogContext';
+import { useNotification } from '../../context/NotificationContext';
+import { useLogger } from '../../hooks/useLogger';
+import { LogActionType } from '../../core/types/enums';
+import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
+import {
+  FIRST_EXAM_ONLY_PATHS,
+  PHASE_PATHS,
+  PRE_ASSESSMENT_COMPLETION_PATH,
+} from '../../core/constants/routes';
+import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
+import { generateLogId } from '../../core/utils/idGenerator';
+import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
+import LearningScreen from '../layout/LearningScreen';
+import ScreenCard from '../layout/ScreenCard';
+
+export default function PreAssessmentScreen() {
+  const {
+    session,
+    updateGraphWork,
+    updateRenatoWork,
+    markPreAssessmentSubmitted,
+    saveSessionNow,
+  } = useSessionContext();
+  const { logs } = useLogContext();
+  const { log, logAndSync } = useLogger();
+  const { show } = useNotification();
+  const navigate = useNavigate();
+  const graphWork = session.graphWork;
+  const workspace = session.renatoWork.workspace;
+  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionEventIdRef = useRef(null);
+
+  useEffect(() => {
+    const alreadyLogged = logs.some(
+      (entry) =>
+        entry.actionType === LogActionType.PRE_ASSESSMENT_START &&
+        entry.data?.sessionId === session.sessionId,
+    );
+    if (!alreadyLogged) {
+      log(LogActionType.PRE_ASSESSMENT_START, {
+        functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+      });
+    }
+  }, [logs, log, session.sessionId]);
+
+  const handleWorkspaceChange = (patch) => {
+    updateRenatoWork({ workspace: { ...workspace, ...patch } });
+  };
+
+  const handleWorkspaceBlur = () => log(LogActionType.EDIT, {
+    field: 'preAssessment.workspace',
+    value: workspace,
+  });
+
+  const handleGraphUpdate = (patch) => {
+    updateGraphWork(patch);
+    log(LogActionType.EDIT, { field: 'preAssessment.graph', ...patch });
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmittingRef.current) return;
+    const hasDraft = workspace.boxes.some((box) => box.text.trim());
+    if (!hasDraft) {
+      show('נא לכתוב טיוטה לפני הגשת הבוחן.', '⚠️');
+      return;
+    }
+    if (session.preAssessmentSubmittedAt || submitted) {
+      show('הבוחן המקדים כבר הוגש בסשן הזה.', 'ℹ️');
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    const submittedAt = Date.now();
+    if (!submissionEventIdRef.current) {
+      submissionEventIdRef.current = generateLogId();
+    }
+
+    try {
+      await logAndSync(
+        LogActionType.PRE_ASSESSMENT_SUBMIT,
+        {
+          schemaVersion: 2,
+          submittedAt,
+          functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+          assessment: { draft: workspace.text },
+          graph: graphWork,
+          workspace,
+        },
+        null,
+        submissionEventIdRef.current,
+      );
+      markPreAssessmentSubmitted(submittedAt);
+      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
+      navigate(PRE_ASSESSMENT_COMPLETION_PATH, { replace: true });
+    } catch (error) {
+      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
+  if (session.assessmentOnly) {
+    const destination = submitted
+      ? FIRST_EXAM_ONLY_PATHS.COMPLETION
+      : FIRST_EXAM_ONLY_PATHS.EXAM;
+    return <Navigate to={destination} replace />;
+  }
+
+  return (
+    <FunctionSketchAssessmentView
+      eyebrow="בחינה עצמאית"
+      title="בוחן מקדים"
+      description="כתבו טיוטה בדרך שנוחה לכם ושרטטו את הפונקציה. לאחר ההגשה יוצג מסך סיום; בשלב זה לא יתחיל מסלול למידה."
+      assessmentFunction={PRE_ASSESSMENT_FUNCTION}
+      functionAriaLabel="פונקציית הבוחן המקדים"
+      workspace={workspace}
+      graphWork={graphWork}
+      onWorkspaceChange={handleWorkspaceChange}
+      onWorkspaceBlur={handleWorkspaceBlur}
+      onGraphUpdate={handleGraphUpdate}
+      onSubmit={handleSubmit}
+      submitDisabled={isSubmitting}
+      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבוחן'}
+    />
+  );
+}
+
+export function PreAssessmentCompletionScreen() {
+  const { session } = useSessionContext();
+  const { logs } = useLogContext();
+  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
+
+  if (!session.isActive) {
+    return <Navigate to={PHASE_PATHS.LOGIN} replace />;
+  }
+  if (session.assessmentOnly) {
+    const destination = submitted
+      ? FIRST_EXAM_ONLY_PATHS.COMPLETION
+      : FIRST_EXAM_ONLY_PATHS.LOGIN;
+    return <Navigate to={destination} replace />;
+  }
+  if (!submitted) {
+    return <Navigate to={PHASE_PATHS.PRE_ASSESSMENT} replace />;
+  }
+
+  return (
+    <LearningScreen className="completion-screen">
+      <ScreenCard className="completion-card">
+        <div className="completion-icon" aria-hidden="true">✅</div>
+        <h2>הבוחן הוגש</h2>
+        <p className="completion-message">
+          הטיוטה והשרטוט נשמרו בהצלחה.
+          <br />
+          הפעילות הסתיימה בשלב זה.
+        </p>
+        <p>קוד תלמיד/ה: {session.studentId}</p>
+      </ScreenCard>
+    </LearningScreen>
+  );
+}
+</file>
+
+<file path="src/components/screens/ResearcherDashboard.jsx">
+import { useMemo, useState } from 'react';
+import { useSessionContext } from '../../context/SessionContext';
+import { useLogContext } from '../../context/LogContext';
+import { useNotification } from '../../context/NotificationContext';
+import { useLogExport } from '../../hooks/useLogExport';
+import { computeLearningDurations, computeSessionSummary } from '../../services/LogAnalyticsService';
+import { LogActionType } from '../../core/types/enums';
+import { formatTime } from '../../core/utils/timeFormatter';
+import {
+  getLegacyMigrationStatus,
+  migrateLegacyData,
+} from '../../services/LegacyDataMigration';
+import ResearcherDashboardView from '../researcher/ResearcherDashboardView';
+
+const TABS = [
+  { id: 'log', label: 'לוג מלא' },
+  { id: 'timeline', label: 'ציר זמן' },
+  { id: 'scoring', label: 'ניקוד בוחנים' },
+];
+
+export default function ResearcherDashboard() {
+  const { session, logout } = useSessionContext();
+  const { logs, isLoading: logsLoading } = useLogContext();
+  const { show } = useNotification();
+  const { exportJSON, exportCSV, exportAssessmentScoresCSV } = useLogExport();
+  const [activeTab, setActiveTab] = useState('log');
+  const [migrationStatus, setMigrationStatus] = useState(getLegacyMigrationStatus);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const summary = useMemo(() => computeSessionSummary(logs), [logs]);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      show(`לא ניתן להתנתק: ${error.message}`, '⚠️', 6000);
+    }
+  };
+
+  const handleImportLegacyData = async () => {
+    if (!window.confirm(
+      'לייבא את הסשן והלוגים המקומיים למסד הנתונים? המידע המקומי יישאר בדפדפן כגיבוי.',
+    )) return;
+    setIsImporting(true);
+    try {
+      const result = await migrateLegacyData();
+      setMigrationStatus(getLegacyMigrationStatus());
+      show(
+        `הייבוא הסתיים: ${result.importedEvents} אירועים ו-${result.importedSessions} סשנים.`,
+        '✅',
+        6000,
+      );
+    } catch (error) {
+      show(`ייבוא הנתונים נכשל: ${error.message}`, '⚠️', 6000);
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const participantCount = new Set(
+    logs
+      .filter((entry) => entry.actionType === LogActionType.ACTIVITY_START && entry.data?.mode === 'student')
+      .map((entry) => entry.data.sessionId)
+      .filter(Boolean),
+  ).size;
+  const learningSeconds = computeLearningDurations(logs).reduce(
+    (total, duration) => total + duration.seconds,
+    0,
+  );
+  const stats = [
+    { label: 'משתתפים', value: participantCount },
+    { label: 'זמן למידה מצטבר', value: formatTime(learningSeconds) },
+    { label: 'סה"כ פעולות', value: summary.totalActions },
+    { label: 'משך כולל', value: formatTime(summary.totalDurationSeconds) },
+  ];
+
+  return (
+    <ResearcherDashboardView
+      studentId={session.studentId}
+      stats={stats}
+      logs={logs}
+      activeTab={activeTab}
+      tabs={TABS}
+      onTabChange={setActiveTab}
+      onExportJSON={exportJSON}
+      onExportCSV={exportCSV}
+      onExportAssessmentScores={exportAssessmentScoresCSV}
+      onLogout={handleLogout}
+      onImportLegacyData={handleImportLegacyData}
+      migrationStatus={migrationStatus}
+      isImporting={isImporting}
+      logsLoading={logsLoading}
+    />
+  );
 }
 </file>
 
@@ -8025,7 +8495,7 @@ function AccordionMathBox({
     updateFieldText(textSegment.id, 'value', insertedText, options);
   };
 
-  const handleInsertFraction = ({ useSourceOnly = false, quotientRule = false } = {}) => {
+  const handleInsertFraction = ({ useSourceOnly = false } = {}) => {
     const activeField = activeFieldRef.current;
     const activeSegment = activeField
       ? segments.find((segment) => segment.id === activeField.segmentId)
@@ -8047,25 +8517,17 @@ function AccordionMathBox({
       ? textElement.selectionEnd
       : (hasActiveTextField ? activeField.end : start);
 
-    const selected = !useSourceOnly && !quotientRule && end > start
+    const selected = !useSourceOnly && end > start
       ? textValue.slice(start, end)
       : '';
 
-    let fraction;
-    if (quotientRule) {
-      const src = getFractionValues(defaultFraction);
-      const u = src.numerator || 'u';
-      const v = src.denominator || 'v';
-      fraction = createFractionSegment(`()·(${v}) − (${u})·()`, `(${v})²`);
-    } else {
-      const initial = useSourceOnly
-        ? getFractionValues(defaultFraction)
-        : lastFraction || getFractionValues(defaultFraction);
-      fraction = createFractionSegment(
-        selected || initial.numerator,
-        selected ? '' : initial.denominator,
-      );
-    }
+    const initial = useSourceOnly
+      ? getFractionValues(defaultFraction)
+      : lastFraction || getFractionValues(defaultFraction);
+    const fraction = createFractionSegment(
+      selected || initial.numerator,
+      selected ? '' : initial.denominator,
+    );
 
     const before = createTextSegment(textValue.slice(0, start));
     const after = createTextSegment(textValue.slice(end));
@@ -8081,7 +8543,7 @@ function AccordionMathBox({
     commitSegments(nextSegments, {
       segmentId: fraction.id,
       part: selected ? 'denominator' : 'numerator',
-      ...(quotientRule ? { caret: 1 } : selected ? {} : { selectAll: true }),
+      ...(selected ? {} : { selectAll: true }),
     });
   };
 
@@ -8417,19 +8879,6 @@ function AccordionMathBox({
               </button>
             )}
 
-            {hasSourceFraction && (
-              <button
-                type="button"
-                className="function-notebook-symbol-button is-template is-expression"
-                title="הכנסת תבנית כלל המנה לגזירה"
-                aria-label={`הוספת תבנית כלל המנה לתיבה ${displayName}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleInsertFraction({ quotientRule: true })}
-              >
-                כלל מנה
-              </button>
-            )}
-
             <button
               type="button"
               className="function-notebook-symbol-button is-math is-expression"
@@ -8452,7 +8901,7 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleUndo}
               >
-                ↶
+                ←
               </button>
               <button
                 type="button"
@@ -8463,7 +8912,7 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleRedo}
               >
-                ↷
+                →
               </button>
             </span>
           </div>
@@ -8937,476 +9386,6 @@ export default function FunctionNotebook({
         </p>
       )}
     </section>
-  );
-}
-</file>
-
-<file path="src/core/constants/phases.js">
-// ============================================================
-// src/core/constants/phases.js
-// ============================================================
-
-import { Phase } from '../types/enums';
-
-export const PHASE_CONFIG = {
-  [Phase.LOGIN]: { label: 'כניסה', progress: 0, icon: '🔑' },
-  [Phase.PRE_ASSESSMENT]: { label: 'בוחן מקדים', progress: 10, icon: '📝' },
-  [Phase.PROBLEM]: { label: 'שלב 1: הצגת הבעיה', progress: 10, icon: '📖' },
-  [Phase.SOLVING]: { label: 'שלב 2: פתרון', progress: 30, icon: '🧠' },
-  [Phase.DIFFICULTY]: { label: 'זיהוי קושי', progress: 45, icon: '🔎' },
-  [Phase.ANALOG]: { label: 'משימת תמיכה אנלוגית', progress: 55, icon: '🔄' },
-  [Phase.RETURN]: { label: 'חזרה לבעיה המקורית', progress: 70, icon: '🔁' },
-  [Phase.TRANSFER]: { label: 'משימת העברה', progress: 85, icon: '🚀' },
-  [Phase.EFFORT]: { label: 'דירוג מאמץ', progress: 93, icon: '📊' },
-  [Phase.RENATO]: { label: 'שלב 1 מתוך 4 — תחום ההגדרה', progress: 30, icon: '📈' },
-  [Phase.RENATO_EXTREMA]: { label: 'שלב 2 מתוך 4 — נקודות קיצון', progress: 43, icon: '📈' },
-  [Phase.RENATO_ASYMPTOTES]: { label: 'שלב 3 מתוך 4 — אסימפטוטות', progress: 56, icon: '📈' },
-  [Phase.RENATO_INTERCEPTS]: { label: 'שלב 4 מתוך 4 — חיתוך עם הצירים', progress: 69, icon: '📈' },
-  [Phase.RENATO_GRAPH]: { label: 'פתרון מסכם — שרטוט הפונקציה', progress: 83, icon: '✏️' },
-  [Phase.TRANSFER_EXAM]: { label: 'בוחן העברה', progress: 92, icon: '📝' },
-  [Phase.COMPLETION]: { label: 'סיום', progress: 100, icon: '✅' },
-  [Phase.DASHBOARD]: { label: 'לוח בקרה', progress: 100, icon: '📋' },
-};
-</file>
-
-<file path="src/hooks/usePhaseNavigation.js">
-// ============================================================
-// src/hooks/usePhaseNavigation.js
-// Orchestration: every phase transition is logged.
-// ============================================================
-
-import { useCallback, useMemo } from 'react';
-import { usePhaseContext } from '../context/PhaseContext';
-import { useLogContext } from '../context/LogContext';
-import { useSessionContext } from '../context/SessionContext';
-import { LogActionType, Phase } from '../core/types/enums';
-
-export function usePhaseNavigation() {
-  const { currentPhase, phaseHistory, navigateTo, navigateNext } =
-    usePhaseContext();
-  const { addLog } = useLogContext();
-  const { session, endLearning } = useSessionContext();
-
-  const goTo = useCallback(
-    (phase) => navigateTo(phase),
-    [navigateTo],
-  );
-
-  const goNext = useCallback(() => navigateNext(), [navigateNext]);
-
-  const goToTransferAssessment = useCallback(
-    ({ reason = 'completed' } = {}) => {
-      const endedAt = session.learningEndedAt || Date.now();
-      if (!session.learningEndedAt) {
-        endLearning(endedAt);
-        addLog(LogActionType.LEARNING_COMPLETE, {
-          startedAt: session.learningStartedAt,
-          endedAt,
-          durationSeconds: session.learningStartedAt
-            ? Math.max(0, Math.round((endedAt - session.learningStartedAt) / 1000))
-            : null,
-          reason,
-          studentId: session.studentId,
-          sessionId: session.sessionId,
-          activityPath: session.activityPath,
-        });
-      }
-      goTo(Phase.TRANSFER_EXAM);
-    },
-    [
-      addLog,
-      endLearning,
-      goTo,
-      session.activityPath,
-      session.learningEndedAt,
-      session.learningStartedAt,
-      session.sessionId,
-      session.studentId,
-    ],
-  );
-
-  const shortcuts = useMemo(
-    () => ({
-      goToLogin: () => goTo(Phase.LOGIN),
-      goToPreAssessment: () => goTo(Phase.PRE_ASSESSMENT),
-      goToProblem: () => goTo(Phase.PROBLEM),
-      goToSolving: () => goTo(Phase.SOLVING),
-      goToDifficulty: () => goTo(Phase.DIFFICULTY),
-      goToAnalog: () => goTo(Phase.ANALOG),
-      goToReturn: () => goTo(Phase.RETURN),
-      goToTransfer: () => goTo(Phase.TRANSFER),
-      goToEffort: () => goTo(Phase.EFFORT),
-      goToRenato: () => goTo(Phase.RENATO),
-      goToRenatoAsymptotes: () => goTo(Phase.RENATO_ASYMPTOTES),
-      goToRenatoIntercepts: () => goTo(Phase.RENATO_INTERCEPTS),
-      goToRenatoExtrema: () => goTo(Phase.RENATO_EXTREMA),
-      goToRenatoGraph: () => goTo(Phase.RENATO_GRAPH),
-      goToTransferAssessment,
-      goToCompletion: () => goTo(Phase.COMPLETION),
-      goToDashboard: () => goTo(Phase.DASHBOARD),
-    }),
-    [goTo, goToTransferAssessment],
-  );
-
-  return { currentPhase, phaseHistory, goTo, goNext, ...shortcuts };
-}
-</file>
-
-<file path="src/app/App.jsx">
-import AppProviders from '../context/AppProviders';
-import AppErrorBoundary from '../components/system/AppErrorBoundary';
-import AppRouter from './AppRouter';
-
-export default function App() {
-  return (
-    <AppErrorBoundary>
-      <AppProviders>
-        <AppRouter />
-      </AppProviders>
-    </AppErrorBoundary>
-  );
-}
-</file>
-
-<file path="src/components/layout/AppHeader.jsx">
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { useSessionContext } from '../../context/SessionContext';
-import { usePhaseContext } from '../../context/PhaseContext';
-import { PHASE_CONFIG } from '../../core/constants/phases';
-import { PRE_ASSESSMENT_COMPLETION_PATH } from '../../core/constants/routes';
-import { Mode, Phase } from '../../core/types/enums';
-import { STUDY_DURATION_SECONDS } from '../../core/constants/study';
-import { formatTime } from '../../core/utils/timeFormatter';
-import AppBadge from '../ui/AppBadge';
-import Chip from '@mui/material/Chip';
-
-function StudyTimer({ startedAt }) {
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    setNow(Date.now());
-    const timerId = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timerId);
-  }, [startedAt]);
-
-  const elapsedSeconds = Math.max(0, Math.floor((now - startedAt) / 1000));
-  const seconds = Math.max(0, STUDY_DURATION_SECONDS - elapsedSeconds);
-
-  return (
-    <Chip
-      className="timer"
-      size="small"
-      aria-label="זמן נותר"
-      label={formatTime(seconds)}
-    />
-  );
-}
-
-export default function AppHeader() {
-  const { session } = useSessionContext();
-  const { currentPhase } = usePhaseContext();
-  const { pathname } = useLocation();
-
-  if (
-    pathname.startsWith('/first-exam') ||
-    pathname === PRE_ASSESSMENT_COMPLETION_PATH ||
-    currentPhase === Phase.LOGIN ||
-    currentPhase === Phase.DASHBOARD
-  ) {
-    return null;
-  }
-
-  const phaseConfig = PHASE_CONFIG[currentPhase];
-
-  return (
-    <header className="app-header">
-      <h1 className="app-brand">
-        <span className="app-brand-mark" aria-hidden="true">B</span>
-        <span>Burrito</span>
-      </h1>
-      <div className="header-info">
-        <AppBadge>{session.studentId}</AppBadge>
-        <AppBadge className="badge badge-renato">
-          מסלול רנאטו — חשיבה חישובית
-        </AppBadge>
-        <AppBadge>
-          {phaseConfig?.icon} {phaseConfig?.label}
-        </AppBadge>
-        {session.mode === Mode.STUDENT && session.learningStartedAt && !session.learningEndedAt && (
-          <StudyTimer startedAt={session.learningStartedAt} />
-        )}
-      </div>
-    </header>
-  );
-}
-</file>
-
-<file path="src/components/screens/PreAssessmentScreen.jsx">
-import { useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
-import { useNotification } from '../../context/NotificationContext';
-import { useLogger } from '../../hooks/useLogger';
-import { LogActionType } from '../../core/types/enums';
-import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
-import {
-  FIRST_EXAM_ONLY_PATHS,
-  PHASE_PATHS,
-  PRE_ASSESSMENT_COMPLETION_PATH,
-} from '../../core/constants/routes';
-import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
-import { generateLogId } from '../../core/utils/idGenerator';
-import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
-import LearningScreen from '../layout/LearningScreen';
-import ScreenCard from '../layout/ScreenCard';
-
-export default function PreAssessmentScreen() {
-  const {
-    session,
-    updateGraphWork,
-    updateRenatoWork,
-    markPreAssessmentSubmitted,
-    saveSessionNow,
-  } = useSessionContext();
-  const { logs } = useLogContext();
-  const { log, logAndSync } = useLogger();
-  const { show } = useNotification();
-  const navigate = useNavigate();
-  const graphWork = session.graphWork;
-  const workspace = session.renatoWork.workspace;
-  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const isSubmittingRef = useRef(false);
-  const submissionEventIdRef = useRef(null);
-
-  useEffect(() => {
-    const alreadyLogged = logs.some(
-      (entry) =>
-        entry.actionType === LogActionType.PRE_ASSESSMENT_START &&
-        entry.data?.sessionId === session.sessionId,
-    );
-    if (!alreadyLogged) {
-      log(LogActionType.PRE_ASSESSMENT_START, {
-        functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-      });
-    }
-  }, [logs, log, session.sessionId]);
-
-  const handleWorkspaceChange = (patch) => {
-    updateRenatoWork({ workspace: { ...workspace, ...patch } });
-  };
-
-  const handleWorkspaceBlur = () => log(LogActionType.EDIT, {
-    field: 'preAssessment.workspace',
-    value: workspace,
-  });
-
-  const handleGraphUpdate = (patch) => {
-    updateGraphWork(patch);
-    log(LogActionType.EDIT, { field: 'preAssessment.graph', ...patch });
-  };
-
-  const handleSubmit = async () => {
-    if (isSubmittingRef.current) return;
-    const hasDraft = workspace.boxes.some((box) => box.text.trim());
-    if (!hasDraft) {
-      show('נא לכתוב טיוטה לפני הגשת הבוחן.', '⚠️');
-      return;
-    }
-    if (session.preAssessmentSubmittedAt || submitted) {
-      show('הבוחן המקדים כבר הוגש בסשן הזה.', 'ℹ️');
-      return;
-    }
-
-    isSubmittingRef.current = true;
-    setIsSubmitting(true);
-    const submittedAt = Date.now();
-    if (!submissionEventIdRef.current) {
-      submissionEventIdRef.current = generateLogId();
-    }
-
-    try {
-      await logAndSync(
-        LogActionType.PRE_ASSESSMENT_SUBMIT,
-        {
-          schemaVersion: 2,
-          submittedAt,
-          functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-          assessment: { draft: workspace.text },
-          graph: graphWork,
-          workspace,
-        },
-        null,
-        submissionEventIdRef.current,
-      );
-      markPreAssessmentSubmitted(submittedAt);
-      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
-      navigate(PRE_ASSESSMENT_COMPLETION_PATH, { replace: true });
-    } catch (error) {
-      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
-    } finally {
-      isSubmittingRef.current = false;
-      setIsSubmitting(false);
-    }
-  };
-
-  if (session.assessmentOnly) {
-    const destination = submitted
-      ? FIRST_EXAM_ONLY_PATHS.COMPLETION
-      : FIRST_EXAM_ONLY_PATHS.EXAM;
-    return <Navigate to={destination} replace />;
-  }
-
-  return (
-    <FunctionSketchAssessmentView
-      eyebrow="בחינה עצמאית"
-      title="בוחן מקדים"
-      description="כתבו טיוטה בדרך שנוחה לכם ושרטטו את הפונקציה. לאחר ההגשה יוצג מסך סיום; בשלב זה לא יתחיל מסלול למידה."
-      assessmentFunction={PRE_ASSESSMENT_FUNCTION}
-      functionAriaLabel="פונקציית הבוחן המקדים"
-      workspace={workspace}
-      graphWork={graphWork}
-      onWorkspaceChange={handleWorkspaceChange}
-      onWorkspaceBlur={handleWorkspaceBlur}
-      onGraphUpdate={handleGraphUpdate}
-      onSubmit={handleSubmit}
-      submitDisabled={isSubmitting}
-      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבוחן'}
-    />
-  );
-}
-
-export function PreAssessmentCompletionScreen() {
-  const { session } = useSessionContext();
-  const { logs } = useLogContext();
-  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
-
-  if (!session.isActive) {
-    return <Navigate to={PHASE_PATHS.LOGIN} replace />;
-  }
-  if (session.assessmentOnly) {
-    const destination = submitted
-      ? FIRST_EXAM_ONLY_PATHS.COMPLETION
-      : FIRST_EXAM_ONLY_PATHS.LOGIN;
-    return <Navigate to={destination} replace />;
-  }
-  if (!submitted) {
-    return <Navigate to={PHASE_PATHS.PRE_ASSESSMENT} replace />;
-  }
-
-  return (
-    <LearningScreen className="completion-screen">
-      <ScreenCard className="completion-card">
-        <div className="completion-icon" aria-hidden="true">✅</div>
-        <h2>הבוחן הוגש</h2>
-        <p className="completion-message">
-          הטיוטה והשרטוט נשמרו בהצלחה.
-          <br />
-          הפעילות הסתיימה בשלב זה.
-        </p>
-        <p>קוד תלמיד/ה: {session.studentId}</p>
-      </ScreenCard>
-    </LearningScreen>
-  );
-}
-</file>
-
-<file path="src/components/screens/ResearcherDashboard.jsx">
-import { useMemo, useState } from 'react';
-import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
-import { useNotification } from '../../context/NotificationContext';
-import { useLogExport } from '../../hooks/useLogExport';
-import { computeLearningDurations, computeSessionSummary } from '../../services/LogAnalyticsService';
-import { LogActionType } from '../../core/types/enums';
-import { formatTime } from '../../core/utils/timeFormatter';
-import {
-  getLegacyMigrationStatus,
-  migrateLegacyData,
-} from '../../services/LegacyDataMigration';
-import ResearcherDashboardView from '../researcher/ResearcherDashboardView';
-
-const TABS = [
-  { id: 'log', label: 'לוג מלא' },
-  { id: 'timeline', label: 'ציר זמן' },
-  { id: 'scoring', label: 'ניקוד בוחנים' },
-];
-
-export default function ResearcherDashboard() {
-  const { session, logout } = useSessionContext();
-  const { logs, isLoading: logsLoading } = useLogContext();
-  const { show } = useNotification();
-  const { exportJSON, exportCSV, exportAssessmentScoresCSV } = useLogExport();
-  const [activeTab, setActiveTab] = useState('log');
-  const [migrationStatus, setMigrationStatus] = useState(getLegacyMigrationStatus);
-  const [isImporting, setIsImporting] = useState(false);
-
-  const summary = useMemo(() => computeSessionSummary(logs), [logs]);
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } catch (error) {
-      show(`לא ניתן להתנתק: ${error.message}`, '⚠️', 6000);
-    }
-  };
-
-  const handleImportLegacyData = async () => {
-    if (!window.confirm(
-      'לייבא את הסשן והלוגים המקומיים למסד הנתונים? המידע המקומי יישאר בדפדפן כגיבוי.',
-    )) return;
-    setIsImporting(true);
-    try {
-      const result = await migrateLegacyData();
-      setMigrationStatus(getLegacyMigrationStatus());
-      show(
-        `הייבוא הסתיים: ${result.importedEvents} אירועים ו-${result.importedSessions} סשנים.`,
-        '✅',
-        6000,
-      );
-    } catch (error) {
-      show(`ייבוא הנתונים נכשל: ${error.message}`, '⚠️', 6000);
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const participantCount = new Set(
-    logs
-      .filter((entry) => entry.actionType === LogActionType.ACTIVITY_START && entry.data?.mode === 'student')
-      .map((entry) => entry.data.sessionId)
-      .filter(Boolean),
-  ).size;
-  const learningSeconds = computeLearningDurations(logs).reduce(
-    (total, duration) => total + duration.seconds,
-    0,
-  );
-  const stats = [
-    { label: 'משתתפים', value: participantCount },
-    { label: 'זמן למידה מצטבר', value: formatTime(learningSeconds) },
-    { label: 'סה"כ פעולות', value: summary.totalActions },
-    { label: 'משך כולל', value: formatTime(summary.totalDurationSeconds) },
-  ];
-
-  return (
-    <ResearcherDashboardView
-      studentId={session.studentId}
-      stats={stats}
-      logs={logs}
-      activeTab={activeTab}
-      tabs={TABS}
-      onTabChange={setActiveTab}
-      onExportJSON={exportJSON}
-      onExportCSV={exportCSV}
-      onExportAssessmentScores={exportAssessmentScoresCSV}
-      onLogout={handleLogout}
-      onImportLegacyData={handleImportLegacyData}
-      migrationStatus={migrationStatus}
-      isImporting={isImporting}
-      logsLoading={logsLoading}
-    />
   );
 }
 </file>
@@ -10552,11 +10531,20 @@ test('Casio notebook supports smart typing, quick fractions, named pages, and hi
   fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
     target: { value: 'נגזרת' },
   });
-  const derivative = await screen.findByRole('textbox', { name: 'נגזרת' });
-  fireEvent.click(screen.getByRole('button', { name: 'הוספת תבנית כלל המנה לתיבה נגזרת' }));
+  await screen.findByRole('textbox', { name: 'נגזרת' });
+  expect(screen.queryByRole('button', {
+    name: 'הוספת תבנית כלל המנה לתיבה נגזרת',
+  })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', {
+    name: 'ביטול פעולה אחרונה בתיבה נגזרת',
+  })).toHaveTextContent('←');
+  expect(screen.getByRole('button', {
+    name: 'שחזור פעולה בתיבה נגזרת',
+  })).toHaveTextContent('→');
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת פונקציית המקור לתיבה נגזרת' }));
   expect(screen.getByLabelText('מונה לתיבה נגזרת'))
-    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
-  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('(x² − 4x + 3)²');
+    .toHaveValue('x²');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('x² − 4x + 3');
 
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
     key: 'z',
@@ -10567,8 +10555,8 @@ test('Casio notebook supports smart typing, quick fractions, named pages, and hi
     key: 'y',
     ctrlKey: true,
   });
-  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
-    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+  expect(screen.getByLabelText('מונה לתיבה נגזרת')).toHaveValue('x²');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('x² − 4x + 3');
 });
 
 test('notebook pages collapse to a content preview and reopen independently', async () => {
@@ -11525,9 +11513,9 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     gap: 7px;
 }
 .renato-graph-color-picker {
-    display: flex;
+    display: grid;
+    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
     min-width: 0;
-    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     padding: 5px 8px;
@@ -11546,12 +11534,11 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-graph-color-button {
     display: inline-flex;
     min-height: 42px;
-    min-width: 68px;
-    flex: 1 1 auto;
+    min-width: 0;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 5px 8px;
+    padding: 5px;
     border: 1px solid #d5d0c4;
     border-radius: 9px;
     background: #f8f6ef;
@@ -11688,9 +11675,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .renato-function-expression { white-space: normal; }
     .renato-panel-heading { flex-direction: column; }
     .renato-panel-heading > .renato-secondary-button { width: 100%; }
-    .renato-graph-color-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-    .renato-graph-color-label { grid-column: 1 / -1; }
-    .renato-graph-color-button { min-width: 0; flex: initial; padding-inline: 5px; }
 }
 
 @media (max-width: 720px) {
@@ -12507,13 +12491,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     display: inline-flex;
     gap: 4px;
     margin-inline-start: 4px;
-    padding-inline-start: 6px;
-    border-inline-start: 1px solid var(--border);
-}
-.function-notebook-symbol-button.is-history {
-    min-width: 32px;
-    font-size: 1rem;
-    color: var(--text2);
 }
 .casio-editor-shell {
     display: flex;

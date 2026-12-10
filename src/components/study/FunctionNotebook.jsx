@@ -846,7 +846,9 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleUndo}
               >
-                ←
+                <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M19 12H5M12 5l-7 7 7 7" />
+                </svg>
               </button>
               <button
                 type="button"
@@ -857,7 +859,9 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleRedo}
               >
-                →
+                <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14m-7-7 7 7-7 7" />
+                </svg>
               </button>
             </span>
           </div>
@@ -949,7 +953,7 @@ function AccordionMathBox({
 
                   if (
                     (event.ctrlKey || event.metaKey || event.altKey)
-                    && event.key === '/'
+                    && (event.key === '/' || event.code === 'Slash')
                   ) {
                     event.preventDefault();
                     insertQuickFractionFromText(index, segment.value, start);
@@ -997,7 +1001,7 @@ function AccordionMathBox({
                       dir="auto"
                       rows={Math.max(4, segment.value.split('\n').length + 1)}
                       value={segment.value}
-                      placeholder="כתבו כאן את דרך הפתרון… (טיפ: Ctrl+/ או // לשבר מהיר, ^2 לחזקה)"
+                      placeholder="כתבו כאן את דרך הפתרון…"
                       onFocus={onFieldFocus}
                       onClick={onFieldFocus}
                       onKeyUp={onFieldFocus}
@@ -1186,10 +1190,10 @@ function AccordionMathBox({
           </div>
 
           <div className="casio-editor-hints" aria-hidden="true">
-            <span><kbd>Ctrl</kbd>+<kbd>/</kbd> או <kbd>//</kbd> שבר מהיר</span>
-            <span><kbd>^2</kbd> חזקה</span>
-            <span><kbd>!=</kbd> שונה</span>
-            <span><kbd>↑</kbd><kbd>↓</kbd> ניווט בשבר</span>
+            <span><bdi dir="ltr"><kbd>Ctrl</kbd>+<kbd>/</kbd></bdi> או <bdi dir="ltr"><kbd>//</kbd></bdi> שבר מהיר</span>
+            <span><bdi dir="ltr"><kbd>^2</kbd></bdi> חזקה</span>
+            <span><bdi dir="ltr"><kbd>!=</kbd></bdi> שונה</span>
+            <span><bdi dir="ltr"><kbd>↑</kbd><kbd>↓</kbd></bdi> ניווט בשבר</span>
           </div>
         </div>
       </div>

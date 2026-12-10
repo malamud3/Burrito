@@ -64,6 +64,13 @@ export function getRedirect({
   const expired = hasExpiredLearning(session, now);
   const learningPath = getPathForPhase(Phase.RENATO);
 
+  if (phase === Phase.LOGIN && session.isActive) {
+    if (session.mode === Mode.RESEARCHER) return getPathForPhase(Phase.DASHBOARD);
+    return hasPreAssessmentSubmission(logs, session.sessionId)
+      ? PRE_ASSESSMENT_COMPLETION_PATH
+      : getPathForPhase(Phase.PRE_ASSESSMENT);
+  }
+
   if (phase !== Phase.LOGIN && !session.isActive) return getPathForPhase(Phase.LOGIN);
   if (
     session.isActive &&

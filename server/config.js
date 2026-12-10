@@ -21,7 +21,8 @@ export function loadConfig(env = process.env) {
     throw new Error('SESSION_SECRET must contain at least 32 characters');
   }
 
-  const studentAccessCodes = splitList(env.STUDENT_ACCESS_CODES);
+  const studentAccessCodes = splitList(env.STUDENT_ACCESS_CODES)
+    .map((item) => item.toUpperCase());
   if (!studentAccessCodes.length) {
     throw new Error('STUDENT_ACCESS_CODES must contain at least one code');
   }

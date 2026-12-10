@@ -30,6 +30,20 @@
             font-size: 0.85rem;
             color: var(--text2);
         }
+        .header-logout-button {
+            min-height: 32px;
+            padding: 5px 10px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text2);
+            font: inherit;
+            cursor: pointer;
+        }
+        .header-logout-button:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
 
         .badge {
             padding: 4px 12px;
@@ -64,7 +78,7 @@
         .card p { color: var(--text2); margin-bottom: 8px; }
 
         /* ===== FORM ELEMENTS ===== */
-        textarea, input[type="text"], input[type="number"] {
+        textarea, input[type="text"], input[type="number"], input[type="password"] {
             width: 100%;
             background: var(--surface3);
             border: 1px solid var(--border);
@@ -238,10 +252,14 @@
             border: 1px solid var(--border);
             border-radius: var(--radius-sm);
             padding: 12px 16px;
+            padding-inline-end: 36px;
             color: var(--text);
             font-size: 0.95rem;
             font-family: inherit;
             appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23494840' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: left 12px center;
             cursor: pointer;
         }
 
@@ -440,7 +458,7 @@ h1, h2, h3, p { text-wrap: pretty; }
     border-radius: 99px;
 }
 
-textarea, input[type="text"], input[type="number"], select {
+textarea, input[type="text"], input[type="number"], input[type="password"], select {
     min-height: 44px;
     border: 1px solid #d5d0c4;
     border-radius: 10px;
@@ -550,7 +568,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .study-protocol-note { display: block; margin: 12px 0 20px; }
 
 .notification {
-    top: 22px;
+    top: 28px;
     padding: 13px 18px;
     border-color: #ded9cb;
     border-radius: 13px;
@@ -698,6 +716,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .login-form-eyebrow { margin-bottom: 4px; font-size: 0.78rem; }
 .login-subtitle { margin: 6px 0 22px; color: #5e5c54; text-align: start; }
+.login-field input[type="password"] { width: 100%; }
 .login-id-field { margin-bottom: 23px; }
 .login-id-field input {
     min-height: 52px;
@@ -867,8 +886,9 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-panel-heading > .renato-secondary-button { flex: 0 0 auto; }
 .renato-graph-controls { display: flex; flex-wrap: wrap; gap: 7px; }
 .renato-plot-steps {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
@@ -879,17 +899,20 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .renato-graph-drawing-actions {
     display: flex;
+    flex: 1 1 270px;
     min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: 7px;
 }
 .renato-graph-color-picker {
-    display: grid;
-    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+    display: flex;
+    flex: 1 1 270px;
+    flex-wrap: wrap;
     min-width: 0;
+    max-width: 100%;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     padding: 5px 8px;
     border: 1px solid #e3ded2;
     border-radius: 10px;
@@ -905,12 +928,13 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .renato-graph-color-button {
     display: inline-flex;
+    flex: 1 1 58px;
     min-height: 42px;
     min-width: 0;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 5px;
+    gap: 4px;
+    padding: 4px;
     border: 1px solid #d5d0c4;
     border-radius: 9px;
     background: #f8f6ef;
@@ -925,6 +949,15 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     background: #e6ede3;
     color: #334f39;
 }
+.renato-clear-confirmation {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.renato-clear-confirmation span { flex: 1 1 auto; }
 .renato-graph-color-button:focus-visible {
     outline: 3px solid rgba(85, 116, 94, 0.3);
     outline-offset: 2px;
@@ -1026,7 +1059,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-graph-panel { padding: clamp(18px, 2.5vw, 26px); }
 .renato-drawing-board { border-radius: 12px; }
 .renato-plot-steps { border-color: #e2ded3; background: #f4f1e8; }
-.renato-plot-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .renato-plot-steps > * { min-width: 0; }
 .renato-drawing-board { direction: ltr; cursor: default; }
 .renato-drawing-board.is-drawing { cursor: crosshair; touch-action: none; }
@@ -1052,7 +1084,8 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 @media (max-width: 720px) {
     .renato-function { align-items: flex-start; flex-direction: column; gap: 8px; }
     .renato-function-expression { flex-wrap: wrap; }
-    .renato-plot-steps { grid-template-columns: minmax(0, 1fr); }
+    .renato-graph-drawing-actions,
+    .renato-graph-color-picker { flex-basis: 100%; }
     .renato-graph-color-picker { width: 100%; }
 }
 .renato-step-actions {
@@ -1276,6 +1309,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .function-notebook-box-heading {
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
@@ -1283,11 +1317,11 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .function-notebook-name-field {
     display: grid;
-    flex: 1 1 260px;
+    flex: 1 1 180px;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
     gap: 0 10px;
-    min-width: min(230px, 100%);
+    min-width: 0;
     margin: 0;
     color: #68736a;
     font-size: 0.78rem;
@@ -1343,12 +1377,13 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .function-notebook-delete-confirm {
     display: flex;
-    flex: 0 1 auto;
+    flex: 1 1 100%;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    min-width: min(100%, 300px);
+    min-width: 0;
+    max-width: 100%;
     padding: 8px 10px;
     border: 1px solid #eed1ce;
     border-radius: 10px;
@@ -1570,7 +1605,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .sketch-notebook-column,
 .sketch-graph-column { min-width: 0; }
 .sketch-notebook-column .function-notebook { margin-top: 0; }
-.sketch-graph-column { position: sticky; top: 155px; }
+.sketch-graph-column { position: sticky; top: 16px; }
 .sketch-submit-bar {
     margin-top: 24px;
     padding-top: 18px;
@@ -1864,11 +1899,20 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     gap: 4px;
     margin-inline-start: 4px;
 }
+.function-notebook-history-icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
 .casio-editor-shell {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    min-height: 0;
+    min-height: 180px;
     overflow: hidden;
     border: 1.5px solid #d5d0c4;
     border-radius: 12px;
@@ -2121,6 +2165,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 
 .function-notebook-box-toolbar {
+    flex: 0 0 auto;
     padding: 8px 10px;
     margin-bottom: 8px;
     border: 1px solid #e2ded3;
@@ -2146,7 +2191,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .function-notebook-accordion-header {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
 }

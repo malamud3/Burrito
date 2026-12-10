@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSessionContext } from '../../context/SessionContext';
 import { usePhaseContext } from '../../context/PhaseContext';
+import { useNotification } from '../../context/NotificationContext';
 import { PHASE_CONFIG } from '../../core/constants/phases';
 import { PRE_ASSESSMENT_COMPLETION_PATH } from '../../core/constants/routes';
 import { Mode, Phase } from '../../core/types/enums';
@@ -33,9 +34,10 @@ function StudyTimer({ startedAt }) {
 }
 
 export default function AppHeader() {
-  const { session } = useSessionContext();
+  const { session, logout } = useSessionContext();
   const { currentPhase } = usePhaseContext();
   const { pathname } = useLocation();
+  const { show } = useNotification();
 
   if (
     pathname.startsWith('/first-exam') ||
@@ -47,6 +49,13 @@ export default function AppHeader() {
   }
 
   const phaseConfig = PHASE_CONFIG[currentPhase];
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      show(`לא ניתן להתנתק: ${error.message}`, '⚠️', 6000);
+    }
+  };
 
   return (
     <header className="app-header">
@@ -64,6 +73,15 @@ export default function AppHeader() {
         </AppBadge>
         {session.mode === Mode.STUDENT && session.learningStartedAt && !session.learningEndedAt && (
           <StudyTimer startedAt={session.learningStartedAt} />
+        )}
+        {session.isActive && (
+          <button
+            type="button"
+            className="header-logout-button"
+            onClick={handleLogout}
+          >
+            התנתקות
+          </button>
         )}
       </div>
     </header>

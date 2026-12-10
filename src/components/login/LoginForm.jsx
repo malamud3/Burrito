@@ -29,7 +29,9 @@ export default function LoginForm({
         <h2 id="login-form-title">מתחילים כאן</h2>
       </div>
       <p className="login-subtitle">
-        הזינו קוד כדי להתחיל את הבוחן המקדים.
+        {mode === Mode.STUDENT
+          ? 'הזינו קוד כדי להתחיל את הבוחן המקדים.'
+          : 'הזינו שם משתמש וסיסמה לפתיחת לוח הבקרה.'}
       </p>
 
       <SelectField

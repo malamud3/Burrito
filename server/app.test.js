@@ -143,8 +143,9 @@ describe('server API', () => {
     const login = await student
       .post('/api/auth/login')
       .set(apiHeaders)
-      .send({ role: 'student', code: 'R01' });
+      .send({ role: 'student', code: 'r01' });
     expect(login.status).toBe(201);
+    expect(repository.sessions.get(login.body.sessionId).participantCode).toBe('R01');
     const sessionId = login.body.sessionId;
     const forbiddenImport = await student
       .post('/api/researcher/import-local')

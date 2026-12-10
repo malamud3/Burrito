@@ -10,14 +10,26 @@ beforeEach(() => {
 test('student login starts the shared pre-assessment without path selection', async () => {
   render(<App />);
   await screen.findByRole('heading', { name: 'מתחילים כאן' });
+  expect(screen.getByText('הזינו קוד כדי להתחיל את הבוחן המקדים.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('כניסה בתור'), {
+    target: { value: 'researcher' },
+  });
+  expect(screen.getByText('הזינו שם משתמש וסיסמה לפתיחת לוח הבקרה.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('כניסה בתור'), {
+    target: { value: 'student' },
+  });
   fireEvent.change(screen.getByPlaceholderText('הכנס קוד משתתף/ת'), {
-    target: { value: 'R01' },
+    target: { value: 'r01' },
   });
   fireEvent.click(screen.getByRole('button', { name: /התחל\/י בוחן מקדים/ }));
 
   expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   expect(globalThis.__burritoTestApi.state.session.activityPath).toBe('renato');
+  expect(globalThis.__burritoTestApi.state.session.studentId).toBe('R01');
+  fireEvent.click(screen.getByRole('button', { name: 'התנתקות' }));
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
 });
 
 test('pre-assessment collects one draft and the graph, then ends without starting learning', async () => {
@@ -200,7 +212,6 @@ test('first-exam-only route submits the first assessment and ends without learni
   expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
   const graphBoard = screen.getByRole('img', { name: /לוח שרטוט הפונקציה/ });
   fireEvent.click(screen.getByRole('button', { name: 'רקע משובץ' }));
-  fireEvent.click(screen.getByRole('button', { name: '✏️ שרטוט ביד חופשית' }));
   expect(graphBoard).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'סיום שרטוט' })).toHaveAttribute(
     'aria-pressed',
@@ -561,10 +572,10 @@ test('Casio notebook supports smart typing, quick fractions, named pages, and hi
   })).not.toBeInTheDocument();
   expect(screen.getByRole('button', {
     name: 'ביטול פעולה אחרונה בתיבה נגזרת',
-  })).toHaveTextContent('←');
+  }).querySelector('svg')).toBeInTheDocument();
   expect(screen.getByRole('button', {
     name: 'שחזור פעולה בתיבה נגזרת',
-  })).toHaveTextContent('→');
+  }).querySelector('svg')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'הוספת פונקציית המקור לתיבה נגזרת' }));
   expect(screen.getByLabelText('מונה לתיבה נגזרת'))
     .toHaveValue('x²');

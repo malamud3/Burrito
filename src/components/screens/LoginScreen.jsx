@@ -28,7 +28,7 @@ export default function LoginScreen() {
     try {
       await login({
         mode,
-        studentId: studentId.trim(),
+        studentId: studentId.trim().toUpperCase(),
         username: username.trim(),
         password,
       });

@@ -32,7 +32,7 @@ export function FirstExamOnlyLoginScreen() {
   }
 
   const handleStart = async () => {
-    const participantId = studentId.trim();
+    const participantId = studentId.trim().toUpperCase();
     if (!participantId) {
       show('נא להזין קוד תלמיד/ה', '⚠️');
       return;

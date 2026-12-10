@@ -5,7 +5,7 @@ const GRAPH_HEIGHT = 420;
 const DEFAULT_STROKE_COLOR = 'rust';
 const GRAPH_STROKE_COLORS = [
   { id: 'rust', label: 'חום', value: '#b35d3d' },
-  { id: 'blue', label: 'כחול', value: '#315f9b' },
+  { id: 'blue', label: 'שחור', value: '#000000' },
   { id: 'green', label: 'ירוק', value: '#477653' },
 ];
 

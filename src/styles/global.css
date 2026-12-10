@@ -885,9 +885,9 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     gap: 7px;
 }
 .renato-graph-color-picker {
-    display: flex;
+    display: grid;
+    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
     min-width: 0;
-    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     padding: 5px 8px;
@@ -906,12 +906,11 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-graph-color-button {
     display: inline-flex;
     min-height: 42px;
-    min-width: 68px;
-    flex: 1 1 auto;
+    min-width: 0;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 5px 8px;
+    padding: 5px;
     border: 1px solid #d5d0c4;
     border-radius: 9px;
     background: #f8f6ef;
@@ -1048,9 +1047,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .renato-function-expression { white-space: normal; }
     .renato-panel-heading { flex-direction: column; }
     .renato-panel-heading > .renato-secondary-button { width: 100%; }
-    .renato-graph-color-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-    .renato-graph-color-label { grid-column: 1 / -1; }
-    .renato-graph-color-button { min-width: 0; flex: initial; padding-inline: 5px; }
 }
 
 @media (max-width: 720px) {

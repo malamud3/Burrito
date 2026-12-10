@@ -102,14 +102,14 @@ test('keeps the selected color on each stroke when the color changes', () => {
     name: 'האם מותר לחצות אסימפטוטה אופקית?',
   })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע כחול' }));
+  fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע שחור' }));
   drawStroke(graph, 30, 120);
   fireEvent.click(screen.getByRole('button', { name: 'בחירת צבע ירוק' }));
   drawStroke(graph, 180, 260);
 
   const strokes = graph.querySelectorAll('.renato-student-stroke');
   expect(strokes).toHaveLength(2);
-  expect(strokes[0]).toHaveStyle({ stroke: '#315f9b' });
+  expect(strokes[0]).toHaveStyle({ stroke: '#000000' });
   expect(strokes[1]).toHaveStyle({ stroke: '#477653' });
 });
 

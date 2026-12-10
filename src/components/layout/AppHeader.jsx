@@ -42,7 +42,7 @@ export default function AppHeader() {
   if (
     pathname.startsWith('/first-exam') ||
     pathname === PRE_ASSESSMENT_COMPLETION_PATH ||
-    currentPhase === Phase.LOGIN ||
+    pathname === '/login' ||
     currentPhase === Phase.DASHBOARD
   ) {
     return null;

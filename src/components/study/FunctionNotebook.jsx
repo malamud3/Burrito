@@ -279,7 +279,6 @@ function AccordionMathBox({
 
   const inputRefs = useRef(new Map());
   const activeFieldRef = useRef(null);
-  const resizeStartSizeRef = useRef(null);
   const historyRef = useRef({ past: [], future: [] });
 
   const setInputRef = (key, element) => {
@@ -631,28 +630,6 @@ function AccordionMathBox({
     return false;
   };
 
-  const rememberBoxSize = (event) => {
-    if (isCollapsed) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    resizeStartSizeRef.current = {
-      width: Math.round(bounds.width),
-      height: Math.round(bounds.height),
-    };
-  };
-
-  const saveBoxSizeAfterResize = (event) => {
-    const startSize = resizeStartSizeRef.current;
-    resizeStartSizeRef.current = null;
-    if (!startSize || isCollapsed) return;
-
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const width = Math.round(bounds.width);
-    const height = Math.round(bounds.height);
-    if (width === startSize.width && height === startSize.height) return;
-    if (width === box.width && height === box.height) return;
-    onUpdateBox({ width, height });
-  };
-
   const activeFraction = segments.find((segment) => (
     segment.id === activeFractionId && segment.type === 'fraction'
   ));
@@ -671,12 +648,10 @@ function AccordionMathBox({
       className={`function-notebook-box${isSelected ? ' is-selected' : ''}${isCollapsed ? ' is-collapsed' : ''}`}
       aria-label={displayName}
       onMouseDown={onSelect}
-      onPointerDown={rememberBoxSize}
-      onPointerUp={saveBoxSizeAfterResize}
-      onPointerCancel={() => { resizeStartSizeRef.current = null; }}
       style={{
-        width: box.width ? `${box.width}px` : '100%',
-        height: isCollapsed ? 'auto' : `${box.height}px`,
+        width: '100%',
+        height: 'auto',
+        minHeight: isCollapsed ? 0 : `${isDraftBox ? 520 : 420}px`,
       }}
     >
       <header className="function-notebook-box-heading function-notebook-accordion-header">

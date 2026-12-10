@@ -264,7 +264,7 @@ test('opening the first-exam URL without a session does not create orphan assess
   )).toBe(false);
 });
 
-test('Renato writing notebook shares its toolbar and manages box creation, resizing, and deletion', async () => {
+test('Renato writing notebook keeps fixed width and adjusts by text rows', async () => {
   globalThis.__burritoTestApi.authenticateStudent('R03', {
     isActive: true,
     studentId: 'R03',
@@ -332,32 +332,20 @@ test('Renato writing notebook shares its toolbar and manages box creation, resiz
     name: "הוספת סימן נגזרת h של x שווה (h'(x)=) לתיבה תיבה 1",
   })).toBeInTheDocument();
   const firstBoxCard = firstNumberedBox.closest('.function-notebook-box');
-  const makeBounds = (width, height) => ({
-    width,
-    height,
-    top: 0,
-    left: 0,
-    right: width,
-    bottom: height,
-    x: 0,
-    y: 0,
-    toJSON: () => ({}),
+  expect(firstBoxCard).toHaveStyle({
+    width: '100%',
+    height: 'auto',
+    minHeight: '420px',
   });
-  const boundsSpy = vi.spyOn(firstBoxCard, 'getBoundingClientRect');
-  boundsSpy.mockReturnValue(makeBounds(400, 360));
-  fireEvent.pointerDown(firstBoxCard);
-  boundsSpy.mockReturnValue(makeBounds(500, 400));
-  fireEvent.pointerUp(firstBoxCard);
-  await waitFor(() => {
-    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
-      .toMatchObject({ width: 500, height: 400 });
+  fireEvent.change(firstNumberedBox, {
+    target: { value: 'שורה 1\nשורה 2\nשורה 3\nשורה 4\nשורה 5' },
   });
-  boundsSpy.mockReturnValue(makeBounds(450, 400));
+  expect(firstNumberedBox).toHaveAttribute('rows', '6');
+  fireEvent.change(firstNumberedBox, { target: { value: 'x2' } });
+  expect(firstNumberedBox).toHaveAttribute('rows', '4');
   fireEvent.pointerDown(firstBoxCard);
   fireEvent.pointerUp(firstBoxCard);
-  expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
-    .toMatchObject({ width: 500, height: 400 });
-  boundsSpy.mockRestore();
+  expect(firstBoxCard).toHaveStyle({ width: '100%', height: 'auto' });
 
   fireEvent.change(firstNumberedBox, { target: { value: 'x2' } });
   act(() => firstNumberedBox.focus());
@@ -612,27 +600,11 @@ test('notebook pages collapse to a content preview and reopen independently', as
   fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
   const secondBox = screen.getByRole('textbox', { name: 'תיבה 1' });
   const secondCard = secondBox.closest('.function-notebook-box');
-  const makeBounds = (width, height) => ({
-    width,
-    height,
-    top: 0,
-    left: 0,
-    right: width,
-    bottom: height,
-    x: 0,
-    y: 0,
-    toJSON: () => ({}),
+  expect(secondCard).toHaveStyle({
+    width: '100%',
+    height: 'auto',
+    minHeight: '420px',
   });
-  const boundsSpy = vi.spyOn(secondCard, 'getBoundingClientRect');
-  boundsSpy.mockReturnValue(makeBounds(400, 360));
-  fireEvent.pointerDown(secondCard);
-  boundsSpy.mockReturnValue(makeBounds(400, 520));
-  fireEvent.pointerUp(secondCard);
-  await waitFor(() => {
-    expect(globalThis.__burritoTestApi.state.session.renatoWork.workspace.boxes[1])
-      .toMatchObject({ height: 520 });
-  });
-  boundsSpy.mockRestore();
 
   const collapseButton = screen.getByRole('button', { name: 'כיווץ טיוטה' });
   expect(collapseButton).toHaveAttribute('aria-expanded', 'true');

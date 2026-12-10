@@ -1295,8 +1295,8 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     max-width: min(100%, 960px);
     margin-inline: auto;
     padding: 14px;
-    overflow: auto;
-    resize: both;
+    overflow: visible;
+    resize: none;
     border: 1px solid #e2e5df;
     border-radius: 14px;
     background: #fff;
@@ -1927,9 +1927,9 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     box-shadow: 0 0 0 3px rgba(85, 116, 94, 0.14);
 }
 .casio-notebook-surface {
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     min-height: 0;
-    overflow-y: auto;
+    overflow: visible;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

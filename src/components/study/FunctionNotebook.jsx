@@ -440,7 +440,7 @@ function AccordionMathBox({
     updateFieldText(textSegment.id, 'value', insertedText, options);
   };
 
-  const handleInsertFraction = ({ useSourceOnly = false, quotientRule = false } = {}) => {
+  const handleInsertFraction = ({ useSourceOnly = false } = {}) => {
     const activeField = activeFieldRef.current;
     const activeSegment = activeField
       ? segments.find((segment) => segment.id === activeField.segmentId)
@@ -462,25 +462,17 @@ function AccordionMathBox({
       ? textElement.selectionEnd
       : (hasActiveTextField ? activeField.end : start);
 
-    const selected = !useSourceOnly && !quotientRule && end > start
+    const selected = !useSourceOnly && end > start
       ? textValue.slice(start, end)
       : '';
 
-    let fraction;
-    if (quotientRule) {
-      const src = getFractionValues(defaultFraction);
-      const u = src.numerator || 'u';
-      const v = src.denominator || 'v';
-      fraction = createFractionSegment(`()·(${v}) − (${u})·()`, `(${v})²`);
-    } else {
-      const initial = useSourceOnly
-        ? getFractionValues(defaultFraction)
-        : lastFraction || getFractionValues(defaultFraction);
-      fraction = createFractionSegment(
-        selected || initial.numerator,
-        selected ? '' : initial.denominator,
-      );
-    }
+    const initial = useSourceOnly
+      ? getFractionValues(defaultFraction)
+      : lastFraction || getFractionValues(defaultFraction);
+    const fraction = createFractionSegment(
+      selected || initial.numerator,
+      selected ? '' : initial.denominator,
+    );
 
     const before = createTextSegment(textValue.slice(0, start));
     const after = createTextSegment(textValue.slice(end));
@@ -496,7 +488,7 @@ function AccordionMathBox({
     commitSegments(nextSegments, {
       segmentId: fraction.id,
       part: selected ? 'denominator' : 'numerator',
-      ...(quotientRule ? { caret: 1 } : selected ? {} : { selectAll: true }),
+      ...(selected ? {} : { selectAll: true }),
     });
   };
 
@@ -832,19 +824,6 @@ function AccordionMathBox({
               </button>
             )}
 
-            {hasSourceFraction && (
-              <button
-                type="button"
-                className="function-notebook-symbol-button is-template is-expression"
-                title="הכנסת תבנית כלל המנה לגזירה"
-                aria-label={`הוספת תבנית כלל המנה לתיבה ${displayName}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleInsertFraction({ quotientRule: true })}
-              >
-                כלל מנה
-              </button>
-            )}
-
             <button
               type="button"
               className="function-notebook-symbol-button is-math is-expression"
@@ -867,7 +846,7 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleUndo}
               >
-                ↶
+                ←
               </button>
               <button
                 type="button"
@@ -878,7 +857,7 @@ function AccordionMathBox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={handleRedo}
               >
-                ↷
+                →
               </button>
             </span>
           </div>

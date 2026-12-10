@@ -1863,13 +1863,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     display: inline-flex;
     gap: 4px;
     margin-inline-start: 4px;
-    padding-inline-start: 6px;
-    border-inline-start: 1px solid var(--border);
-}
-.function-notebook-symbol-button.is-history {
-    min-width: 32px;
-    font-size: 1rem;
-    color: var(--text2);
 }
 .casio-editor-shell {
     display: flex;

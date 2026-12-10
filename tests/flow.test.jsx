@@ -555,11 +555,20 @@ test('Casio notebook supports smart typing, quick fractions, named pages, and hi
   fireEvent.change(screen.getByLabelText('שם התיבה תיבה 1 (לא חובה)'), {
     target: { value: 'נגזרת' },
   });
-  const derivative = await screen.findByRole('textbox', { name: 'נגזרת' });
-  fireEvent.click(screen.getByRole('button', { name: 'הוספת תבנית כלל המנה לתיבה נגזרת' }));
+  await screen.findByRole('textbox', { name: 'נגזרת' });
+  expect(screen.queryByRole('button', {
+    name: 'הוספת תבנית כלל המנה לתיבה נגזרת',
+  })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', {
+    name: 'ביטול פעולה אחרונה בתיבה נגזרת',
+  })).toHaveTextContent('←');
+  expect(screen.getByRole('button', {
+    name: 'שחזור פעולה בתיבה נגזרת',
+  })).toHaveTextContent('→');
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת פונקציית המקור לתיבה נגזרת' }));
   expect(screen.getByLabelText('מונה לתיבה נגזרת'))
-    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
-  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('(x² − 4x + 3)²');
+    .toHaveValue('x²');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('x² − 4x + 3');
 
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'נגזרת' }), {
     key: 'z',
@@ -570,8 +579,8 @@ test('Casio notebook supports smart typing, quick fractions, named pages, and hi
     key: 'y',
     ctrlKey: true,
   });
-  expect(screen.getByLabelText('מונה לתיבה נגזרת'))
-    .toHaveValue('()·(x² − 4x + 3) − (x²)·()');
+  expect(screen.getByLabelText('מונה לתיבה נגזרת')).toHaveValue('x²');
+  expect(screen.getByLabelText('מכנה לתיבה נגזרת')).toHaveValue('x² − 4x + 3');
 });
 
 test('notebook pages collapse to a content preview and reopen independently', async () => {

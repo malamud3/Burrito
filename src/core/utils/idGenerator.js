@@ -5,6 +5,7 @@
 let counter = 0;
 
 export function generateId(prefix = 'id') {
+  if (globalThis.crypto?.randomUUID) return `${prefix}_${globalThis.crypto.randomUUID()}`;
   counter += 1;
   return `${prefix}_${Date.now()}_${counter}`;
 }

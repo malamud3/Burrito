@@ -4,18 +4,17 @@ import { useSessionContext } from '../../context/SessionContext';
 import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useLogger } from '../../hooks/useLogger';
-import { LogActionType } from '../../core/types/enums';
+import { LogActionType, Phase } from '../../core/types/enums';
 import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import {
   FIRST_EXAM_ONLY_PATHS,
   PHASE_PATHS,
   PRE_ASSESSMENT_COMPLETION_PATH,
 } from '../../core/constants/routes';
-import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
+import { findPreAssessmentSubmission, hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
 import { generateLogId } from '../../core/utils/idGenerator';
 import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
-import LearningScreen from '../layout/LearningScreen';
-import ScreenCard from '../layout/ScreenCard';
+import ExamReceipt from '../assessment/ExamReceipt';
 
 export default function PreAssessmentScreen() {
   const {
@@ -116,11 +115,8 @@ export default function PreAssessmentScreen() {
 
   return (
     <FunctionSketchAssessmentView
-      eyebrow="בחינה עצמאית"
       title="בוחן מקדים"
-      description="כתבו טיוטה בדרך שנוחה לכם ושרטטו את הפונקציה. לאחר ההגשה יוצג מסך סיום; בשלב זה לא יתחיל מסלול למידה."
       assessmentFunction={PRE_ASSESSMENT_FUNCTION}
-      functionAriaLabel="פונקציית הבוחן המקדים"
       workspace={workspace}
       graphWork={graphWork}
       onWorkspaceChange={handleWorkspaceChange}
@@ -136,33 +132,20 @@ export default function PreAssessmentScreen() {
 export function PreAssessmentCompletionScreen() {
   const { session } = useSessionContext();
   const { logs } = useLogContext();
-  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
+  const submission = findPreAssessmentSubmission(logs, session.sessionId);
 
   if (!session.isActive) {
-    return <Navigate to={PHASE_PATHS.LOGIN} replace />;
+    return <Navigate to={PHASE_PATHS[Phase.LOGIN]} replace />;
   }
   if (session.assessmentOnly) {
-    const destination = submitted
+    const destination = submission
       ? FIRST_EXAM_ONLY_PATHS.COMPLETION
       : FIRST_EXAM_ONLY_PATHS.LOGIN;
     return <Navigate to={destination} replace />;
   }
-  if (!submitted) {
-    return <Navigate to={PHASE_PATHS.PRE_ASSESSMENT} replace />;
+  if (!submission) {
+    return <Navigate to={PHASE_PATHS[Phase.PRE_ASSESSMENT]} replace />;
   }
 
-  return (
-    <LearningScreen className="completion-screen">
-      <ScreenCard className="completion-card">
-        <div className="completion-icon" aria-hidden="true">✅</div>
-        <h2>הבוחן הוגש</h2>
-        <p className="completion-message">
-          הטיוטה והשרטוט נשמרו בהצלחה.
-          <br />
-          הפעילות הסתיימה בשלב זה.
-        </p>
-        <p>קוד תלמיד/ה: {session.studentId}</p>
-      </ScreenCard>
-    </LearningScreen>
-  );
+  return <ExamReceipt title="הבוחן הוגש" submission={submission} />;
 }

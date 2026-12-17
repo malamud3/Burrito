@@ -664,42 +664,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     font-size: 1.05rem;
     line-height: 1.85;
 }
-.login-feature-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-}
-.login-feature {
-    display: grid;
-    align-content: start;
-    gap: 5px;
-    min-width: 0;
-    padding: 10px 0;
-}
-.login-feature > span {
-    color: #55745e;
-    font-size: 0.74rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-.login-feature strong { color: var(--text); font-size: 0.84rem; line-height: 1.4; }
-.login-feature small { color: #5e5c54; font-size: 0.78rem; line-height: 1.55; }
-.login-session-note {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin: 20px 0 0;
-    color: var(--text2);
-    font-size: 0.82rem;
-}
-.login-session-note > span {
-    width: 7px;
-    height: 7px;
-    flex: 0 0 7px;
-    border-radius: 50%;
-    background: #8ba184;
-    box-shadow: 0 0 0 4px rgba(139, 161, 132, 0.15);
-}
 .login-card {
     width: 100%;
     max-width: none;
@@ -791,9 +755,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 @media (max-width: 880px) {
     .login-layout { grid-template-columns: minmax(0, 1fr) minmax(330px, 0.92fr); gap: 28px; }
     .login-story h1 { font-size: clamp(2.35rem, 5vw, 3.25rem); }
-    .login-feature-grid { grid-template-columns: minmax(0, 1fr); gap: 7px; }
-    .login-feature { grid-template-columns: 28px 1fr; align-items: baseline; padding: 10px 12px; }
-    .login-feature small { grid-column: 2; }
 }
 @media (max-width: 680px) {
     .login-screen { padding-block: 10px 24px; }
@@ -803,16 +764,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .login-story-kicker { margin-bottom: 7px; }
     .login-story h1 { font-size: clamp(2.2rem, 10vw, 3.2rem); }
     .login-story-description { margin: 12px 0 17px; font-size: 0.95rem; }
-    .login-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-    .login-feature { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 10px 9px; }
-    .login-feature small { grid-column: auto; font-size: 0.68rem; }
-    .login-session-note { margin-top: 13px; }
     .login-card { padding: 23px 20px; }
-}
-@media (max-width: 380px) {
-    .login-feature-grid { grid-template-columns: minmax(0, 1fr); }
-    .login-feature { grid-template-columns: 28px 1fr; align-items: baseline; }
-    .login-feature small { grid-column: 2; }
 }
 
     /* ===== RENATO FUNCTION-ANALYSIS WORKSHEET ===== */
@@ -1261,7 +1213,7 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     justify-content: space-between;
     gap: 20px;
 }
-.function-notebook-heading h4 {
+.function-notebook-heading h2 {
     margin: 0 0 5px;
     color: #29372d;
     font-size: 1.12rem;
@@ -1572,10 +1524,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     outline-offset: 2px;
 }
 
-.learning-screen:not(.dashboard-screen):not(.login-screen).sketch-assessment-screen {
-    width: min(100%, 1340px);
-    max-width: 1340px;
-}
 .assessment-intro-card.is-sticky {
     position: sticky;
     top: 10px;
@@ -1594,25 +1542,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     margin-bottom: 0;
     padding: 12px 20px;
 }
-.learning-screen .sketch-workspace-card { padding: clamp(16px, 2.2vw, 24px); }
-.sketch-split-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    align-items: start;
-    gap: 20px;
-    direction: rtl;
-}
-.sketch-notebook-column,
-.sketch-graph-column { min-width: 0; }
-.sketch-notebook-column .function-notebook { margin-top: 0; }
-.sketch-graph-column { position: sticky; top: 16px; }
-.sketch-submit-bar {
-    margin-top: 24px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-}
-.sketch-submit-bar .btn { min-width: 220px; min-height: 50px; font-size: 1rem; }
-
 .renato-board-stage { position: relative; }
 .renato-cursor-coords {
     position: absolute;
@@ -1635,8 +1564,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 
 @media (max-width: 1023px) {
-    .sketch-split-layout { grid-template-columns: minmax(0, 1fr); }
-    .sketch-graph-column { position: static; }
     .assessment-intro-card.is-sticky { position: static; }
 }
 
@@ -1966,10 +1893,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     max-width: 100%;
     min-width: 12px;
 }
-.casio-inline-wrap.is-multiline {
-    flex: 1 1 100%;
-    width: 100%;
-}
 .casio-inline-mirror,
 .function-notebook-box .casio-inline-textarea {
     grid-area: 1 / 1;
@@ -2276,3 +2199,66 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
     .function-notebook-accordion-header { gap: 6px; }
     .function-notebook-box-toolbar { padding: 6px; }
 }
+
+.research-report { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.research-report section { border-top: 1px solid var(--border); padding-top: 18px; }
+.research-report select { display: block; margin-top: 6px; max-width: 100%; }
+.research-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.research-actions h2 { margin-inline-end: auto; }
+.research-report small { display: block; color: var(--text2); overflow-wrap: anywhere; text-align: right; }
+.research-report summary { color: var(--primary); font-weight: 600; cursor: pointer; }
+.research-report .research-warning { padding: 10px; background: #fff2db; margin-top: 10px; overflow-wrap: anywhere; }
+.research-scroll { overflow-x: auto; margin: 14px 0; }
+.research-report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.research-report th, .research-report td { text-align: start; padding: 10px; border-bottom: 1px solid var(--border); }
+.research-report th { background: var(--surface2); white-space: nowrap; }
+.research-report td { max-width: 230px; overflow-wrap: anywhere; }
+
+@media print {
+    .dashboard-screen:has(.research-report) > :not(.card),
+    .research-report button, .research-report label, .notification { display: none !important; }
+    .dashboard-screen:has(.research-report) > .card { padding: 0; border: 0; box-shadow: none; }
+    .research-report { display: block; font-size: 10pt; }
+    .research-report .dashboard-grid { grid-template-columns: repeat(4, 1fr); margin-block: 12px; }
+    .research-report .stat-value { font-size: 14pt; }
+    .research-report .research-scroll { overflow: visible; }
+    .research-report th, .research-report td { white-space: normal; padding: 4px; font-size: 9pt; }
+    .research-report tr { break-inside: avoid; }
+    .research-report h3, .research-report summary { break-after: avoid; }
+}
+
+/* A single expression flows left to right. Prose lines follow their own writing direction. */
+.function-notebook-box[hidden] { display: none; }
+.notebook-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    gap: 3px;
+}
+.notebook-line .casio-inline-wrap:only-child { width: 100%; }
+.notebook-line .casio-inline-wrap:last-child { flex-grow: 1; }
+.notebook-line .casio-inline-wrap { min-width: 16px; }
+.notebook-line .casio-inline-textarea {
+    min-width: 100%;
+    width: 0;
+}
+.notebook-line input.casio-autogrow-input[type="text"] {
+    text-align: center;
+    padding: 2px 4px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.12rem;
+    height: 29px;
+    line-height: 1.25;
+}
+.notebook-line .casio-autogrow-mirror { font-size: 1.12rem; }
+.notebook-line .casio-autogrow-wrap { position: relative; grid-template-columns: minmax(0, 1fr); }
+.notebook-line .casio-autogrow-wrap input[type="text"] { position: absolute; inset: 0; width: 100%; }
+.notebook-line .casio-fraction-block { min-width: 0; max-width: calc(100% - 12px); margin-block: 12px 5px; }
+.notebook-line .casio-fraction-stack { min-width: 70px; max-width: 100%; }
+.notebook-line .casio-fraction-actions { top: -19px; }
+.notebook-line .casio-fraction-actions button { width: 23px; height: 23px; font-size: 14px; }
+.notebook-line .casio-slot.is-empty .casio-autogrow-input::placeholder { color: #687568; font: 14px Heebo, sans-serif; }
+.notebook-line .casio-slot:not(.is-empty) { border-color: transparent; background: transparent; }
+.notebook-line .casio-slot:focus-within { background: #fff; border-color: var(--primary); }

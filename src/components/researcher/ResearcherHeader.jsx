@@ -20,16 +20,16 @@ export default function ResearcherHeader({
         {migrationStatus === 'error' && (
           <span role="alert">לא ניתן לקרוא את הנתונים המקומיים; הם נשארו ללא שינוי.</span>
         )}
-        <ActionButton tone="outline" size="small" onClick={onExportJSON} disabled={logsLoading}>
+        <ActionButton tone="outline" size="small" data-button-id="export.logs_json" onClick={onExportJSON} disabled={logsLoading}>
           ⬇️ הורד לוגים
         </ActionButton>
-        <ActionButton tone="outline" size="small" onClick={onExportCSV} disabled={logsLoading}>
+        <ActionButton tone="outline" size="small" data-button-id="export.logs_csv" onClick={onExportCSV} disabled={logsLoading}>
           ⬇️ הורד CSV
         </ActionButton>
         <ActionButton
           tone="outline"
           size="small"
-          onClick={onExportAssessmentScores}
+          data-button-id="export.scores" onClick={onExportAssessmentScores}
           disabled={logsLoading}
         >
           ⬇️ הורד ציוני בוחנים
@@ -38,13 +38,13 @@ export default function ResearcherHeader({
           <ActionButton
             tone="outline"
             size="small"
-            onClick={onImportLegacyData}
+            data-button-id="import.legacy" onClick={onImportLegacyData}
             disabled={isImporting}
           >
             {isImporting ? 'מייבא נתונים...' : 'ייבוא נתונים מקומיים'}
           </ActionButton>
         )}
-        <ActionButton tone="outline" size="small" onClick={onLogout}>
+        <ActionButton tone="outline" size="small" data-button-id="logout" onClick={onLogout}>
           התנתקות
         </ActionButton>
       </div>

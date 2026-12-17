@@ -5,6 +5,7 @@
 
 import { NotificationProvider } from './NotificationContext';
 import { SessionProvider } from './SessionContext';
+import { ResearchProvider } from './ResearchContext';
 import { LogProvider } from './LogContext';
 import { PhaseProvider } from './PhaseContext';
 import { BrowserRouter } from 'react-router-dom';
@@ -17,7 +18,9 @@ export default function AppProviders({ children }) {
         <NotificationProvider>
           <SessionProvider>
             <LogProvider>
-              <PhaseProvider>{children}</PhaseProvider>
+              <ResearchProvider>
+                <PhaseProvider>{children}</PhaseProvider>
+              </ResearchProvider>
             </LogProvider>
           </SessionProvider>
         </NotificationProvider>

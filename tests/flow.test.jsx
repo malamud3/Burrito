@@ -630,3 +630,124 @@ test('notebook pages collapse to a content preview and reopen independently', as
   expect(secondCard.querySelector('.function-notebook-collapsed-preview'))
     .toHaveTextContent('ריקה');
 });
+
+test('student workspace keeps writing across graph changes and reports what was actually submitted', async () => {
+  globalThis.__burritoTestApi.authenticateStudent('R01');
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+  const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
+  const submit = screen.getByRole('button', { name: 'הגשת הבוחן' });
+  expect(submit).toBeDisabled();
+  fireEvent.change(draft, { target: { value: 'דרך הפתרון שלי' } });
+  expect(submit).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'רקע משובץ' }));
+  expect(screen.getByRole('button', { name: 'רקע חלק' })).toHaveAttribute('aria-pressed', 'false');
+  expect(draft).toHaveValue('דרך הפתרון שלי');
+  expect(screen.getByText('לוח השרטוט עדיין ריק.')).toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(await screen.findByText('המחברת התקבלה ללא שרטוט.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'סיום והתנתקות' }));
+  expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
+});
+
+test('autosave shows an error, protects unsaved work and confirms a successful retry', async () => {
+  const api = globalThis.__burritoTestApi;
+  api.authenticateStudent('R02');
+  const fetch = globalThis.fetch;
+  let rejectSave = true;
+  vi.stubGlobal('fetch', (url, options) => {
+    if (options.method === 'PUT' && rejectSave) return Promise.reject(new Error('offline'));
+    return fetch(url, options);
+  });
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+  const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
+  fireEvent.change(draft, { target: { value: 'לשמור את הפתרון' } });
+  expect(screen.getByText('שומר שינויים…')).toBeInTheDocument();
+  const retry = await screen.findByRole('button', { name: 'ניסיון נוסף' });
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+  rejectSave = false;
+  fireEvent.click(retry);
+  await waitFor(() => expect(document.querySelector('.exam-save')).toHaveTextContent('השינויים נשמרו'));
+  expect(api.state.session.renatoWork.workspace.text).toBe('לשמור את הפתרון');
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+});
+
+test('exam notebook keeps the given expression inline and continues on the correct Hebrew line', async () => {
+  const api = globalThis.__burritoTestApi;
+  api.authenticateStudent('R01');
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+  const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
+  act(() => draft.focus());
+  fireEvent.change(draft, { target: { value: 'הפונקציה הנתונה\nh(x)=' } });
+  draft.setSelectionRange(draft.value.length, draft.value.length);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת פונקציית המקור לתיבה טיוטה' }));
+
+  const numerator = screen.getByLabelText('מונה לתיבה טיוטה');
+  const denominator = screen.getByLabelText('מכנה לתיבה טיוטה');
+  expect(numerator).toHaveValue('x²');
+  expect(denominator).toHaveValue('x² − 8x + 15');
+  const row = numerator.closest('.notebook-line');
+  expect(row.querySelector('textarea')).toHaveValue('h(x)=');
+  expect(row.previousElementSibling.querySelector('textarea')).toHaveValue('הפונקציה הנתונה');
+  const after = row.querySelectorAll('textarea')[1];
+  expect(after).toHaveFocus();
+  fireEvent.change(after, { target: { value: ' + 1\nהסבר נוסף' } });
+  const last = screen.getByDisplayValue('הסבר נוסף');
+  expect(last).toHaveFocus();
+  last.setSelectionRange(0, 0);
+  fireEvent.keyDown(last, { key: 'Backspace' });
+  expect(after).toHaveValue(' + 1הסבר נוסף');
+  expect(after.selectionStart).toBe(4);
+  fireEvent.keyDown(after, { key: 'z', ctrlKey: true });
+  expect(screen.getByDisplayValue('הסבר נוסף')).toBeInTheDocument();
+  await waitFor(() => expect(api.state.session.renatoWork.workspace.text)
+    .toBe('הפונקציה הנתונה\nh(x)=(x²)/(x² − 8x + 15) + 1\nהסבר נוסף'));
+});
+
+test('exam pages have independent selection, blank fractions and undo history and submit together', async () => {
+  const api = globalThis.__burritoTestApi;
+  api.authenticateStudent('R01');
+  window.history.replaceState({}, '', '/pre-test');
+  render(<App />);
+  const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
+  act(() => draft.focus());
+  fireEvent.change(draft, { target: { value: 'x+1' } });
+  draft.setSelectionRange(1, 1);
+  fireEvent.select(draft);
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת דף כתיבה' }));
+  expect(screen.queryByRole('textbox', { name: 'טיוטה' })).toBeNull();
+  const name = screen.getByLabelText(/שם התיבה תיבה 1/);
+  expect(name).toHaveAttribute('placeholder', 'ללא שם');
+  fireEvent.change(name, { target: { value: 'המשך' } });
+  fireEvent.click(screen.getByRole('button', { name: 'הוספת שבר לתיבה המשך' }));
+  const numerator = screen.getByLabelText('מונה לתיבה המשך');
+  const denominator = screen.getByLabelText('מכנה לתיבה המשך');
+  expect(numerator).toHaveFocus();
+  expect(numerator).toHaveValue('');
+  expect(denominator).toHaveValue('');
+  fireEvent.change(numerator, { target: { value: 'a+1' } });
+  fireEvent.keyDown(numerator, { key: 'Enter' });
+  fireEvent.change(denominator, { target: { value: '(x+1)(x+2)' } });
+  fireEvent.click(screen.getByRole('button', { name: 'העלאת המכנה בריבוע לתיבה המשך' }));
+  expect(denominator).toHaveValue('((x+1)(x+2))²');
+  fireEvent.click(screen.getByRole('button', { name: '1 טיוטה' }));
+  expect(draft).toHaveFocus();
+  expect(draft.selectionStart).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: /הוספת סימן חזקה שנייה/ }));
+  expect(draft).toHaveValue('x²+1');
+  fireEvent.click(screen.getByRole('button', { name: '2 המשך' }));
+  expect(denominator).toHaveFocus();
+  fireEvent.keyDown(denominator, { key: 'z', ctrlKey: true });
+  expect(denominator).toHaveValue('(x+1)(x+2)');
+  fireEvent.keyDown(denominator, { key: 'y', ctrlKey: true });
+  expect(denominator).toHaveValue('((x+1)(x+2))²');
+  fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  await screen.findByRole('heading', { name: 'הבוחן הוגש' });
+  const submission = api.state.logs.find(entry => entry.actionType === 'pre_assessment_submit');
+  expect(submission.data.workspace.boxes).toMatchObject([
+    { label: 'טיוטה', text: 'x²+1' },
+    { name: 'המשך', text: '(a+1)/(((x+1)(x+2))²)' },
+  ]);
+});

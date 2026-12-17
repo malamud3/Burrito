@@ -21,7 +21,7 @@ export default function AssessmentQuestionForm({
   );
   const submitAction = (
     <ScreenActions centered>
-      <ActionButton onClick={onSubmit} disabled={submitDisabled}>
+      <ActionButton data-button-id="submit" onClick={onSubmit} disabled={submitDisabled}>
         {submitLabel}
       </ActionButton>
     </ScreenActions>

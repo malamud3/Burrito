@@ -31,6 +31,7 @@ export default function LogPanel({ logs }) {
     <div>
       {hiddenCount > 0 && (
         <button
+          data-button-id="logs.more"
           className="btn btn-outline btn-sm log-load-more"
           onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
         >

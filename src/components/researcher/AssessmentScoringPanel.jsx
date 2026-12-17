@@ -214,6 +214,7 @@ export default function AssessmentScoringPanel({ logs }) {
             <strong>סך הכול: {total}/{ASSESSMENT_SCORE_MAX}</strong>
             <button
               className="btn btn-primary"
+              data-button-id="score.save"
               onClick={handleSave}
               disabled={!complete || isSaving}
             >

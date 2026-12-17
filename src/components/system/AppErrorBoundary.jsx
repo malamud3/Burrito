@@ -38,7 +38,7 @@ export default class AppErrorBoundary extends React.Component {
               אפשר לנסות לטעון את סביבת הלמידה מחדש. הנתונים שנשמרו לפני התקלה
               אמורים להישאר בדפדפן.
             </Typography>
-            <Button className="btn btn-primary" onClick={this.handleReload} variant="contained">
+            <Button data-button-id="reload" className="btn btn-primary" onClick={this.handleReload} variant="contained">
               טעינה מחדש
             </Button>
           </Stack>

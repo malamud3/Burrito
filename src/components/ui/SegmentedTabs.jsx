@@ -6,6 +6,8 @@ export default function SegmentedTabs({ tabs, value, onChange, 'aria-label': ari
   return (
     <Tabs
       className="tabs"
+      variant="scrollable"
+      scrollButtons={false}
       value={value}
       onChange={(_, nextValue) => onChange(nextValue)}
       aria-label={ariaLabel}
@@ -13,6 +15,7 @@ export default function SegmentedTabs({ tabs, value, onChange, 'aria-label': ari
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
+          data-button-id={`tab.${tab.id}`}
           className={`tab ${value === tab.id ? 'active' : ''}`}
           value={tab.id}
           label={tab.label}

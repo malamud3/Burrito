@@ -13,7 +13,7 @@ import {
   useEffect,
 } from 'react';
 import { generateLogId } from '../core/utils/idGenerator';
-import { formatTimestamp } from '../core/utils/timeFormatter';
+import { researchTypes } from '../core/researchEvents';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useNotification } from './NotificationContext';
 import { useSessionContext } from './SessionContext';
@@ -32,56 +32,55 @@ const mergeLogs = (...collections) => {
   return [...entries.values()].sort((left, right) => left.timestamp - right.timestamp);
 };
 
-function readStoredPendingLogs() {
-  if (typeof window === 'undefined') return { entries: new Map(), error: null };
-  try {
-    const raw = window.localStorage.getItem(PENDING_LOGS_KEY);
-    if (!raw) return { entries: new Map(), error: null };
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return {
-        entries: new Map(),
-        error: new Error('Pending logs in local storage are not an array.'),
-      };
-    }
-    return {
-      entries: new Map(parsed.filter((item) => item?.id).map((item) => [item.id, item])),
-      error: null,
-    };
-  } catch (error) {
-    return { entries: new Map(), error };
-  }
-}
+// Each event gets its own key so another tab cannot overwrite the queue.
+const pendingKey = id => `${PENDING_LOGS_KEY}.${id}`;
 
-function writeStoredPendingLogs(entries) {
-  if (typeof window === 'undefined') return null;
+function readStoredPendingLogs() {
+  const entries = new Map();
+  let readError = null;
+  if (typeof window === 'undefined') return { entries };
   try {
-    const values = [...entries.values()];
-    if (values.length === 0) {
-      window.localStorage.removeItem(PENDING_LOGS_KEY);
-    } else {
-      window.localStorage.setItem(PENDING_LOGS_KEY, JSON.stringify(values));
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(pendingKey(''))) continue;
+      try {
+        const entry = JSON.parse(localStorage.getItem(key));
+        if (entry?.id) entries.set(entry.id, entry);
+      } catch (error) {
+        readError = error;
+      }
     }
-    return null;
+    const legacy = localStorage.getItem(PENDING_LOGS_KEY);
+    if (legacy) {
+      for (const entry of JSON.parse(legacy)) {
+        if (!entry?.id) continue;
+        entries.set(entry.id, entry);
+        localStorage.setItem(pendingKey(entry.id), JSON.stringify(entry));
+      }
+      localStorage.removeItem(PENDING_LOGS_KEY);
+    }
+    return { entries, error: readError };
   } catch (error) {
-    return error;
+    return { entries, error };
   }
 }
 
 function canSyncEntryForAuth(entry, auth, currentSessionId) {
   if (!auth) return false;
   if (auth.role === Mode.STUDENT) {
-    if (entry.actionType === LogActionType.ASSESSMENT_SCORE) return false;
+    if (entry.actionType === LogActionType.ASSESSMENT_SCORE || entry.data?.role === 'researcher') return false;
+    if (researchTypes.has(entry.actionType)) return entry.data?.session_id === currentSessionId;
     return !entry.data?.sessionId || entry.data.sessionId === currentSessionId;
   }
   if (auth.role === Mode.RESEARCHER) {
-    return entry.actionType === LogActionType.ASSESSMENT_SCORE;
+    return entry.actionType === LogActionType.ASSESSMENT_SCORE ||
+      (entry.actionType === 'button_click' && entry.data.role === 'researcher' &&
+        entry.data.user_id === auth.username);
   }
   return false;
 }
 
 function isPermanentClientError(error) {
-  return error instanceof ApiError && [400, 401, 403].includes(error.status);
+  return error instanceof ApiError && [400, 413].includes(error.status);
 }
 
 export function LogProvider({ children }) {
@@ -95,7 +94,7 @@ export function LogProvider({ children }) {
   const pendingLogs = useRef(initialQueueRef.current.entries);
   const retryDelayRef = useRef(BASE_RETRY_MS);
   const retryTimerRef = useRef(null);
-  const isFlushingRef = useRef(false);
+  const inFlight = useRef(new Map());
   const storageErrorShownRef = useRef(false);
   const { auth, session, isLoading: isSessionLoading } = useSessionContext();
   const { show } = useNotification();
@@ -103,17 +102,19 @@ export function LogProvider({ children }) {
   authRef.current = auth;
   sessionIdRef.current = session.sessionId;
 
-  const persistPendingLogs = useCallback(() => {
-    const error = writeStoredPendingLogs(pendingLogs.current);
-    if (error) {
+  const updatePending = useCallback((entry, pending) => {
+    if (pending) pendingLogs.current.set(entry.id, entry);
+    else pendingLogs.current.delete(entry.id);
+    try {
+      if (pending) localStorage.setItem(pendingKey(entry.id), JSON.stringify(entry));
+      else localStorage.removeItem(pendingKey(entry.id));
+      storageErrorShownRef.current = false;
+    } catch (error) {
       if (!storageErrorShownRef.current) {
         show(`לא ניתן לשמור את תור הלוגים במכשיר: ${error.message}`, '⚠️', 6000);
         storageErrorShownRef.current = true;
       }
-      return false;
     }
-    storageErrorShownRef.current = false;
-    return true;
   }, [show]);
 
   useEffect(() => {
@@ -123,7 +124,10 @@ export function LogProvider({ children }) {
   }, [show]);
 
   const commitEntryToState = useCallback((entry) => {
-    logsRef.current = mergeLogs(logsRef.current, [entry]);
+    const current = logsRef.current;
+    logsRef.current = !current.length || entry.timestamp > current[current.length - 1].timestamp
+      ? [...current, entry]
+      : mergeLogs(current, [entry]);
     setLogs(logsRef.current);
   }, []);
 
@@ -139,45 +143,39 @@ export function LogProvider({ children }) {
     }, delay);
   }, [show]);
 
-  const sendEntry = useCallback(async (entry) => {
-    await apiRequest('/logs', { method: 'POST', body: entry });
-    pendingLogs.current.delete(entry.id);
-    persistPendingLogs();
-    retryDelayRef.current = BASE_RETRY_MS;
-    return entry;
-  }, [persistPendingLogs]);
-
-  const flushPendingLogs = useCallback(async () => {
-    const currentAuth = authRef.current;
-    const currentSessionId = sessionIdRef.current;
-    if (!currentAuth || isFlushingRef.current) return;
-
-    const toSend = [...pendingLogs.current.values()].filter((entry) =>
-      canSyncEntryForAuth(entry, currentAuth, currentSessionId),
-    );
-    if (toSend.length === 0) return;
-
-    isFlushingRef.current = true;
-    try {
-      for (const entry of toSend) {
-        try {
-          await sendEntry(entry);
-        } catch (error) {
-          if (isPermanentClientError(error)) {
-            pendingLogs.current.delete(entry.id);
-            persistPendingLogs();
-            show(`השרת דחה אירוע לוג ולא יבוצע ניסיון נוסף: ${error.message}`, '⚠️', 6000);
-          } else {
-            show(`לא ניתן לשמור אירוע לוג בשרת; ניסיון חוזר יתבצע אוטומטית: ${error.message}`, '⚠️', 6000);
-            scheduleRetry(flushPendingLogs);
-            break;
-          }
-        }
+  const sendEntry = useCallback((entry) => {
+    if (inFlight.current.has(entry.id)) return inFlight.current.get(entry.id);
+    const request = apiRequest('/logs', {
+      method: 'POST',
+      body: entry,
+      keepalive: researchTypes.has(entry.actionType),
+    }).then(() => {
+      updatePending(entry, false);
+      retryDelayRef.current = BASE_RETRY_MS;
+    }).catch(error => {
+      if (isPermanentClientError(error)) {
+        updatePending(entry, false);
+        show(`השרת דחה אירוע לוג: ${error.message}`, '⚠️', 6000);
       }
-    } finally {
-      isFlushingRef.current = false;
+      throw error;
+    }).finally(() => inFlight.current.delete(entry.id));
+    inFlight.current.set(entry.id, request);
+    return request;
+  }, [updatePending, show]);
+
+  const flushPendingLogs = useCallback(async function flush({ required = false } = {}) {
+    for (const entry of [...pendingLogs.current.values()]) {
+      if (!pendingLogs.current.has(entry.id) ||
+          !canSyncEntryForAuth(entry, authRef.current, sessionIdRef.current)) continue;
+      try {
+        await sendEntry(entry);
+      } catch (error) {
+        if (!isPermanentClientError(error)) scheduleRetry(flush);
+        if (required) throw error;
+        if (!isPermanentClientError(error)) break;
+      }
     }
-  }, [persistPendingLogs, scheduleRetry, sendEntry, show]);
+  }, [scheduleRetry, sendEntry]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -223,7 +221,9 @@ export function LogProvider({ children }) {
         const localUnconfirmed = [...pendingLogs.current.values()].filter((entry) =>
           canSyncEntryForAuth(entry, auth, session.sessionId),
         );
-        logsRef.current = mergeLogs(remoteLogs, localUnconfirmed);
+        const recent = logsRef.current.filter(entry =>
+          canSyncEntryForAuth(entry, auth, session.sessionId));
+        logsRef.current = mergeLogs(recent, remoteLogs, localUnconfirmed);
         setLogs(logsRef.current);
         flushPendingLogs();
       })
@@ -238,10 +238,10 @@ export function LogProvider({ children }) {
     return () => { active = false; };
   }, [auth, session.sessionId, isSessionLoading, show, flushPendingLogs, scheduleRetry]);
 
-  const buildEntry = useCallback((actionType, data = {}, skill = null, eventId = null) => ({
+  const buildEntry = useCallback((actionType, data = {}, skill = null, eventId = null, timestamp = Date.now()) => ({
     id: eventId || generateLogId(),
-    timestamp: Date.now(),
-    isoTime: formatTimestamp(),
+    timestamp,
+    isoTime: new Date(timestamp).toISOString(),
     actionType,
     skill,
     data,
@@ -259,40 +259,35 @@ export function LogProvider({ children }) {
       return entry;
     }
 
+    if (authRef.current.role === Mode.STUDENT) await flushPendingLogs({ required: true });
     await apiRequest('/logs', { method: 'POST', body: entry });
     commitEntryToState(entry);
     return entry;
-  }, [buildEntry, commitEntryToState]);
+  }, [buildEntry, commitEntryToState, flushPendingLogs]);
 
-  const addLog = useCallback((actionType, data = {}, skill = null) => {
-    const entry = buildEntry(actionType, data, skill);
+  const addLog = useCallback((actionType, data = {}, skill = null, timestamp) => {
+    const entry = buildEntry(actionType, data, skill, null, timestamp);
     commitEntryToState(entry);
 
     if (canSyncEntryForAuth(entry, authRef.current, sessionIdRef.current)) {
-      pendingLogs.current.set(entry.id, entry);
-      persistPendingLogs();
+      updatePending(entry, true);
       sendEntry(entry).catch((error) => {
-        if (isPermanentClientError(error)) {
-          pendingLogs.current.delete(entry.id);
-          persistPendingLogs();
-          show(`השרת דחה אירוע לוג ולא יבוצע ניסיון נוסף: ${error.message}`, '⚠️', 6000);
-        } else {
+        if (!isPermanentClientError(error) && !retryTimerRef.current) {
           scheduleRetry(flushPendingLogs);
           show(`לא ניתן לשמור אירוע לוג בשרת; ניסיון חוזר יתבצע אוטומטית: ${error.message}`, '⚠️', 6000);
         }
       });
     }
     return entry;
-  }, [buildEntry, commitEntryToState, flushPendingLogs, persistPendingLogs, scheduleRetry, sendEntry, show]);
+  }, [buildEntry, commitEntryToState, flushPendingLogs, updatePending, scheduleRetry, sendEntry, show]);
 
   const getLogs = useCallback(() => logsRef.current, []);
 
   const clearLogs = useCallback(() => {
-    pendingLogs.current.clear();
-    persistPendingLogs();
+    pendingLogs.current.forEach(entry => updatePending(entry, false));
     logsRef.current = [];
     setLogs([]);
-  }, [persistPendingLogs]);
+  }, [updatePending]);
 
   const value = useMemo(
     () => ({

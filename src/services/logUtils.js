@@ -6,8 +6,13 @@
 /** Seconds between first and last log entry in the given list. */
 export function getTimeInTool(logs) {
   if (!logs || logs.length < 2) return 0;
-  const sorted = [...logs].sort((a, b) => a.timestamp - b.timestamp);
-  return (sorted[sorted.length - 1].timestamp - sorted[0].timestamp) / 1000;
+  let start = Infinity;
+  let end = -Infinity;
+  for (const { timestamp } of logs) {
+    start = Math.min(start, timestamp);
+    end = Math.max(end, timestamp);
+  }
+  return (end - start) / 1000;
 }
 
 export function countBy(array, key) {

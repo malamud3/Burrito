@@ -117,7 +117,7 @@ export default function RenatoScreen() {
       </div>
 
       <div className="renato-step-actions">
-        <button className="btn btn-primary" onClick={handleFinish}>
+        <button className="btn btn-primary" data-button-id="submit" onClick={handleFinish}>
           סיימתי את חקירת הפונקציה
         </button>
       </div>

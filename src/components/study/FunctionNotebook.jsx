@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useResearch } from '../../context/ResearchContext';
+import { notebookBox } from '../../services/researchTracker';
 import { generateId } from '../../core/utils/idGenerator';
+import { notebookRows, raiseExpression } from './notebookMath';
+import ExamKeyboard from './ExamKeyboard';
 
 const MATH_SYMBOL_GROUPS = [
   {
@@ -48,6 +52,7 @@ const MATH_SYMBOL_GROUPS = [
 const SMART_MATH_REPLACEMENTS = [
   ['^2', '²'],
   ['^3', '³'],
+  ['^4', '⁴'],
   ['!=', '≠'],
   ['->', '→'],
   ['<=', '≤'],
@@ -124,9 +129,12 @@ function getInsertion(value, insertedText, options = {}, selectionStart, selecti
   const end = selectionEnd ?? start;
   const selected = value.slice(start, end);
   let textToInsert = insertedText;
-  let caret = start + insertedText.length;
+  let caret = start + textToInsert.length;
 
-  if (Array.isArray(options.wrap)) {
+  if (options.functionCall && selected) {
+    textToInsert = insertedText.replace('(x)', () => `(${selected})`);
+    caret = start + textToInsert.length;
+  } else if (Array.isArray(options.wrap)) {
     const [prefix, suffix] = options.wrap;
     textToInsert = `${prefix}${selected}${suffix}`;
     caret = selected ? start + textToInsert.length : start + prefix.length;
@@ -181,7 +189,7 @@ function extractLeadingTerm(text) {
     }
   }
 
-  const match = trimmedRight.match(/([0-9a-zA-Z²³xXyY.']+)$/);
+  const match = trimmedRight.match(/([0-9a-zA-Z²³⁴.']+)$/);
   if (!match) return { prefix: text, term: '' };
   return {
     prefix: trimmedRight.slice(0, trimmedRight.length - match[1].length),
@@ -208,6 +216,7 @@ function AutoGrowSlot({
         dir="ltr"
         value={value}
         placeholder={placeholder}
+        size={1}
         className="casio-autogrow-input"
         autoComplete="off"
         spellCheck={false}
@@ -217,32 +226,18 @@ function AutoGrowSlot({
   );
 }
 
-function AutoGrowInlineTextarea({
-  inputRef,
-  value,
-  placeholder,
-  className = '',
-  ...props
-}) {
-  const isMultiline = value.includes('\n');
-  const mirrorText = value
-    ? (value.endsWith('\n') ? `${value}\u200b` : value)
-    : (placeholder || ' ');
-
+function AutoGrowInlineTextarea({ inputRef, value, ...props }) {
   return (
-    <span
-      className={`casio-inline-wrap${isMultiline ? ' is-multiline' : ''} ${className}`}
-      dir="auto"
-    >
+    <span className="casio-inline-wrap" dir="auto">
       <span className="casio-inline-mirror" aria-hidden="true">
-        {mirrorText}
+        {value || ' '}
       </span>
       <textarea
         ref={inputRef}
         rows={1}
         dir="auto"
         value={value}
-        placeholder={placeholder}
+        cols={1}
         className="casio-inline-textarea"
         {...props}
       />
@@ -254,6 +249,7 @@ function AccordionMathBox({
   box,
   isSelected,
   autoFocusOnMount,
+  paged,
   defaultFraction,
   lastFraction,
   onSelect,
@@ -262,6 +258,7 @@ function AccordionMathBox({
   onBlur,
 }) {
   const segments = ensureSegments(box);
+  const research = useResearch();
   const isDraftBox = box.label === 'טיוטה';
   const displayName = getDisplayName(box);
   const nameFieldId = `notebook-name-${box.id}`;
@@ -277,34 +274,76 @@ function AccordionMathBox({
   ));
   const [, setHistoryTick] = useState(0);
 
+  const surfaceRef = useRef(null);
   const inputRefs = useRef(new Map());
   const activeFieldRef = useRef(null);
   const historyRef = useRef({ past: [], future: [] });
+  const wasSelected = useRef(isSelected);
+
+  useEffect(() => {
+    if (!paged || !isSelected) return;
+    const keepFieldVisible = () => {
+      const field = document.activeElement;
+      if (surfaceRef.current?.contains(field)) {
+        field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    window.addEventListener('resize', keepFieldVisible);
+    return () => window.removeEventListener('resize', keepFieldVisible);
+  }, [paged, isSelected]);
+
+  useLayoutEffect(() => {
+    const switched = paged && isSelected && !wasSelected.current;
+    wasSelected.current = isSelected;
+    if (!isSelected) setIsConfirmingDelete(false);
+    if (!switched || isCollapsed) return;
+    const active = activeFieldRef.current;
+    const last = segments.at(-1);
+    setFocusTarget(active && segments.some(item => item.id === active.segmentId)
+      ? { segmentId: active.segmentId, part: active.part, caret: active.end }
+      : { segmentId: last.id, part: last.type === 'fraction' ? 'denominator' : 'value' });
+  }, [paged, isSelected, isCollapsed, segments]);
 
   const setInputRef = (key, element) => {
     if (element) inputRefs.current.set(key, element);
     else inputRefs.current.delete(key);
   };
 
+  // An inline text segment can span several visual rows. Store selections in
+  // segment coordinates so a toolbar action still inserts at the exact caret.
   const focusFieldByKey = (key, caretPosition = 'end', selectAll = false) => {
-    const element = inputRefs.current.get(key);
+    let element = inputRefs.current.get(key);
     if (!element) return false;
+    const position = caretPosition === 'end' ? Infinity : caretPosition === 'start' ? 0 : caretPosition;
+    for (let line = 1; ; line++) {
+      const next = inputRefs.current.get(`${key}:${line}`);
+      if (!next || Number(next.dataset.offset) > position) break;
+      element = next;
+    }
     element.focus();
-    if (selectAll && typeof element.select === 'function') {
-      element.select();
-    } else if (typeof element.setSelectionRange === 'function') {
-      const len = (element.value || '').length;
-      const pos = caretPosition === 'start'
-        ? 0
-        : caretPosition === 'end'
-          ? len
-          : Math.max(0, Math.min(caretPosition, len));
+    if (selectAll) element.select();
+    else {
+      const pos = Math.min(element.value.length, Math.max(0, position - Number(element.dataset.offset || 0)));
       element.setSelectionRange(pos, pos);
+    }
+    // In a scrolled notebook the caret alone can be visible while the denominator is hidden.
+    const row = element.closest('.notebook-line');
+    if (paged && row?.querySelector('.casio-fraction-block') && row.offsetHeight <= surfaceRef.current.clientHeight) {
+      row.scrollIntoView?.({ block: 'nearest' });
     }
     return true;
   };
 
-  useEffect(() => {
+  const selectionFor = (segmentId, part, fallback) => {
+    const active = activeFieldRef.current;
+    if (active?.segmentId !== segmentId || active.part !== part) return { start: fallback, end: fallback };
+    const element = active.element;
+    if (element !== document.activeElement) return active;
+    const offset = Number(element.dataset.offset || 0);
+    return { start: offset + element.selectionStart, end: offset + element.selectionEnd };
+  };
+
+  useLayoutEffect(() => {
     if (!focusTarget || isCollapsed) return;
     const key = `${focusTarget.segmentId}:${focusTarget.part}`;
     const focused = focusFieldByKey(
@@ -324,6 +363,16 @@ function AccordionMathBox({
       historyRef.current.future = [];
       setHistoryTick((t) => t + 1);
     }
+    // Keep focus inside the page if React is about to unmount the active field.
+    if (nextFocus && surfaceRef.current?.contains(document.activeElement)) {
+      const field = activeFieldRef.current;
+      const next = nextSegments.find(item => item.id === field?.segmentId);
+      const offset = Number(field?.element?.dataset.offset || 0);
+      if (!next || nextSegments.length !== segments.length ||
+          (offset && next.value?.[offset - 1] !== '\n')) {
+        surfaceRef.current.focus({ preventScroll: true });
+      }
+    }
     onUpdateBox({
       segments: nextSegments,
       text: serializeSegmentsToText(nextSegments),
@@ -334,12 +383,22 @@ function AccordionMathBox({
     }
   };
 
+  const restoreHistory = (items) => {
+    const field = activeFieldRef.current;
+    const retained = field && items.some(item => item.id === field.segmentId);
+    const last = items.at(-1);
+    commitSegments(items, retained
+      ? { segmentId: field.segmentId, part: field.part, caret: field.start }
+      : { segmentId: last.id, part: last.type === 'text' ? 'value' : 'denominator' },
+    { recordHistory: false });
+  };
+
   const handleUndo = () => {
     if (!historyRef.current.past.length) return;
     const previous = historyRef.current.past.pop();
     historyRef.current.future.push(segments);
     setHistoryTick((t) => t + 1);
-    commitSegments(previous, null, { recordHistory: false });
+    restoreHistory(previous);
   };
 
   const handleRedo = () => {
@@ -347,7 +406,7 @@ function AccordionMathBox({
     const next = historyRef.current.future.pop();
     historyRef.current.past.push(segments);
     setHistoryTick((t) => t + 1);
-    commitSegments(next, null, { recordHistory: false });
+    restoreHistory(next);
   };
 
   const updateSegment = (segmentId, patch, nextFocus = null) => {
@@ -360,9 +419,10 @@ function AccordionMathBox({
   };
 
   const handleFocusField = (segmentId, part, element) => {
-    const start = typeof element.selectionStart === 'number' ? element.selectionStart : 0;
-    const end = typeof element.selectionEnd === 'number' ? element.selectionEnd : start;
-    activeFieldRef.current = { segmentId, part, start, end };
+    const offset = Number(element.dataset.offset || 0);
+    const start = offset + element.selectionStart;
+    const end = offset + element.selectionEnd;
+    activeFieldRef.current = { segmentId, part, start, end, element };
     setActiveFractionId(part === 'value' ? null : segmentId);
     onSelect();
   };
@@ -371,15 +431,27 @@ function AccordionMathBox({
     const segment = segments.find((item) => item.id === segmentId);
     if (!segment) return;
     const currentValue = part === 'value' ? segment.value || '' : segment[part] || '';
-    const input = inputRefs.current.get(`${segmentId}:${part}`);
-    const activeField = activeFieldRef.current;
-    const isActive = activeField?.segmentId === segmentId && activeField?.part === part;
-    const selectionStart = isActive && input === document.activeElement
-      ? input.selectionStart
-      : (isActive ? activeField.start : currentValue.length);
-    const selectionEnd = isActive && input === document.activeElement
-      ? input.selectionEnd
-      : (isActive ? activeField.end : selectionStart);
+    const { start: selectionStart, end: selectionEnd } = selectionFor(segmentId, part, currentValue.length);
+    if (paged && ['²', '³', '⁴'].includes(insertedText)) {
+      const selected = currentValue.slice(selectionStart, selectionEnd);
+      const index = segments.indexOf(segment);
+      // A stacked fraction is one base, even though its fields are separate from the surrounding text.
+      if (part === 'value' && selectionEnd === 0 && segments[index - 1]?.type === 'fraction'
+          && segments[index - 2]?.type === 'text') {
+        const before = segments[index - 2];
+        const next = [...segments];
+        next[index - 2] = { ...before, value: before.value + '(' };
+        next[index] = { ...segment, value: ')' + insertedText + currentValue };
+        commitSegments(next, { segmentId, part, caret: 2 });
+        return;
+      }
+      if (selected) {
+        insertedText = raiseExpression(selected, insertedText);
+      } else if (!/[a-zA-Z0-9)]$/.test(currentValue.slice(0, selectionStart))) {
+        insertedText = `()${insertedText}`;
+        options = { caretOffset: 1 };
+      }
+    }
 
     const inserted = getInsertion(
       currentValue,
@@ -396,6 +468,7 @@ function AccordionMathBox({
     activeFieldRef.current = {
       segmentId,
       part,
+      element: activeFieldRef.current?.element,
       start: inserted.caret,
       end: inserted.caret,
     };
@@ -444,22 +517,24 @@ function AccordionMathBox({
     const activeSegment = activeField
       ? segments.find((segment) => segment.id === activeField.segmentId)
       : null;
+    // Fraction slots are single-line fields. Keep a nested quotient in the active slot.
+    if (paged && activeSegment?.type === 'fraction') {
+      if (useSourceOnly) {
+        handleInsertText(`(${defaultFraction.numerator})/(${defaultFraction.denominator})`);
+      } else {
+        const { start, end } = selectionFor(activeSegment.id, activeField.part, 0);
+        const term = activeSegment[activeField.part].slice(start, end);
+        handleInsertText(`(${term})/()`, { caretOffset: term ? term.length + 4 : 1 });
+      }
+      return;
+    }
     const textSegment = activeSegment?.type === 'text'
       ? activeSegment
       : [...segments].reverse().find((segment) => segment.type === 'text')
         || createTextSegment('');
     const textIndex = segments.findIndex((segment) => segment.id === textSegment.id);
     const textValue = textSegment.value || '';
-    const textElement = inputRefs.current.get(`${textSegment.id}:value`);
-    const hasActiveTextField = activeField?.part === 'value'
-      && activeField.segmentId === textSegment.id;
-
-    const start = hasActiveTextField && textElement === document.activeElement
-      ? textElement.selectionStart
-      : (hasActiveTextField ? activeField.start : textValue.length);
-    const end = hasActiveTextField && textElement === document.activeElement
-      ? textElement.selectionEnd
-      : (hasActiveTextField ? activeField.end : start);
+    const { start, end } = selectionFor(textSegment.id, 'value', textValue.length);
 
     const selected = !useSourceOnly && end > start
       ? textValue.slice(start, end)
@@ -467,7 +542,7 @@ function AccordionMathBox({
 
     const initial = useSourceOnly
       ? getFractionValues(defaultFraction)
-      : lastFraction || getFractionValues(defaultFraction);
+      : paged ? getFractionValues() : lastFraction || getFractionValues(defaultFraction);
     const fraction = createFractionSegment(
       selected || initial.numerator,
       selected ? '' : initial.denominator,
@@ -483,11 +558,13 @@ function AccordionMathBox({
       ...segments.slice(textIndex < 0 ? segments.length : textIndex + 1),
     ];
 
-    setActiveFractionId(fraction.id);
-    commitSegments(nextSegments, {
+    // A copied expression is complete. Continue typing beside it without replacing its numerator.
+    commitSegments(nextSegments, paged && useSourceOnly ? {
+      segmentId: after.id, part: 'value', caret: 0,
+    } : {
       segmentId: fraction.id,
       part: selected ? 'denominator' : 'numerator',
-      ...(selected ? {} : { selectAll: true }),
+      selectAll: !selected,
     });
   };
 
@@ -560,9 +637,7 @@ function AccordionMathBox({
   const squareFractionDenominator = (segment) => {
     const denominator = (segment?.denominator || '').trim();
     if (!denominator) return;
-    const squared = denominator.startsWith('(') && denominator.endsWith(')')
-      ? `${denominator}²`
-      : `(${denominator})²`;
+    const squared = raiseExpression(denominator);
     updateSegment(
       segment.id,
       { denominator: squared },
@@ -614,6 +689,46 @@ function AccordionMathBox({
     ], { segmentId: textSegment.id, part: 'value', caret: 0 });
   };
 
+  const handleKeyboardEdit = (action) => {
+    const active = activeFieldRef.current;
+    const segment = segments.find(item => item.id === active?.segmentId) || segments.at(-1);
+    const index = segments.indexOf(segment);
+    const part = segment.type === 'text' ? 'value' : active?.part || 'denominator';
+    const value = segment[part];
+    const { start, end } = selectionFor(segment.id, part, value.length);
+    const key = `${segment.id}:${part}`;
+
+    if (action === 'enter') {
+      if (part === 'numerator') focusFieldByKey(`${segment.id}:denominator`, 'end');
+      else if (part === 'denominator') focusAfterFraction(index);
+      else handleInsertText('\n');
+      return;
+    }
+
+    if (action === 'backspace' && end > 0) {
+      const caret = start === end ? start - 1 : start;
+      updateSegment(segment.id, { [part]: value.slice(0, caret) + value.slice(end) },
+        { segmentId: segment.id, part, caret });
+      return;
+    }
+
+    if (action === 'right') {
+      if (start !== end || end < value.length) focusFieldByKey(key, start !== end ? end : end + 1);
+      else if (part === 'numerator') focusFieldByKey(`${segment.id}:denominator`, 'start');
+      else if (part === 'denominator') focusAfterFraction(index);
+      else if (segments[index + 1]) focusFieldByKey(`${segments[index + 1].id}:numerator`, 'start');
+      return;
+    }
+
+    if (start !== end || start > 0) focusFieldByKey(key, start !== end ? start : start - 1);
+    else if (action === 'backspace' && segment.type === 'fraction' && !segment.numerator && !segment.denominator) {
+      removeFraction(segment.id);
+    } else if (part === 'denominator') focusFieldByKey(`${segment.id}:numerator`, 'end');
+    else if (part === 'numerator') focusBeforeFraction(index);
+    else if (segments[index - 1]) focusFieldByKey(`${segments[index - 1].id}:denominator`, 'end');
+    else focusFieldByKey(key, 0);
+  };
+
   const handleGlobalShortcuts = (event) => {
     if (!(event.ctrlKey || event.metaKey)) return false;
     const key = event.key.toLowerCase();
@@ -636,15 +751,286 @@ function AccordionMathBox({
   const hasSourceFraction = Boolean(
     defaultFraction?.numerator || defaultFraction?.denominator,
   );
+  const rows = notebookRows(segments);
   const hasFractions = segments.some((segment) => segment.type === 'fraction');
-  const isSingleEmptyText = segments.length === 1
-    && segments[0].type === 'text'
-    && !segments[0].value;
   const canUndo = historyRef.current.past.length > 0;
   const canRedo = historyRef.current.future.length > 0;
 
+  const toggle = () => {
+    onSelect();
+    research?.lifecycle('box_toggle', box, { collapsed: !isCollapsed });
+    setIsCollapsed(!isCollapsed);
+  };
+
+  function renderText({ segment, index, text, line, offset }, rowIndex) {
+    const fieldKey = `${segment.id}:value${line ? `:${line}` : ''}`;
+    const lineEnd = offset + text.length;
+    const onFieldFocus = (event) => (
+      handleFocusField(segment.id, 'value', event.currentTarget)
+    );
+
+    const handleTextChange = (event) => {
+      const el = event.currentTarget;
+      const rawValue = segment.value.slice(0, offset) + el.value + segment.value.slice(lineEnd);
+      const caretPos = offset + el.selectionStart;
+
+      if (
+        rawValue.length > segment.value.length
+        && rawValue.slice(0, caretPos).endsWith('//')
+      ) {
+        const cleaned = `${rawValue.slice(0, caretPos - 2)}${rawValue.slice(caretPos)}`;
+        insertQuickFractionFromText(index, cleaned, caretPos - 2);
+        return;
+      }
+
+      const smart = applySmartMathTyping(segment.value, rawValue, caretPos);
+      onFieldFocus(event);
+      if (smart.changed || (hasFractions && el.value.includes('\n'))) {
+        updateSegment(
+          segment.id,
+          { value: smart.value },
+          { segmentId: segment.id, part: 'value', caret: smart.caret },
+        );
+      } else {
+        updateSegment(segment.id, { value: rawValue });
+      }
+    };
+
+    const handleTextKeyDown = (event) => {
+      if (handleGlobalShortcuts(event)) return;
+      const el = event.currentTarget;
+      const start = offset + el.selectionStart;
+      const end = offset + el.selectionEnd;
+      const isCollapsed = start === end;
+
+      if (
+        (event.ctrlKey || event.metaKey || event.altKey)
+        && (event.key === '/' || event.code === 'Slash')
+      ) {
+        event.preventDefault();
+        if (start !== end) handleInsertFraction();
+        else insertQuickFractionFromText(index, segment.value, start);
+        return;
+      }
+
+      if (hasFractions && isCollapsed) {
+        const atStart = start === offset && offset > 0;
+        const atEnd = end === lineEnd && lineEnd < segment.value.length;
+        if ((event.key === 'Backspace' && atStart) || (event.key === 'Delete' && atEnd)) {
+          event.preventDefault();
+          const caret = atStart ? offset - 1 : lineEnd;
+          updateSegment(segment.id, { value: segment.value.slice(0, caret) + segment.value.slice(caret + 1) },
+            { segmentId: segment.id, part: 'value', caret });
+          return;
+        }
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          const nextRow = rows[rowIndex + (event.key === 'ArrowUp' ? -1 : 1)];
+          const target = nextRow?.find(item => item.segment.type === 'text');
+          if (target) {
+            event.preventDefault();
+            focusFieldByKey(`${target.segment.id}:value`,
+              target.offset + Math.min(el.selectionStart, target.text.length));
+            return;
+          }
+        }
+      }
+      if (event.key === 'ArrowRight' && isCollapsed && end === segment.value.length) {
+        const next = segments[index + 1];
+        if (next?.type === 'fraction') {
+          event.preventDefault();
+          focusFieldByKey(`${next.id}:numerator`, 'start');
+        }
+        return;
+      }
+
+      if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
+        const prev = segments[index - 1];
+        if (prev?.type === 'fraction') {
+          event.preventDefault();
+          focusFieldByKey(`${prev.id}:denominator`, 'end');
+        }
+        return;
+      }
+
+      if (event.key === 'Backspace' && isCollapsed && start === 0) {
+        const prev = segments[index - 1];
+        if (prev?.type === 'fraction') {
+          event.preventDefault();
+          if (!prev.numerator && !prev.denominator) {
+            removeFraction(prev.id);
+          } else {
+            focusFieldByKey(`${prev.id}:denominator`, 'end');
+          }
+        }
+      }
+    };
+
+    const field = {
+      value: text,
+      onFocus: onFieldFocus,
+      onClick: onFieldFocus,
+      onKeyUp: onFieldFocus,
+      onSelect: onFieldFocus,
+      onKeyDown: handleTextKeyDown,
+      onChange: handleTextChange,
+      onBlur,
+    };
+    const setRef = element => setInputRef(fieldKey, element);
+    if (!hasFractions) {
+      return (
+        <textarea
+          key={segment.id}
+          ref={setRef}
+          className="casio-text-segment is-full"
+          aria-label={displayName}
+          dir={text ? 'auto' : 'rtl'}
+          rows={Math.max(4, text.split('\n').length + 1)}
+          placeholder="כתבו כאן את דרך הפתרון…"
+          {...field}
+        />
+      );
+    }
+
+    return (
+      <AutoGrowInlineTextarea
+        key={fieldKey}
+        inputRef={setRef}
+        data-offset={offset}
+        aria-label={index === 0 && !line ? displayName : `${displayName} המשך ${index} שורה ${rowIndex + 1}`}
+        {...field}
+      />
+    );
+  }
+
+  function renderFraction({ segment, index }) {
+    const handleFractionKey = (part, event) => {
+      if (handleGlobalShortcuts(event)) return;
+      const { key, currentTarget: input } = event;
+      const collapsed = input.selectionStart === input.selectionEnd;
+      if (part === 'numerator' && (key === 'Enter' || key === 'ArrowDown')) {
+        event.preventDefault();
+        focusFieldByKey(`${segment.id}:denominator`, 'end', true);
+      } else if (part === 'denominator' && key === 'ArrowUp') {
+        event.preventDefault();
+        focusFieldByKey(`${segment.id}:numerator`, 'end', true);
+      } else if (key === 'ArrowLeft' && collapsed && input.selectionStart === 0) {
+        event.preventDefault();
+        focusBeforeFraction(index);
+      } else if (key === 'Enter' || (key === 'ArrowRight' && collapsed && input.selectionEnd === input.value.length)) {
+        event.preventDefault();
+        focusAfterFraction(index);
+      } else if (key === 'Backspace' && !segment.numerator && !segment.denominator) {
+        event.preventDefault();
+        removeFraction(segment.id);
+      }
+    };
+
+    const renderSlot = (part, label) => {
+      const focus = event => handleFocusField(segment.id, part, event.currentTarget);
+      return (
+        <AutoGrowSlot
+          inputRef={element => setInputRef(`${segment.id}:${part}`, element)}
+          className={`casio-slot casio-slot-${part}${segment[part] ? '' : ' is-empty'}`}
+          aria-label={`${label} לתיבה ${displayName}`}
+          placeholder={label}
+          value={segment[part]}
+          onFocus={focus}
+          onClick={focus}
+          onSelect={focus}
+          onKeyDown={event => handleFractionKey(part, event)}
+          onChange={event => handleFractionChange(part, event)}
+          onBlur={onBlur}
+        />
+      );
+    };
+
+    const handleFractionChange = (part, event) => {
+      const el = event.currentTarget;
+      const rawValue = el.value;
+      const caretPos = el.selectionStart ?? rawValue.length;
+      const prevValue = segment[part] || '';
+      const smart = applySmartMathTyping(prevValue, rawValue, caretPos);
+
+      handleFocusField(segment.id, part, el);
+      if (smart.changed) {
+        updateSegment(
+          segment.id,
+          { [part]: smart.value },
+          { segmentId: segment.id, part, caret: smart.caret },
+        );
+      } else {
+        updateSegment(segment.id, { [part]: rawValue });
+      }
+    };
+
+    return (
+      <span
+        key={segment.id}
+        className="casio-fraction-block"
+        dir="ltr"
+        role="group"
+        aria-label={`שבר בתוך ${displayName}`}
+      >
+        <span className="casio-fraction-actions">
+          <button
+            type="button"
+            className="casio-fraction-mini-btn"
+            title="העלאת מכנה בריבוע"
+            aria-label={paged ? `העלאת המכנה בריבוע לתיבה ${displayName}` : 'העלאת מכנה השבר בריבוע'}
+            tabIndex={paged ? 0 : -1}
+            disabled={!segment.denominator?.trim()}
+            onMouseDown={(event) => event.preventDefault()}
+            data-button-id={paged ? 'fraction.square' : 'fraction.inline_square'}
+            data-button-group="fraction"
+            onClick={() => squareFractionDenominator(segment)}
+          >
+            ²
+          </button>
+          <button
+            type="button"
+            className="casio-fraction-mini-btn"
+            title="החלפת מונה ומכנה"
+            aria-label="החלפת מונה ומכנה"
+            tabIndex={-1}
+            onMouseDown={(event) => event.preventDefault()}
+            data-button-id="fraction.swap"
+            data-button-group="fraction"
+            onClick={() => swapFractionParts(segment)}
+          >
+            ⇅
+          </button>
+          <button
+            type="button"
+            className="casio-fraction-remove"
+            title="מחיקת שבר"
+            aria-label="מחיקת שבר"
+            tabIndex={-1}
+            onMouseDown={(event) => event.preventDefault()}
+            data-button-id="fraction.remove"
+            data-button-group="fraction"
+            onClick={() => removeFraction(segment.id)}
+          >
+            ×
+          </button>
+        </span>
+
+        <span className="casio-fraction-stack">
+          {renderSlot('numerator', 'מונה')}
+          <span className="casio-fraction-bar" aria-hidden="true" />
+          {renderSlot('denominator', 'מכנה')}
+        </span>
+      </span>
+    );
+  }
+
   return (
     <section
+      id={`notebook-page-${box.id}`}
+      hidden={paged && !isSelected}
+      data-box-id={box.id}
+      data-box-type={isDraftBox ? 'draft' : 'custom'}
+      data-box-title={notebookBox(box).box_title}
+      data-button-group="box"
       className={`function-notebook-box${isSelected ? ' is-selected' : ''}${isCollapsed ? ' is-collapsed' : ''}`}
       aria-label={displayName}
       onMouseDown={onSelect}
@@ -661,10 +1047,10 @@ function AccordionMathBox({
           aria-expanded={!isCollapsed}
           aria-controls={panelId}
           aria-label={isCollapsed ? `פתיחת ${displayName}` : `כיווץ ${displayName}`}
-          onClick={() => {
-            onSelect();
-            setIsCollapsed((prev) => !prev);
-          }}
+          data-button-id="box.toggle"
+          data-button-label="▾"
+          data-next-value={JSON.stringify(!isCollapsed)}
+          onClick={toggle}
         >
           <span className="function-notebook-accordion-chevron" aria-hidden="true">
             ▾
@@ -675,10 +1061,12 @@ function AccordionMathBox({
           <button
             type="button"
             className="function-notebook-draft-title"
-            onClick={() => {
-              onSelect();
-              setIsCollapsed((prev) => !prev);
-            }}
+            aria-expanded={!isCollapsed}
+            aria-controls={panelId}
+            data-button-id="draft.toggle"
+            data-button-label="טיוטה"
+            data-next-value={JSON.stringify(!isCollapsed)}
+            onClick={toggle}
           >
             <strong className="function-notebook-collapsed-title">{displayName}</strong>
             {isCollapsed && (
@@ -706,9 +1094,12 @@ function AccordionMathBox({
                 dir="auto"
                 value={box.name ?? ''}
                 aria-label={`שם התיבה ${box.label} (לא חובה)`}
-                placeholder="למשל: תחום הגדרה"
+                placeholder="ללא שם"
                 onFocus={onSelect}
-                onChange={(event) => onUpdateBox({ name: event.target.value })}
+                onChange={(event) => {
+                  research?.rename(box, event.target.value);
+                  onUpdateBox({ name: event.target.value });
+                }}
                 onBlur={onBlur}
               />
             </label>
@@ -726,6 +1117,7 @@ function AccordionMathBox({
             </p>
             <button
               type="button"
+              data-button-id="box.cancel_delete"
               className="function-notebook-delete-cancel"
               onClick={() => setIsConfirmingDelete(false)}
             >
@@ -733,6 +1125,7 @@ function AccordionMathBox({
             </button>
             <button
               type="button"
+              data-button-id="box.confirm_delete"
               className="function-notebook-delete-confirm-button"
               onClick={onRemoveBox}
             >
@@ -742,6 +1135,7 @@ function AccordionMathBox({
         ) : !isDraftBox && (
           <button
             type="button"
+            data-button-id="box.delete"
             className="function-notebook-remove-box"
             aria-label={`מחיקת ${displayName}`}
             onClick={() => {
@@ -759,116 +1153,143 @@ function AccordionMathBox({
         className="function-notebook-accordion-body"
         hidden={isCollapsed}
       >
-        <div
-          className="function-notebook-box-toolbar function-notebook-symbol-tools"
-          role="group"
-          aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
-        >
+        {paged ? (
+          <ExamKeyboard
+            displayName={displayName}
+            source={defaultFraction}
+            onInsert={handleInsertText}
+            onFraction={handleInsertFraction}
+            onEdit={handleKeyboardEdit}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            canUndo={canUndo}
+            canRedo={canRedo}
+          />
+        ) : (
           <div
-            className="function-notebook-fraction-tools"
+            className="function-notebook-box-toolbar function-notebook-symbol-tools"
             role="group"
-            aria-label={`כלי שברים לתיבה ${displayName}`}
+            aria-label={`סימנים מתמטיים לתיבה ${displayName}`}
           >
-            <span className="function-notebook-symbol-label">שבר</span>
-            <button
-              type="button"
-              className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
-              dir="ltr"
-              title="הוספת קוביית שבר (Ctrl+/)"
-              aria-label={`הוספת שבר לתיבה ${displayName}`}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => handleInsertFraction()}
-            >
-              <span className="casio-fraction-glyph" aria-hidden="true">
-                <span className="casio-glyph-box" />
-                <span className="casio-glyph-bar" />
-                <span className="casio-glyph-box" />
-              </span>
-            </button>
-
-            {hasSourceFraction && (
-              <button
-                type="button"
-                className="function-notebook-symbol-button is-template is-expression"
-                title="הכנסת פונקציית המקור כשבר"
-                aria-label={`הוספת פונקציית המקור לתיבה ${displayName}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleInsertFraction({ useSourceOnly: true })}
-              >
-                פונקציית המקור
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="function-notebook-symbol-button is-math is-expression"
-              title="העלאת המכנה בשבר הפעיל בריבוע"
-              aria-label={`העלאת המכנה בריבוע לתיבה ${displayName}`}
-              disabled={!activeFraction?.denominator?.trim()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => squareFractionDenominator(activeFraction)}
-            >
-              מכנה²
-            </button>
-
-            <span className="function-notebook-history-tools">
-              <button
-                type="button"
-                className="function-notebook-symbol-button is-history"
-                title="ביטול (Ctrl+Z)"
-                aria-label={`ביטול פעולה אחרונה בתיבה ${displayName}`}
-                disabled={!canUndo}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={handleUndo}
-              >
-                <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M19 12H5M12 5l-7 7 7 7" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="function-notebook-symbol-button is-history"
-                title="שחזור (Ctrl+Y)"
-                aria-label={`שחזור פעולה בתיבה ${displayName}`}
-                disabled={!canRedo}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={handleRedo}
-              >
-                <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M5 12h14m-7-7 7 7-7 7" />
-                </svg>
-              </button>
-            </span>
-          </div>
-
-          {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (
             <div
-              key={id}
-              className={`function-notebook-math-group is-${tone}`}
+              data-button-group="fraction"
+              className="function-notebook-fraction-tools"
               role="group"
-              aria-label={`${ariaLabel} לתיבה ${displayName}`}
+              aria-label={`כלי שברים לתיבה ${displayName}`}
             >
-              <span className="function-notebook-symbol-label">{label}</span>
-              {symbols.map(({ value, display, name, wrap }) => (
+              <span className="function-notebook-symbol-label">שברים</span>
+              <button
+                type="button"
+                className="function-notebook-symbol-button function-notebook-fraction-trigger is-hero"
+                dir="rtl"
+                data-button-id="fraction.insert"
+                data-button-label="שבר"
+                title="הוספת שבר"
+                aria-label={`הוספת שבר לתיבה ${displayName}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleInsertFraction()}
+              >
+                <span className="casio-fraction-glyph" aria-hidden="true">
+                  <span className="casio-glyph-box" />
+                  <span className="casio-glyph-bar" />
+                  <span className="casio-glyph-box" />
+                </span>
+              </button>
+
+              {hasSourceFraction && (
                 <button
-                  key={value}
                   type="button"
-                  className={`function-notebook-symbol-button is-${tone}${value.length > 1 ? ' is-expression' : ''}`}
-                  dir="ltr"
-                  title={name}
-                  aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
+                  className="function-notebook-symbol-button is-template is-expression"
+                  data-button-id="fraction.source"
+                  title={`הוספת השבר הנתון (${defaultFraction.numerator}) / (${defaultFraction.denominator})`}
+                  aria-label={`הוספת פונקציית המקור לתיבה ${displayName}`}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleInsertText(value, wrap ? { wrap } : undefined)}
+                  onClick={() => handleInsertFraction({ useSourceOnly: true })}
                 >
-                  {display}
+                  פונקציית המקור
                 </button>
-              ))}
+              )}
+
+              <button
+                type="button"
+                className="function-notebook-symbol-button is-math is-expression"
+                data-button-id="fraction.square"
+                title="העלאת המכנה בשבר הפעיל בריבוע"
+                aria-label={`העלאת המכנה בריבוע לתיבה ${displayName}`}
+                disabled={!activeFraction?.denominator?.trim()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => squareFractionDenominator(activeFraction)}
+              >
+                מכנה²
+              </button>
+
+              <span className="function-notebook-history-tools">
+                <button
+                  type="button"
+                  className="function-notebook-symbol-button is-history"
+                  data-button-id="fraction.undo"
+                  data-button-label="←"
+                  title="ביטול (Ctrl+Z)"
+                  aria-label={`ביטול פעולה אחרונה בתיבה ${displayName}`}
+                  disabled={!canUndo}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={handleUndo}
+                >
+                  <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5M12 5l-7 7 7 7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="function-notebook-symbol-button is-history"
+                  data-button-id="fraction.redo"
+                  data-button-label="→"
+                  title="שחזור (Ctrl+Y)"
+                  aria-label={`שחזור פעולה בתיבה ${displayName}`}
+                  disabled={!canRedo}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={handleRedo}
+                >
+                  <svg className="function-notebook-history-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12h14m-7-7 7 7-7 7" />
+                  </svg>
+                </button>
+              </span>
             </div>
-          ))}
-        </div>
+
+            {MATH_SYMBOL_GROUPS.map(({ id, label, ariaLabel, tone, symbols }) => (
+              <div
+                key={id}
+                data-button-group={id}
+                className={`function-notebook-math-group is-${tone}`}
+                role="group"
+                aria-label={`${ariaLabel} לתיבה ${displayName}`}
+              >
+                <span className="function-notebook-symbol-label">{label}</span>
+                {symbols.map(({ value, display, name, wrap }) => (
+                  <button
+                    key={value}
+                    data-button-id={`${id}.${value}`}
+                    type="button"
+                    className={`function-notebook-symbol-button is-${tone}${value.length > 1 ? ' is-expression' : ''}`}
+                    dir="ltr"
+                    title={name}
+                    aria-label={`הוספת סימן ${name} (${value}) לתיבה ${displayName}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleInsertText(value, wrap ? { wrap } : undefined)}
+                  >
+                    {display}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="casio-editor-shell">
           <div
+            ref={surfaceRef}
+            tabIndex={-1}
             className={`casio-notebook-surface${hasFractions ? ' has-fractions' : ''}`}
             onClick={(event) => {
               if (event.target !== event.currentTarget) return;
@@ -885,287 +1306,32 @@ function AccordionMathBox({
               });
             }}
           >
-            {segments.map((segment, index) => {
-              if (segment.type === 'text') {
-                const fieldKey = `${segment.id}:value`;
-                const onFieldFocus = (event) => (
-                  handleFocusField(segment.id, 'value', event.currentTarget)
-                );
-
-                const handleTextChange = (event) => {
-                  const el = event.currentTarget;
-                  const rawValue = el.value;
-                  const caretPos = el.selectionStart ?? rawValue.length;
-
-                  if (
-                    rawValue.length > segment.value.length
-                    && rawValue.slice(0, caretPos).endsWith('//')
-                  ) {
-                    const cleaned = `${rawValue.slice(0, caretPos - 2)}${rawValue.slice(caretPos)}`;
-                    insertQuickFractionFromText(index, cleaned, caretPos - 2);
-                    return;
+            {rows.map((row, rowIndex) => (
+              <div
+                className="notebook-line"
+                key={rowIndex}
+                dir="ltr"
+                onClick={event => {
+                  if (event.target !== event.currentTarget) return;
+                  const last = row.at(-1);
+                  if (last.segment.type === 'text') {
+                    focusFieldByKey(`${last.segment.id}:value`, last.offset + last.text.length);
                   }
-
-                  const smart = applySmartMathTyping(segment.value, rawValue, caretPos);
-                  onFieldFocus(event);
-                  if (smart.changed) {
-                    updateSegment(
-                      segment.id,
-                      { value: smart.value },
-                      { segmentId: segment.id, part: 'value', caret: smart.caret },
-                    );
-                  } else {
-                    updateSegment(segment.id, { value: rawValue });
-                  }
-                };
-
-                const handleTextKeyDown = (event) => {
-                  if (handleGlobalShortcuts(event)) return;
-                  const el = event.currentTarget;
-                  const start = el.selectionStart ?? 0;
-                  const end = el.selectionEnd ?? 0;
-                  const isCollapsed = start === end;
-
-                  if (
-                    (event.ctrlKey || event.metaKey || event.altKey)
-                    && (event.key === '/' || event.code === 'Slash')
-                  ) {
-                    event.preventDefault();
-                    insertQuickFractionFromText(index, segment.value, start);
-                    return;
-                  }
-
-                  if (event.key === 'ArrowRight' && isCollapsed && end === segment.value.length) {
-                    const next = segments[index + 1];
-                    if (next?.type === 'fraction') {
-                      event.preventDefault();
-                      focusFieldByKey(`${next.id}:numerator`, 'start');
-                    }
-                    return;
-                  }
-
-                  if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
-                    const prev = segments[index - 1];
-                    if (prev?.type === 'fraction') {
-                      event.preventDefault();
-                      focusFieldByKey(`${prev.id}:denominator`, 'end');
-                    }
-                    return;
-                  }
-
-                  if (event.key === 'Backspace' && isCollapsed && start === 0) {
-                    const prev = segments[index - 1];
-                    if (prev?.type === 'fraction') {
-                      event.preventDefault();
-                      if (!prev.numerator && !prev.denominator) {
-                        removeFraction(prev.id);
-                      } else {
-                        focusFieldByKey(`${prev.id}:denominator`, 'end');
-                      }
-                    }
-                  }
-                };
-
-                if (!hasFractions) {
-                  return (
-                    <textarea
-                      key={segment.id}
-                      ref={(element) => setInputRef(fieldKey, element)}
-                      className={`casio-text-segment is-full${isSingleEmptyText ? ' is-empty' : ''}`}
-                      aria-label={displayName}
-                      dir="auto"
-                      rows={Math.max(4, segment.value.split('\n').length + 1)}
-                      value={segment.value}
-                      placeholder="כתבו כאן את דרך הפתרון…"
-                      onFocus={onFieldFocus}
-                      onClick={onFieldFocus}
-                      onKeyUp={onFieldFocus}
-                      onSelect={onFieldFocus}
-                      onKeyDown={handleTextKeyDown}
-                      onChange={handleTextChange}
-                      onBlur={onBlur}
-                    />
-                  );
-                }
-
-                return (
-                  <AutoGrowInlineTextarea
-                    key={segment.id}
-                    inputRef={(element) => setInputRef(fieldKey, element)}
-                    aria-label={index === 0 ? displayName : `${displayName} המשך ${index}`}
-                    value={segment.value}
-                    placeholder={index === 0 && !segment.value ? ' ' : ''}
-                    onFocus={onFieldFocus}
-                    onClick={onFieldFocus}
-                    onKeyUp={onFieldFocus}
-                    onSelect={onFieldFocus}
-                    onKeyDown={handleTextKeyDown}
-                    onChange={handleTextChange}
-                    onBlur={onBlur}
-                  />
-                );
-              }
-
-              const numeratorKey = `${segment.id}:numerator`;
-              const denominatorKey = `${segment.id}:denominator`;
-              const numeratorPlaceholder = defaultFraction?.numerator || '□';
-              const denominatorPlaceholder = defaultFraction?.denominator || '□';
-
-              const handleFractionChange = (part, event) => {
-                const el = event.currentTarget;
-                const rawValue = el.value;
-                const caretPos = el.selectionStart ?? rawValue.length;
-                const prevValue = segment[part] || '';
-                const smart = applySmartMathTyping(prevValue, rawValue, caretPos);
-
-                handleFocusField(segment.id, part, el);
-                if (smart.changed) {
-                  updateSegment(
-                    segment.id,
-                    { [part]: smart.value },
-                    { segmentId: segment.id, part, caret: smart.caret },
-                  );
-                } else {
-                  updateSegment(segment.id, { [part]: rawValue });
-                }
-              };
-
-              return (
-                <span
-                  key={segment.id}
-                  className="casio-fraction-block"
-                  dir="ltr"
-                  role="group"
-                  aria-label={`שבר בתוך ${displayName}`}
-                >
-                  <span className="casio-fraction-actions">
-                    <button
-                      type="button"
-                      className="casio-fraction-mini-btn"
-                      title="העלאת מכנה בריבוע"
-                      aria-label="העלאת מכנה השבר בריבוע"
-                      tabIndex={-1}
-                      disabled={!segment.denominator?.trim()}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => squareFractionDenominator(segment)}
-                    >
-                      ²
-                    </button>
-                    <button
-                      type="button"
-                      className="casio-fraction-mini-btn"
-                      title="החלפת מונה ומכנה"
-                      aria-label="החלפת מונה ומכנה"
-                      tabIndex={-1}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => swapFractionParts(segment)}
-                    >
-                      ⇅
-                    </button>
-                    <button
-                      type="button"
-                      className="casio-fraction-remove"
-                      title="מחיקת שבר"
-                      aria-label="מחיקת שבר"
-                      tabIndex={-1}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => removeFraction(segment.id)}
-                    >
-                      ×
-                    </button>
-                  </span>
-
-                  <span className="casio-fraction-stack">
-                    <AutoGrowSlot
-                      inputRef={(element) => setInputRef(numeratorKey, element)}
-                      className={`casio-slot casio-slot-numerator${!segment.numerator ? ' is-empty' : ''}`}
-                      aria-label={`מונה לתיבה ${displayName}`}
-                      placeholder={numeratorPlaceholder}
-                      value={segment.numerator}
-                      onFocus={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
-                      onClick={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
-                      onSelect={(e) => handleFocusField(segment.id, 'numerator', e.currentTarget)}
-                      onKeyDown={(event) => {
-                        if (handleGlobalShortcuts(event)) return;
-                        const el = event.currentTarget;
-                        const start = el.selectionStart ?? 0;
-                        const end = el.selectionEnd ?? 0;
-                        const isCollapsed = start === end;
-
-                        if (event.key === 'Enter' || event.key === 'ArrowDown') {
-                          event.preventDefault();
-                          focusFieldByKey(denominatorKey, 'end', true);
-                        } else if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
-                          event.preventDefault();
-                          focusBeforeFraction(index);
-                        } else if (
-                          event.key === 'ArrowRight'
-                          && isCollapsed
-                          && end === segment.numerator.length
-                        ) {
-                          event.preventDefault();
-                          focusAfterFraction(index);
-                        } else if (
-                          event.key === 'Backspace'
-                          && !segment.numerator
-                          && !segment.denominator
-                        ) {
-                          event.preventDefault();
-                          removeFraction(segment.id);
-                        }
-                      }}
-                      onChange={(event) => handleFractionChange('numerator', event)}
-                      onBlur={onBlur}
-                    />
-                    <span className="casio-fraction-bar" aria-hidden="true" />
-                    <AutoGrowSlot
-                      inputRef={(element) => setInputRef(denominatorKey, element)}
-                      className={`casio-slot casio-slot-denominator${!segment.denominator ? ' is-empty' : ''}`}
-                      aria-label={`מכנה לתיבה ${displayName}`}
-                      placeholder={denominatorPlaceholder}
-                      value={segment.denominator}
-                      onFocus={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
-                      onClick={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
-                      onSelect={(e) => handleFocusField(segment.id, 'denominator', e.currentTarget)}
-                      onKeyDown={(event) => {
-                        if (handleGlobalShortcuts(event)) return;
-                        const el = event.currentTarget;
-                        const start = el.selectionStart ?? 0;
-                        const end = el.selectionEnd ?? 0;
-                        const isCollapsed = start === end;
-
-                        if (event.key === 'ArrowUp') {
-                          event.preventDefault();
-                          focusFieldByKey(numeratorKey, 'end', true);
-                        } else if (
-                          event.key === 'Enter'
-                          || (event.key === 'ArrowRight' && isCollapsed && end === segment.denominator.length)
-                        ) {
-                          event.preventDefault();
-                          focusAfterFraction(index);
-                        } else if (event.key === 'ArrowLeft' && isCollapsed && start === 0) {
-                          event.preventDefault();
-                          focusBeforeFraction(index);
-                        } else if (
-                          event.key === 'Backspace'
-                          && !segment.numerator
-                          && !segment.denominator
-                        ) {
-                          event.preventDefault();
-                          removeFraction(segment.id);
-                        }
-                      }}
-                      onChange={(event) => handleFractionChange('denominator', event)}
-                      onBlur={onBlur}
-                    />
-                  </span>
-                </span>
-              );
-            })}
+                }}
+              >
+                {row.map(item => item.segment.type === 'text'
+                  ? renderText(item, rowIndex)
+                  : renderFraction(item))}
+              </div>
+            ))}
           </div>
 
           <div className="casio-editor-hints" aria-hidden="true">
-            <span><bdi dir="ltr"><kbd>Ctrl</kbd>+<kbd>/</kbd></bdi> או <bdi dir="ltr"><kbd>//</kbd></bdi> שבר מהיר</span>
+            {activeFraction ? (
+              <span><kbd>Enter</kbd> מעבר למכנה או להמשך השורה</span>
+            ) : (
+              <span><bdi dir="ltr"><kbd>Ctrl</kbd>+<kbd>/</kbd></bdi> או <bdi dir="ltr"><kbd>//</kbd></bdi> שבר מהיר</span>
+            )}
             <span><bdi dir="ltr"><kbd>^2</kbd></bdi> חזקה</span>
             <span><bdi dir="ltr"><kbd>!=</kbd></bdi> שונה</span>
             <span><bdi dir="ltr"><kbd>↑</kbd><kbd>↓</kbd></bdi> ניווט בשבר</span>
@@ -1179,9 +1345,11 @@ function AccordionMathBox({
 export default function FunctionNotebook({
   workspace,
   defaultFraction = null,
+  paged = false,
   onWorkspaceChange,
   onBlur,
 }) {
+  const research = useResearch();
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(
@@ -1244,6 +1412,7 @@ export default function FunctionNotebook({
       width: null,
       height: 420,
     };
+    research?.lifecycle('box_create', box);
     setNewlyAddedBoxId(box.id);
     setActiveBoxId(box.id);
     updateBoxes([...boxes, box], box.id);
@@ -1253,6 +1422,7 @@ export default function FunctionNotebook({
     const boxToRemove = boxes.find((box) => box.id === boxId);
     if (!boxToRemove || boxToRemove.label === 'טיוטה') return;
 
+    research?.lifecycle('box_delete', boxToRemove);
     const index = boxes.indexOf(boxToRemove);
     const nextBoxes = boxes.filter((box) => box.id !== boxId);
     const nextSelectedBoxId = workspace.selectedBoxId === boxId || activeBoxId === boxId
@@ -1264,7 +1434,11 @@ export default function FunctionNotebook({
     updateBoxes(nextBoxes, nextSelectedBoxId);
   };
 
-  const lastFraction = getLastFraction();
+  const lastFraction = paged ? null : getLastFraction();
+  const currentTab = useRef(null);
+  useLayoutEffect(() => {
+    currentTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeBox?.id, activeBox?.name]);
 
   return (
     <section
@@ -1273,13 +1447,40 @@ export default function FunctionNotebook({
       aria-label="סביבת הכתיבה"
     >
       <header className="function-notebook-heading">
-        <div>
-          <h4>מחברת הפתרון</h4>
-          <p>כתבו את דרך הפתרון בדפים נפרדים, והוסיפו דף נוסף לפי הצורך.</p>
-        </div>
+        <h2>מחברת הפתרון</h2>
+        {paged && boxes.length > 1 && (
+          <nav className="notebook-pages" aria-label="דפי המחברת">
+            {boxes.map((page, index) => {
+              const current = page.id === activeBox?.id;
+              const { box_title: title, box_type: type } = notebookBox(page);
+              return (
+                <button
+                  type="button"
+                  key={page.id}
+                  ref={current ? currentTab : null}
+                  aria-current={current ? 'page' : undefined}
+                  aria-controls={`notebook-page-${page.id}`}
+                  data-box-id={current ? page.id : undefined}
+                  data-box-type={current ? type : undefined}
+                  data-box-title={current ? title : undefined}
+                  data-button-id="page.open"
+                  data-button-label={title}
+                  data-next-value={JSON.stringify(page.id)}
+                  title={title}
+                  onMouseDown={event => { if (current) event.preventDefault(); }}
+                  onClick={() => selectBox(page.id)}
+                >
+                  <span>{index + 1}</span>
+                  <bdi>{title}</bdi>
+                </button>
+              );
+            })}
+          </nav>
+        )}
         <button
           type="button"
           className="btn btn-secondary"
+          data-button-id="box.add"
           onClick={addBox}
           aria-label="הוספת דף כתיבה"
         >
@@ -1294,6 +1495,7 @@ export default function FunctionNotebook({
               key={box.id}
               box={box}
               isSelected={activeBox?.id === box.id}
+              paged={paged}
               autoFocusOnMount={box.id === newlyAddedBoxId}
               defaultFraction={defaultFraction}
               lastFraction={lastFraction}

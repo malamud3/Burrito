@@ -56,16 +56,23 @@ export default function FunctionGraph({
   const [draftStroke, setDraftStroke] = useState('');
   const [cursorCoords, setCursorCoords] = useState(null);
   const [isConfirmingClear, setIsConfirmingClear] = useState(false);
+  const boardRef = useRef(null);
   const pointsRef = useRef([]);
   const isDrawing = useRef(false);
   const graphStrokes = work.graphStrokes || [];
   const graphStrokeStyles = work.graphStrokeStyles || [];
   const graphStrokeColors = work.graphStrokeColors || [];
   const activeStrokeStyle = work.graphStrokeStyle === 'dashed' ? 'dashed' : 'solid';
+  const nextStyle = activeStrokeStyle === 'dashed' ? 'solid' : 'dashed';
   const activeStrokeColor = work.graphStrokeColor === 'blue'
     ? 'black'
     : work.graphStrokeColor || DEFAULT_STROKE_COLOR;
   const getGraphPoint = (event) => {
+    const matrix = event.currentTarget.getScreenCTM?.();
+    if (matrix) {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      return { x: Math.max(0, Math.min(GRAPH_WIDTH, point.x)), y: Math.max(0, Math.min(GRAPH_HEIGHT, point.y)) };
+    }
     const bounds = event.currentTarget.getBoundingClientRect();
     const width = bounds.width || GRAPH_WIDTH;
     const height = bounds.height || GRAPH_HEIGHT;
@@ -144,6 +151,8 @@ export default function FunctionGraph({
   useEffect(() => {
     if (readOnly || !work.drawMode || !graphStrokes.length) return undefined;
     const handleKeyDown = (event) => {
+      if (event.defaultPrevented || event.shiftKey || event.target?.closest?.('.function-notebook')) return;
+      if (boardRef.current?.checkVisibility?.() === false) return;
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
       const target = event.target;
       if (
@@ -161,16 +170,24 @@ export default function FunctionGraph({
   }, [graphStrokes.length, readOnly, undoLastStroke, work.drawMode]);
 
   return (
-    <section className="renato-panel renato-graph-panel">
+    <section
+      className="renato-panel renato-graph-panel"
+      data-box-id={readOnly ? undefined : 'graph'}
+      data-box-type="graph"
+      data-box-title="שרטוט הפונקציה"
+      data-button-group="graph"
+    >
       {!readOnly && (
         <div className="renato-panel-heading">
           <div>
             <h2>שרטוט הפונקציה</h2>
-            <p>שרטטו את הפונקציה על מערכת הצירים לפי המסקנות שלכם.</p>
+            <p>{work.drawMode ? 'גררו על הלוח כדי לצייר.' : 'כדי להמשיך, הפעילו שרטוט ביד חופשית.'}</p>
           </div>
           <div className="renato-graph-controls">
             <button
               className="renato-secondary-button"
+              data-button-id="graph.grid"
+              data-next-value={JSON.stringify(!work.grid)}
               onClick={() => onUpdate({ grid: !work.grid })}
               aria-pressed={work.grid}
             >
@@ -178,9 +195,9 @@ export default function FunctionGraph({
             </button>
             <button
               className="renato-secondary-button"
-              onClick={() => onUpdate({
-                graphStrokeStyle: activeStrokeStyle === 'dashed' ? 'solid' : 'dashed',
-              })}
+              data-button-id="graph.style"
+              data-next-value={JSON.stringify(nextStyle)}
+              onClick={() => onUpdate({ graphStrokeStyle: nextStyle })}
               aria-pressed={activeStrokeStyle === 'dashed'}
             >
               סגנון קו: {activeStrokeStyle === 'dashed' ? 'מקווקו' : 'מלא'}
@@ -193,6 +210,8 @@ export default function FunctionGraph({
         <div className="renato-graph-drawing-actions" role="group" aria-label="פעולות שרטוט">
           <button
             className={`renato-secondary-button${work.drawMode ? ' is-active' : ''}`}
+            data-button-id="graph.draw"
+            data-next-value={JSON.stringify(!work.drawMode)}
             onClick={() => onUpdate({ drawMode: !work.drawMode })}
             aria-pressed={Boolean(work.drawMode)}
           >
@@ -200,6 +219,7 @@ export default function FunctionGraph({
           </button>
           <button
             className="renato-secondary-button"
+            data-button-id="graph.undo"
             onClick={undoLastStroke}
             disabled={!graphStrokes.length}
             aria-label="ביטול השרטוט האחרון"
@@ -212,6 +232,7 @@ export default function FunctionGraph({
               <button
                 type="button"
                 className="renato-secondary-button"
+                data-button-id="graph.cancel_clear"
                 onClick={() => setIsConfirmingClear(false)}
               >
                 ביטול
@@ -219,6 +240,7 @@ export default function FunctionGraph({
               <button
                 type="button"
                 className="renato-secondary-button"
+                data-button-id="graph.confirm_clear"
                 onClick={clearStrokes}
                 disabled={!graphStrokes.length}
               >
@@ -229,6 +251,7 @@ export default function FunctionGraph({
             <button
               type="button"
               className="renato-secondary-button"
+              data-button-id="graph.clear"
               onClick={() => setIsConfirmingClear(true)}
               disabled={!graphStrokes.length}
             >
@@ -243,6 +266,9 @@ export default function FunctionGraph({
               key={id}
               type="button"
               className={`renato-graph-color-button${activeStrokeColor === id ? ' is-selected' : ''}`}
+              data-button-id={`graph.color.${id}`}
+              data-next-value={JSON.stringify(id)}
+              data-button-label={label}
               aria-label={`בחירת צבע ${label}`}
               aria-pressed={activeStrokeColor === id}
               onClick={() => onUpdate({ graphStrokeColor: id })}
@@ -267,6 +293,7 @@ export default function FunctionGraph({
           </span>
         )}
         <svg
+          ref={boardRef}
           className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
           direction="ltr"
           viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}

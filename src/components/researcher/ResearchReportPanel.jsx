@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react';
+import { apiRequest } from '../../services/apiClient';
+import { buildResearchReport } from '../../services/ResearchReport';
+import { downloadResearchReport } from '../../services/ExportService';
+import ActionButton from '../ui/ActionButton';
+import StatCard from './StatCard';
+
+const screenNames = {
+  '/login': 'כניסה',
+  '/first-exam': 'כניסה לבחינה',
+  '/first-exam/test': 'בחינה בלבד',
+  '/pre-test': 'בוחן מקדים',
+  '/transfer-test': 'בוחן העברה',
+  '/complete': 'סיום',
+};
+const groupNames = {
+  operations: 'פעולות', notation: 'חקירה', expressions: 'תבניות', fraction: 'שבר',
+  graph: 'שרטוט', box: 'תיבה', general: 'כללי',
+};
+const issueLabels = {
+  missing_exit: 'כניסה ללא יציאה',
+  missing_enter: 'יציאה ללא כניסה',
+  inconsistent_time: 'אי התאמה בין השעונים או בסדר האירועים',
+  overlap: 'חפיפה שנוכתה',
+  duplicate_boundary: 'כניסה או יציאה כפולה',
+  invalid_event: 'אירוע לא תקין',
+  sequence_gap: 'אי רציפות בסדר האירועים',
+};
+
+function SessionReport({ session }) {
+  const { boxes, buttons, issues, pre_assessment_submitted, scores } = session;
+  return (
+    <section>
+      <h3>קוד משתתף <bdi>{session.user_id}</bdi> · {pre_assessment_submitted ? 'הבוחן המקדים הוגש' : 'טרם הוגש בוחן מקדים'}</h3>
+      <small dir="ltr">{session.session_id}</small>
+      <p>שהייה בתיבות {(session.duration_ms / 1000).toFixed(3)} שניות · {session.clicks} לחיצות</p>
+      {scores.preAssessment && <p>ציון ידני בבוחן המקדים {scores.preAssessment.total}/{scores.preAssessment.maxScore}</p>}
+      {scores.transferAssessment && <p>ציון ידני בבוחן ההעברה {scores.transferAssessment.total}/{scores.transferAssessment.maxScore}</p>}
+      {issues.length > 0 && (
+        <details className="research-warning">
+          <summary>{issues.length} ממצאים לבדיקת איכות הנתונים</summary>
+          {issues.map((issue, index) => (
+            <div key={index}>
+              {issueLabels[issue.reason]} {issue.removed_ms ? `(${issue.removed_ms} מ״ש)` : ''}
+              {' · '}<bdi>{issue.visit_id || issue.event_id}</bdi>
+            </div>
+          ))}
+        </details>
+      )}
+      <div className="research-scroll">
+        <table>
+          <thead><tr>
+            <th>מסך</th><th>תיבה</th><th>כניסות</th><th>ביקורים מלאים</th>
+            <th>שהייה (שניות)</th><th>לחיצות</th><th>יצירות</th><th>שינויי שם</th><th>קיפול ופתיחה</th>
+          </tr></thead>
+          <tbody>
+            {boxes.map(row => (
+              <tr key={JSON.stringify([row.screen, row.box_id])}>
+                <td>{screenNames[row.screen] || row.screen}</td>
+                <td>
+                  <bdi>{row.box_title || 'כללי'}</bdi>{row.deleted > 0 && ' (נמחקה)'}
+                  {row.box_type === 'custom' && <small dir="ltr">{row.box_id}</small>}
+                </td>
+                <td>{row.entries}</td><td>{row.completed_visits}</td>
+                <td>{(row.duration_ms / 1000).toFixed(3)}</td><td>{row.clicks}</td>
+                <td>{row.created}</td><td>{row.renamed}</td><td>{row.toggled}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {buttons.length > 0 && (
+        <details>
+          <summary>פירוט לחיצות לפי כפתור</summary>
+          <div className="research-scroll">
+            <table>
+              <thead><tr><th>מסך</th><th>תיבה</th><th>קבוצה</th><th>כפתור</th><th>לחיצות</th></tr></thead>
+              <tbody>
+                {buttons.map((button, index) => (
+                  <tr key={index}>
+                    <td>{screenNames[button.screen] || button.screen}</td>
+                    <td><bdi>{button.box_title || 'כללי'}</bdi></td>
+                    <td>{groupNames[button.button_group] || button.button_group}</td><td><bdi>{button.button_label}</bdi></td>
+                    <td>{button.clicks}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export default function ResearchReportPanel() {
+  const [report, setReport] = useState(null);
+  const [selected, setSelected] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setReport(null);
+    setError('');
+    apiRequest('/logs')
+      .then(({ logs }) => { if (active) setReport(buildResearchReport(logs)); })
+      .catch(err => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [refresh]);
+
+  const sessions = report?.sessions.filter(s => !selected || s.session_id === selected) || [];
+  const total = field => sessions.reduce((sum, s) => sum + s[field], 0);
+  const download = table => downloadResearchReport({
+    schema_version: report.schema_version,
+    generated_at: report.generated_at,
+    ...(selected ? {} : { untracked_sessions: report.untracked_sessions }),
+    sessions,
+  }, table);
+
+  const printReport = () => {
+    const closed = document.querySelectorAll('.research-report details:not([open])');
+    closed.forEach(item => { item.open = true; });
+    window.addEventListener('afterprint', () => {
+      closed.forEach(item => { item.open = false; });
+    }, { once: true });
+    window.print();
+  };
+
+  return (
+    <div className="research-report" dir="rtl" data-button-group="report">
+      <div className="research-actions">
+        <h2>דוח מחקר מסכם</h2>
+        <ActionButton tone="outline" data-button-id="report.refresh" onClick={() => setRefresh(n => n + 1)}>
+          רענון מהשרת
+        </ActionButton>
+      </div>
+      {error && <p role="alert">טעינת הדוח נכשלה. {error}</p>}
+      {!report && !error && <p role="status">מכין את הדוח…</p>}
+      {!selected && report?.untracked_sessions > 0 && (
+        <p className="research-warning">
+          נמצאו {report.untracked_sessions} מפגשים ללא אירועי מחקר מתאימים. הם אינם נכללים בסיכום.
+        </p>
+      )}
+      {report && !report.sessions.length && <p>אין עדיין אירועי תיבות או לחיצות של משתתפים.</p>}
+      {report?.sessions.length > 0 && (
+        <>
+          <label>בחירת מפגש להצגה ולהורדה
+            <select value={selected} onChange={event => setSelected(event.target.value)}>
+              <option value="">כל המפגשים</option>
+              {report.sessions.map(s => (
+                <option key={s.session_id} value={s.session_id}>{s.user_id} · {s.session_id}</option>
+              ))}
+            </select>
+          </label>
+          <div className="dashboard-grid">
+            <StatCard label="מפגשים" value={sessions.length} />
+            <StatCard label="שהייה בתיבות (שניות)" value={(total('duration_ms') / 1000).toFixed(3)} />
+            <StatCard label="לחיצות" value={total('clicks')} />
+            <StatCard label="ממצאים לבדיקה" value={sessions.reduce((n, s) => n + s.issues.length, 0)} />
+          </div>
+          <p>
+            נכון ל־{new Date(report.generated_at).toLocaleString('he-IL')}. הזמן כולל רק ביקורים עם כניסה ויציאה תקינות.
+            זמן חופף נספר פעם אחת. שורות ״כללי״ כוללות לחיצות מחוץ לתיבות.
+          </p>
+          {sessions.some(s => Object.keys(s.scores).length > 0) && (
+            <p>הציונים הוזנו ידנית. המחוון הקיים טרם הותאם לבוחן החופשי.</p>
+          )}
+          <div className="research-actions">
+            <ActionButton data-button-id="report.print" onClick={printReport}>הדפסה / שמירה כ־PDF</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.json" onClick={() => download('json')}>דוח מלא JSON</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.boxes" onClick={() => download('boxes')}>סיכום תיבות CSV</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.buttons" disabled={!total('clicks')} onClick={() => download('buttons')}>סיכום לחיצות CSV</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.events" onClick={() => download('events')}>כל האירועים CSV</ActionButton>
+          </div>
+          {sessions.map(s => <SessionReport key={s.session_id} session={s} />)}
+        </>
+      )}
+    </div>
+  );
+}

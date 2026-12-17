@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body } = {}) {
+export async function apiRequest(path, { method = 'GET', body, keepalive = false } = {}) {
   const headers = { 'X-Requested-With': 'XMLHttpRequest' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -15,6 +15,7 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
     response = await fetch(`/api${path}`, {
       method,
       headers,
+      keepalive,
       credentials: 'same-origin',
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });

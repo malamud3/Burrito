@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { loginClick } from '../../services/researchTracker';
 import { useSessionContext } from '../../context/SessionContext';
 import { useNotification } from '../../context/NotificationContext';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
@@ -15,7 +16,8 @@ export default function LoginScreen() {
   const { goToPreAssessment, goToDashboard } = usePhaseNavigation();
   const { show } = useNotification();
 
-  const handleStart = async () => {
+  const handleStart = async (event) => {
+    if (isStarting) return;
     if (mode === Mode.STUDENT && !studentId.trim()) {
       show('נא להזין קוד תלמיד/ה', '⚠️');
       return;
@@ -27,6 +29,7 @@ export default function LoginScreen() {
     setIsStarting(true);
     try {
       await login({
+        loginClick: loginClick(event),
         mode,
         studentId: studentId.trim().toUpperCase(),
         username: username.trim(),
@@ -37,7 +40,6 @@ export default function LoginScreen() {
       } else {
         goToPreAssessment();
       }
-      show('הפגישה החלה. בהצלחה!', '🚀');
     } catch (error) {
       show(error.message, '⚠️', 6000);
     } finally {

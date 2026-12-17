@@ -6,7 +6,10 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <AppProviders>
-        <AppRouter />
+        {/* Keep logging available for the reload button after a screen error. */}
+        <AppErrorBoundary>
+          <AppRouter />
+        </AppErrorBoundary>
       </AppProviders>
     </AppErrorBoundary>
   );

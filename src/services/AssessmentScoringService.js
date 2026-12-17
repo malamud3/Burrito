@@ -39,17 +39,19 @@ export function getAssessmentScoringRecords(logs) {
     const assessmentType = SUBMISSION_TYPES[entry.actionType];
     if (assessmentType && entry.data?.assessment) {
       const key = recordKey(sessionId, assessmentType);
-      if (!submissions.has(key)) {
+      const first = submissions.get(key);
+      if (!first || entry.timestamp < first.timestamp) {
         submissions.set(key, entry);
       }
     }
 
     if (entry.actionType === LogActionType.ASSESSMENT_SCORE &&
       Object.prototype.hasOwnProperty.call(ASSESSMENT_LABELS, entry.data?.assessmentType)) {
-      savedScores.set(
-        recordKey(sessionId, entry.data.assessmentType),
-        entry,
-      );
+      const key = recordKey(sessionId, entry.data.assessmentType);
+      const latest = savedScores.get(key);
+      if (!latest || entry.timestamp >= latest.timestamp) {
+        savedScores.set(key, entry);
+      }
     }
   });
 

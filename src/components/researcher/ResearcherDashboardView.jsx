@@ -33,11 +33,13 @@ export default function ResearcherDashboardView({
         isImporting={isImporting}
         logsLoading={logsLoading}
       />
-      <div className="dashboard-grid">
-        {stats.map((stat) => (
-          <StatCard key={stat.label} value={stat.value} label={stat.label} />
-        ))}
-      </div>
+      {activeTab !== 'report' && (
+        <div className="dashboard-grid">
+          {stats.map((stat) => (
+            <StatCard key={stat.label} value={stat.value} label={stat.label} />
+          ))}
+        </div>
+      )}
       <p className="study-protocol-note">
         נתוני המשתתפים נשמרים במסד הנתונים המרכזי. הורידו גיבוי לפני שימוש או שיתוף של נתוני המחקר.
       </p>

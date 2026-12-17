@@ -39,7 +39,11 @@ function hasTransferSubmission(logs, sessionId) {
 }
 
 export function hasPreAssessmentSubmission(logs, sessionId) {
-  return logs.some(
+  return Boolean(findPreAssessmentSubmission(logs, sessionId));
+}
+
+export function findPreAssessmentSubmission(logs, sessionId) {
+  return logs.find(
     (entry) =>
       entry.actionType === LogActionType.PRE_ASSESSMENT_SUBMIT &&
       entry.data?.sessionId === sessionId,

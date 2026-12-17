@@ -2,18 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useLogContext } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
+import { loginClick } from '../../services/researchTracker';
 import { useSessionContext } from '../../context/SessionContext';
 import { FIRST_EXAM_ONLY_PATHS } from '../../core/constants/routes';
 import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import { LogActionType, Mode } from '../../core/types/enums';
-import { hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
+import { findPreAssessmentSubmission, hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
 import { generateLogId } from '../../core/utils/idGenerator';
 import { useLogger } from '../../hooks/useLogger';
 import ActionButton from '../ui/ActionButton';
 import TextInputField from '../form/TextInputField';
 import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
 import LearningScreen from '../layout/LearningScreen';
-import ScreenCard from '../layout/ScreenCard';
+import LoginStory from '../login/LoginStory';
+import LoginResearchNotice from '../login/LoginResearchNotice';
+import ExamReceipt from '../assessment/ExamReceipt';
 import ScreenActions from '../layout/ScreenActions';
 
 export function FirstExamOnlyLoginScreen() {
@@ -31,7 +34,8 @@ export function FirstExamOnlyLoginScreen() {
     return <Navigate to={FIRST_EXAM_ONLY_PATHS.EXAM} replace />;
   }
 
-  const handleStart = async () => {
+  const handleStart = async (event) => {
+    if (isStarting) return;
     const participantId = studentId.trim().toUpperCase();
     if (!participantId) {
       show('נא להזין קוד תלמיד/ה', '⚠️');
@@ -41,6 +45,7 @@ export function FirstExamOnlyLoginScreen() {
     setIsStarting(true);
     try {
       const result = await login({
+        loginClick: loginClick(event),
         mode: Mode.STUDENT,
         studentId: participantId,
         assessmentOnly: true,
@@ -54,7 +59,6 @@ export function FirstExamOnlyLoginScreen() {
         mode: Mode.STUDENT,
       });
       navigate(FIRST_EXAM_ONLY_PATHS.EXAM, { replace: true });
-      show('הפגישה החלה. בהצלחה!', '🚀');
     } catch (error) {
       show(error.message, '⚠️', 6000);
     } finally {
@@ -65,22 +69,7 @@ export function FirstExamOnlyLoginScreen() {
   return (
     <LearningScreen wide className="login-screen" dir="rtl">
       <div className="login-layout">
-        <section className="login-story" aria-labelledby="first-exam-story-title">
-          <div className="login-story-brand">
-            <span className="login-mark" aria-hidden="true">B</span>
-            <span>Burrito</span>
-          </div>
-          <p className="login-story-kicker">גרסה ממוקדת לבחינה</p>
-          <h1 id="first-exam-story-title">
-            בחינה ראשונה.
-            <br />
-            <span>בלי שלבי המשך.</span>
-          </h1>
-          <p className="login-story-description">
-            בגרסה הזו עונים על הבוחן המקדים בלבד. לאחר ההגשה יוצג מסך סיום.
-          </p>
-        </section>
-
+        <LoginStory />
         <section className="card login-card" aria-labelledby="first-exam-login-title">
           <div className="login-card-heading">
             <span className="login-form-eyebrow">הכניסה לבחינה</span>
@@ -92,13 +81,16 @@ export function FirstExamOnlyLoginScreen() {
             label="קוד תלמיד/ה"
             type="text"
             dir="auto"
+            autoCapitalize="characters"
+            spellCheck={false}
             value={studentId}
             onChange={setStudentId}
             onKeyDown={(event) => event.key === 'Enter' && handleStart()}
             placeholder="הכנס קוד משתתף/ת"
           />
+          <LoginResearchNotice />
           <ScreenActions className="login-actions">
-            <ActionButton onClick={handleStart} disabled={isStarting}>
+            <ActionButton data-login="true" data-button-id="login.exam" onClick={handleStart} disabled={isStarting}>
               {isStarting ? 'מתחבר/ת...' : 'התחל/י את הבחינה'}
             </ActionButton>
           </ScreenActions>
@@ -207,11 +199,8 @@ export function FirstExamOnlyScreen() {
 
   return (
     <FunctionSketchAssessmentView
-      eyebrow="בחינה בלבד"
       title="בוחן מקדים"
-      description="כתבו טיוטה בדרך שנוחה לכם ושרטטו את הפונקציה. לאחר ההגשה לא יופיעו שלבי למידה או בחינת העברה."
       assessmentFunction={PRE_ASSESSMENT_FUNCTION}
-      functionAriaLabel="פונקציית הבוחן המקדים"
       workspace={workspace}
       graphWork={graphWork}
       onWorkspaceChange={handleWorkspaceChange}
@@ -227,27 +216,14 @@ export function FirstExamOnlyScreen() {
 export function FirstExamOnlyCompletionScreen() {
   const { session } = useSessionContext();
   const { logs } = useLogContext();
-  const hasSubmitted = hasPreAssessmentSubmission(logs, session.sessionId);
+  const submission = findPreAssessmentSubmission(logs, session.sessionId);
 
   if (session.assessmentOnly !== true) {
     return <Navigate to={FIRST_EXAM_ONLY_PATHS.LOGIN} replace />;
   }
-  if (!hasSubmitted) {
+  if (!submission) {
     return <Navigate to={FIRST_EXAM_ONLY_PATHS.EXAM} replace />;
   }
 
-  return (
-    <LearningScreen className="completion-screen">
-      <ScreenCard className="completion-card">
-        <div className="completion-icon" aria-hidden="true">✅</div>
-        <h2>הבחינה הוגשה</h2>
-        <p className="completion-message">
-          הטיוטה והשרטוט נשמרו בהצלחה.
-          <br />
-          זהו סוף הגרסה הממוקדת.
-        </p>
-        <p>קוד תלמיד/ה: {session.studentId}</p>
-      </ScreenCard>
-    </LearningScreen>
-  );
+  return <ExamReceipt title="הבחינה הוגשה" submission={submission} />;
 }

@@ -4,6 +4,7 @@ import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { researchRecord, researchTypes, validResearchEvent } from '../src/core/researchEvents.js';
 import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
@@ -212,10 +213,10 @@ export function createApp({ repository, sessionStore, config }) {
         throw new HttpError(401, 'שם המשתמש או הסיסמה אינם תקינים.');
       }
       await regenerateSession(req);
-      req.session.auth = { role: 'researcher', username: config.researcherUsername };
-      return res.status(200).json({
-        user: { role: 'researcher', username: config.researcherUsername },
-      });
+      req.session.auth = {
+        role: 'researcher', username: config.researcherUsername, auditId: crypto.randomUUID(),
+      };
+      return res.status(200).json({ user: req.session.auth });
     }
 
     throw new HttpError(400, 'סוג הכניסה אינו תקין.');
@@ -224,7 +225,8 @@ export function createApp({ repository, sessionStore, config }) {
   api.get('/auth/me', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     if (auth.role === 'researcher') {
-      return res.json({ user: { role: auth.role, username: auth.username } });
+      auth.auditId ||= crypto.randomUUID();
+      return res.json({ user: { role: auth.role, username: auth.username, auditId: auth.auditId } });
     }
     const sessionRow = await repository.getParticipantSession(auth.sessionId);
     if (!sessionRow) {
@@ -293,6 +295,22 @@ export function createApp({ repository, sessionStore, config }) {
   api.post('/logs', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     let event = parseEvent(req.body);
+    if (researchTypes.has(event.actionType)) {
+      const isStudent = auth.role === 'student';
+      if (!isStudent && (event.actionType !== 'button_click' || event.sessionId || event.data.box_id)) {
+        throw new HttpError(403, 'לא ניתן לשייך פעולת חוקר לסשן של תלמיד.');
+      }
+      if (isStudent && (event.sessionId !== auth.sessionId || event.data.session_id !== auth.sessionId)) {
+        throw new HttpError(403, 'לא ניתן לכתוב אירוע לסשן אחר.');
+      }
+      if (!validResearchEvent(event)) throw new HttpError(400, 'נתוני אירוע מחקר לא תקינים.');
+      event.data = researchRecord(event.actionType, event.timestamp, event.data, {
+        sessionId: isStudent ? auth.sessionId : auth.auditId,
+        userId: isStudent ? auth.participantCode : auth.username,
+        role: auth.role,
+      });
+      event.isoTime = event.data.timestamp;
+    }
     if (auth.role === 'student') {
       if (event.actionType === 'assessment_score') {
         throw new HttpError(403, 'רק חוקר/ת יכול/ה לשמור ניקוד.');
@@ -309,7 +327,7 @@ export function createApp({ repository, sessionStore, config }) {
           sessionId: auth.sessionId,
         },
       };
-    } else {
+    } else if (event.actionType !== 'button_click') {
       if (event.actionType !== 'assessment_score') {
         throw new HttpError(403, 'חוקרים יכולים לשמור רק אירועי ניקוד.');
       }

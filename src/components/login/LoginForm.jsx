@@ -25,7 +25,6 @@ export default function LoginForm({
   return (
     <section className="card login-card" aria-labelledby="login-form-title">
       <div className="login-card-heading">
-        <span className="login-form-eyebrow">הכניסה למרחב שלך</span>
         <h2 id="login-form-title">מתחילים כאן</h2>
       </div>
       <p className="login-subtitle">
@@ -51,6 +50,8 @@ export default function LoginForm({
             label="קוד תלמיד/ה"
             type="text"
             dir="auto"
+            autoCapitalize="characters"
+            spellCheck={false}
             value={studentId}
             onChange={onStudentIdChange}
             onKeyDown={(event) => event.key === 'Enter' && onStart()}
@@ -84,8 +85,8 @@ export default function LoginForm({
       )}
 
       <ScreenActions className="login-actions">
-        <ActionButton onClick={onStart} disabled={isStarting}>
-          {mode === Mode.STUDENT ? 'התחל/י בוחן מקדים' : 'פתח/י לוח בקרה'}
+        <ActionButton data-login="true" data-button-id="login" onClick={onStart} disabled={isStarting}>
+          {isStarting ? 'מתחברים…' : mode === Mode.STUDENT ? 'התחל/י בוחן מקדים' : 'פתח/י לוח בקרה'}
         </ActionButton>
       </ScreenActions>
     </section>

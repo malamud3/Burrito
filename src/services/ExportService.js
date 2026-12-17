@@ -178,3 +178,42 @@ export function downloadAssessmentScoresCSV(logs) {
   const name = `burrito_assessment_scores_${Date.now()}.csv`;
   triggerDownload(logsToAssessmentScoresCSV(logs), name, 'text/csv;charset=utf-8');
 }
+
+function researchCSV(rows) {
+  if (!rows.length) return '';
+  const columns = Object.keys(rows[0]);
+  const lines = rows.map(row => columns.map(column => {
+    const value = row[column];
+    // Spreadsheet programs may evaluate a participant-provided title as a formula.
+    const text = typeof value === 'string' && /^\s*[=+@-]./.test(value) ? "'" + value : value;
+    return csvEscape(text);
+  }).join(','));
+  return '\uFEFF' + [columns.join(','), ...lines].join('\r\n');
+}
+
+export function researchToCSV(report, table) {
+  return researchCSV(report.sessions.flatMap(session => {
+    const { session_id, user_id } = session;
+    if (table === 'events') return session.events.map(({ metadata, ...event }) => ({
+      ...event, screen: metadata.screen, stream_id: metadata.stream_id,
+      sequence: metadata.sequence, visit_id: metadata.visit_id, metadata: JSON.stringify(metadata),
+    }));
+    if (table === 'buttons') return session.buttons.map(row => ({ session_id, user_id, ...row }));
+    return session.boxes.map(row => ({
+      session_id, user_id, ...row,
+      pre_assessment_submitted: session.pre_assessment_submitted,
+      pre_score: session.scores.preAssessment?.total,
+      transfer_score: session.scores.transferAssessment?.total,
+      session_issues: session.issues.length,
+    }));
+  }));
+}
+
+export function downloadResearchReport(report, table) {
+  const stem = `burrito_research_${Date.now()}`;
+  if (table === 'json') {
+    triggerDownload(JSON.stringify(report, null, 2), stem + '.json', 'application/json');
+  } else {
+    triggerDownload(researchToCSV(report, table), `${stem}_${table}.csv`, 'text/csv;charset=utf-8');
+  }
+}

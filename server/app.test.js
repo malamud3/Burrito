@@ -209,6 +209,49 @@ describe('server API', () => {
       .toBe(403);
   });
 
+  test('binds research events to the authenticated actor, validates timing and deduplicates retries', async () => {
+    const login = await student.post('/api/auth/login').set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+    const sessionId = login.body.sessionId;
+    const post = event => student.post('/api/logs').set(apiHeaders).send(event);
+    const event = {
+      id: 'exit-1', timestamp: 1700000000123, actionType: 'box_exit',
+      data: {
+        sessionId, session_id: sessionId, user_id: 'wrong', role: 'researcher',
+        box_id: 'graph', box_type: 'graph', box_title: 'שרטוט הפונקציה', duration_ms: 54,
+        metadata: { screen: '/pre-test', sequence: 2, stream_id: 'a', visit_id: 'v', reason: 'hidden' },
+      },
+    };
+    expect((await post(event)).status).toBe(201);
+    expect((await post(event)).status).toBe(200);
+    const { body } = await student.get('/api/logs');
+    expect(body.logs).toHaveLength(1);
+    expect(body.logs[0].data).toMatchObject({
+      user_id: 'R01', role: 'student', event_type: 'box_exit', timestamp: new Date(event.timestamp).toISOString(),
+    });
+    expect((await post({ ...event, data: { ...event.data, duration_ms: -1 } })).status).toBe(400);
+    expect((await post({ ...event, data: { ...event.data, session_id: 'other' } })).status).toBe(403);
+
+    const auth = await researcher.post('/api/auth/login').set(apiHeaders).send({
+      role: 'researcher', username: 'researcher', password: 'correct horse battery staple',
+    });
+    const click = {
+      id: 'click-1', timestamp: Date.now(), actionType: 'button_click',
+      data: {
+        button_id: 'report.json', button_label: 'דוח מלא JSON', button_group: 'general',
+        metadata: { screen: '/researcher', sequence: 1, stream_id: 'b' },
+      },
+    };
+    const audit = value => researcher.post('/api/logs').set(apiHeaders).send(value);
+    expect((await audit({ ...click, data: { ...click.data, sessionId } })).status).toBe(403);
+    expect((await audit(click)).status).toBe(201);
+    expect(repository.events.get(click.id)).toMatchObject({
+      sessionId: null,
+      data: { session_id: auth.body.user.auditId, user_id: 'researcher', role: 'researcher' },
+    });
+    expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
+  });
+
   test('protects researcher login and makes local-data import idempotent', async () => {
     const login = await researcher
       .post('/api/auth/login')

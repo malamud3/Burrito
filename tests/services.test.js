@@ -1,3 +1,4 @@
+import { getTimeInTool } from '../src/services/logUtils';
 import { vi } from 'vitest';
 import { detectDifficulty, inferWeakestSkill } from '../src/services/DifficultyDetectionService';
 import { selectAnalogTask } from '../src/services/AnalogTaskSelector';
@@ -157,6 +158,8 @@ test('assessment scoring records are deidentified and use the latest manual scor
   ];
 
   const [record] = getAssessmentScoringRecords(logs);
+  const resubmission = { ...logs[0], timestamp: 1500 };
+  expect(getAssessmentScoringRecords([logs[2], logs[1], resubmission, logs[0]])).toEqual([record]);
   expect(record).toMatchObject({
     sessionId: 'session-1',
     assessmentType: 'preAssessment',
@@ -283,4 +286,9 @@ test('assessment score CSV joins pre and transfer scores without participant cod
   expect(cell('preAssessment_domain')).toBe('2');
   expect(cell('transferAssessment_domain')).toBe('1');
   expect(csv).not.toContain('P01');
+});
+
+test('time in tool uses the full time range of unordered events', () => {
+  const logs = [2000, 1000, 3500, 1500].map(timestamp => ({ timestamp }));
+  expect(getTimeInTool(logs)).toBe(2.5);
 });

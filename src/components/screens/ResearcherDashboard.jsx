@@ -13,6 +13,7 @@ import {
 import ResearcherDashboardView from '../researcher/ResearcherDashboardView';
 
 const TABS = [
+  { id: 'report', label: 'דוח מחקר' },
   { id: 'log', label: 'לוג מלא' },
   { id: 'timeline', label: 'ציר זמן' },
   { id: 'scoring', label: 'ניקוד בוחנים' },
@@ -20,7 +21,8 @@ const TABS = [
 
 export default function ResearcherDashboard() {
   const { session, logout } = useSessionContext();
-  const { logs, isLoading: logsLoading } = useLogContext();
+  const { logs: allLogs, flushPendingLogs, isLoading: logsLoading } = useLogContext();
+  const logs = useMemo(() => allLogs.filter(entry => entry.data?.role !== 'researcher'), [allLogs]);
   const { show } = useNotification();
   const { exportJSON, exportCSV, exportAssessmentScoresCSV } = useLogExport();
   const [activeTab, setActiveTab] = useState('log');
@@ -31,6 +33,7 @@ export default function ResearcherDashboard() {
 
   const handleLogout = async () => {
     try {
+      await flushPendingLogs();
       await logout();
     } catch (error) {
       show(`לא ניתן להתנתק: ${error.message}`, '⚠️', 6000);
@@ -58,10 +61,8 @@ export default function ResearcherDashboard() {
   };
 
   const participantCount = new Set(
-    logs
-      .filter((entry) => entry.actionType === LogActionType.ACTIVITY_START && entry.data?.mode === 'student')
-      .map((entry) => entry.data.sessionId)
-      .filter(Boolean),
+    logs.filter(entry => entry.data?.studentId && entry.actionType !== LogActionType.ASSESSMENT_SCORE)
+      .map(entry => entry.data.studentId),
   ).size;
   const learningSeconds = computeLearningDurations(logs).reduce(
     (total, duration) => total + duration.seconds,

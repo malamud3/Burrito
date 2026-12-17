@@ -20,11 +20,11 @@ export default function CompletionView({ rows, onDashboard, onExport, canAccessD
         <CompletionSummary rows={rows} />
         <ScreenActions centered className="completion-actions">
           {canAccessDashboard && (
-            <ActionButton tone="outline" onClick={onDashboard}>
+            <ActionButton tone="outline" data-button-id="dashboard" onClick={onDashboard}>
               📊 צפייה בנתונים (חוקר/ת)
             </ActionButton>
           )}
-          <ActionButton tone="outline" onClick={onExport}>
+          <ActionButton tone="outline" data-button-id="export.logs" onClick={onExport}>
             ⬇️ הורדת לוגים
           </ActionButton>
         </ScreenActions>

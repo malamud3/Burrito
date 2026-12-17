@@ -31,6 +31,7 @@ export function SessionProvider({ children }) {
     createInitialSessionState,
   );
   const [auth, setAuth] = useState(null);
+  const [saveStatus, setSaveStatus] = useState('idle');
   const [isLoading, setIsLoading] = useState(true);
   const { show } = useNotification();
   const saveErrorShown = useRef(false);
@@ -69,12 +70,18 @@ export function SessionProvider({ children }) {
     }
 
     const snapshot = latestStateRef.current;
+    setSaveStatus('saving');
     const requestPromise = apiRequest('/session', {
       method: 'PUT',
       body: { session: snapshot },
     })
       .then(() => {
         saveErrorShown.current = false;
+        if (latestStateRef.current === snapshot) setSaveStatus('saved');
+      })
+      .catch(error => {
+        if (latestStateRef.current === snapshot) setSaveStatus('error');
+        throw error;
       })
       .finally(() => {
         inFlightSaveRef.current = null;
@@ -141,11 +148,12 @@ export function SessionProvider({ children }) {
       skipNextAutoSaveRef.current = false;
       return undefined;
     }
+    setSaveStatus('saving');
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
-      persistSessionSerialized().catch((error) => {
+      persistSessionSerialized().catch(() => {
         if (!saveErrorShown.current) {
-          show(`לא ניתן לשמור את הסשן בשרת: ${error.message}`, '⚠️', 6000);
+          show('השינויים טרם נשמרו. בדקו את החיבור ונסו לשמור שוב.', '⚠️', 6000);
           saveErrorShown.current = true;
         }
       });
@@ -158,9 +166,19 @@ export function SessionProvider({ children }) {
     };
   }, [auth, isLoading, persistSessionSerialized, show, state]);
 
+  useEffect(() => {
+    if (!auth || (saveStatus !== 'saving' && saveStatus !== 'error')) return;
+    const warnBeforeLeaving = event => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [auth, saveStatus]);
+
   const actions = useMemo(
     () => ({
-      login: async ({ mode, studentId, username, password, assessmentOnly = false }) => {
+      login: async ({ mode, studentId, username, password, loginClick, assessmentOnly = false }) => {
         const credentials = mode === Mode.RESEARCHER
           ? { role: Mode.RESEARCHER, username, password }
           : { role: Mode.STUDENT, code: studentId, assessmentOnly: assessmentOnly === true };
@@ -201,7 +219,8 @@ export function SessionProvider({ children }) {
         latestStateRef.current = nextState;
         authRef.current = result.user;
         dispatch({ type: 'HYDRATE_SESSION', payload: nextState });
-        setAuth(result.user);
+        setSaveStatus('idle');
+        setAuth({ ...result.user, loginClick });
         setIsLoading(false);
         return result;
       },
@@ -251,8 +270,8 @@ export function SessionProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ session: state, auth, isLoading, ...actions }),
-    [state, auth, isLoading, actions],
+    () => ({ session: state, auth, isLoading, saveStatus, ...actions }),
+    [state, auth, isLoading, saveStatus, actions],
   );
 
   return (

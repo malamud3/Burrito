@@ -3,7 +3,7 @@
     display: grid;
     gap: 18px;
     list-style: none;
-    color: #535e56;
+    color: var(--text2);
     counter-reset: step;
 }
 .student-steps li { position: relative; padding-inline-start: 54px; counter-increment: step; }
@@ -16,29 +16,40 @@
     place-items: center;
     width: 38px;
     height: 38px;
-    border-radius: 12px;
-    color: #305b48;
-    background: #dee8dd;
+    border-radius: 13px;
+    color: var(--primary);
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
     font-size: .85rem;
     font-weight: 750;
 }
-.student-steps strong { display: block; color: #253e32; font-size: 1.07rem; }
+.student-steps strong { display: block; color: var(--text); font-size: 1.07rem; }
 .login-screen .login-mode-field { margin-bottom: 16px; }
 .login-mode-field label { white-space: nowrap; }
 .login-mode-field select { min-width: 0; }
 .login-screen .login-story-brand { margin-bottom: 32px; }
 .login-screen .login-story h1 { letter-spacing: -.04em; }
+.login-screen .login-story-kicker {
+    display: inline-block;
+    padding: 3px 13px;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass);
+    border-radius: 99px;
+}
+.login-screen .login-field :is(input, select) { border-radius: 13px; }
+.login-screen .login-id-field input:placeholder-shown { direction: rtl; }
 .login-screen .login-id-field input { font-size: 1.1rem; }
 .login-screen .login-id-field input::placeholder { font-size: .97rem; }
 
 .app-shell:has(.sketch-assessment-screen) {
-    --exam-green: #25604c;
-    --exam-line: #d8e1da;
-    --exam-ink: #203a32;
-    --exam-muted: #53645e;
+    --exam-line: #d0dfde;
+    --exam-ink: var(--text);
+    --exam-muted: var(--text2);
+    --tool-tray: #eaf1f2;
+    --key-shadow: inset 0 1px 0 #ffffffbc, 0 1px 2px #213f4710;
     padding: 0 clamp(16px, 2.5vw, 42px) 20px;
     color: var(--exam-ink);
-    background: #f1f4f0;
 }
 .exam-header, .sketch-assessment-screen { width: min(100%, clamp(1160px, 168vh, 1620px)); margin-inline: auto; }
 .exam-header, .exam-header .app-brand, .exam-save, .exam-brief, .sketch-submit-bar {
@@ -48,11 +59,19 @@
 }
 .exam-header { min-height: 62px; font-size: .92rem; }
 .exam-header .app-brand { font-size: 1.1rem; font-weight: 750; gap: 9px; }
-.exam-header .app-brand-mark, .login-story-brand .login-mark { background: #265e4a; color: white; border: 0; }
+.exam-header .app-brand-mark, .login-story-brand .login-mark {
+    background: var(--action);
+    border: 1px solid #155a49;
+    color: white;
+    font-size: 1em;
+    font-weight: 700;
+    box-shadow: inset 0 1px 1px #ffffff54, 0 3px 7px #21554822;
+}
 .exam-header bdi { font-variant-numeric: tabular-nums; font-weight: 650; }
-.exam-header button { border-color: #becdc2; background: #fafcf9; color: #354d43; }
+.exam-header button { border-color: var(--glass-edge); background: var(--glass); color: #284e45; border-radius: 12px; }
+.exam-header button:hover { border-color: #8db6a9; background: white; }
 .exam-save { gap: 8px; margin-inline-end: auto; color: #38604d; font-size: .88rem; }
-.exam-save::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #3e865e; }
+.exam-save::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #228361; box-shadow: 0 0 0 4px #23856113; }
 .exam-save[data-status="saving"]::before { background: #ae741b; }
 .exam-save[data-status="error"] { color: #953627; }
 .exam-save[data-status="error"]::before { background: currentColor; }
@@ -64,10 +83,15 @@
     justify-content: space-between;
     gap: 24px;
     padding: 13px 24px;
-    border-radius: 16px;
-    background: #214d40;
+    border-radius: 18px;
+    background: #155549;
     color: #fff;
-    box-shadow: 0 3px 10px #132f2410;
+    box-shadow: inset 0 1px 0 #ffffff57, inset 0 0 0 1px #ffffff20, 0 4px 12px #20494215;
+}
+@media screen and (prefers-reduced-transparency: no-preference) {
+    .exam-brief {
+        background: linear-gradient(112deg, #144d50f7 2%, #186c5aed 55%, #125748f7);
+    }
 }
 .exam-task h1 { font-size: 1.35rem; font-weight: 700; line-height: 1.35; }
 .exam-task p { font-size: 1rem; color: #e8f3ec; }
@@ -89,10 +113,10 @@
 .sketch-split-layout .function-notebook, .sketch-split-layout .renato-panel, .sketch-submit-bar {
     min-width: 0;
     padding: 16px;
-    border: 1px solid var(--exam-line);
-    border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 3px 12px #203a3206;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--radius);
+    background: var(--glass);
+    box-shadow: var(--glass-shadow);
 }
 .sketch-split-layout .function-notebook {
     margin: 0;
@@ -107,19 +131,20 @@
     min-height: 46px;
 }
 .sketch-split-layout .function-notebook-heading > button { width: auto; white-space: nowrap; }
+.function-notebook-heading > h2 + button { margin-inline-start: auto; }
 .sketch-split-layout h2 { margin: 0; color: var(--exam-ink); font-size: 1.1rem; line-height: 1.35; }
 .sketch-split-layout .renato-panel-heading p { color: var(--exam-muted); font-size: .86rem; }
 .sketch-split-layout .function-notebook-boxes { grid-template-columns: minmax(0, 1fr); }
 .sketch-split-layout .function-notebook-box:not(.is-collapsed) { padding: 10px; gap: 8px; box-shadow: none; min-height: 420px !important; }
-.sketch-split-layout .function-notebook-box.is-selected { border-color: #b5cbbc; }
-.sketch-split-layout .function-notebook-box:focus-within { border-color: #49836a; }
+.sketch-split-layout .function-notebook-box.is-selected { border-color: var(--exam-line); }
+.sketch-split-layout .function-notebook-box:focus-within { border-color: #84b7a7; }
 .sketch-split-layout .function-notebook-box-heading { margin: 0; }
 .exam-keyboard {
     --key-height: 35px;
     padding: 7px;
     margin-bottom: 8px;
     border-radius: 12px;
-    background: #eef3ef;
+    background: var(--tool-tray);
 }
 .exam-key-layout {
     display: grid;
@@ -154,12 +179,12 @@
     white-space: nowrap;
     gap: 6px;
     padding: 0;
-    border: 1px solid #d6e1d9;
-    border-radius: 7px;
+    border: 1px solid #d8e3e2;
+    border-radius: 9px;
     color: #1d392f;
     background: white;
     font: 600 1.06rem/1 Arial, sans-serif;
-    box-shadow: 0 1px 1px #1d392f10;
+    box-shadow: var(--key-shadow);
     cursor: pointer;
     user-select: none;
 }
@@ -178,9 +203,9 @@
     padding: 0 11px;
     font: 600 .88rem/1.1 Heebo, Arial, sans-serif;
 }
-.exam-keyboard-choice { padding: 2px; border-radius: 9px; background: #dfe9e2; gap: 0; }
+.exam-keyboard-choice { padding: 2px; border-radius: 11px; background: #d8e5e4; gap: 0; }
 .exam-keyboard-choice button { border-color: transparent; background: none; box-shadow: none; height: 28px; }
-.exam-keyboard-menu button[aria-pressed="true"] { background: #27604c; color: white; }
+.exam-keyboard-menu button[aria-pressed="true"] { background: var(--action); color: white; box-shadow: 0 1px 3px #124c4040; }
 .exam-fraction-keys { margin-inline-start: auto; }
 .exam-fraction-keys button { background: #fff; color: #1b573d; border-color: #b3d1bd; }
 .exam-exponent {
@@ -209,7 +234,8 @@
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    background: #f2f5f2;
+    background: var(--tool-tray);
+    border-radius: 14px;
     border: 0;
     padding: 9px;
 }
@@ -224,17 +250,19 @@
 .sketch-split-layout .renato-graph-drawing-actions > button { flex: 1 1 auto; }
 .sketch-split-layout :is(.renato-secondary-button, .renato-graph-color-button) {
     background: #fff;
-    border-color: #cad6ce;
-    color: #354d43;
+    border-color: var(--exam-line);
+    border-radius: 12px;
+    box-shadow: var(--key-shadow);
+    color: #2c4a44;
     font-size: .875rem;
     min-height: 40px;
     padding: 5px 10px;
 }
 .sketch-split-layout .renato-secondary-button.is-active,
 .sketch-split-layout .renato-graph-color-button.is-selected {
-    color: #20503b;
-    background: #e0efe6;
-    border-color: #7ba68b;
+    color: var(--primary-dim);
+    background: #d8f1e7;
+    border-color: #82bba9;
 }
 .sketch-split-layout .renato-secondary-button:enabled:hover { border-color: #3b725a; background: #eef5ed; }
 .sketch-split-layout .renato-drawing-board { background: #fff; }
@@ -243,19 +271,20 @@
 .sketch-submit-bar { justify-content: space-between; padding-inline: 22px; }
 .sketch-submit-bar strong { font-size: .99rem; }
 .sketch-submit-bar p { font-size: .9rem; color: var(--exam-muted); }
-.sketch-submit-bar .btn { min-width: 190px; min-height: 48px; font-size: 1rem; }
-.sketch-submit-bar .btn:enabled { background: var(--exam-green); }
+.sketch-submit-bar .btn { border-radius: 14px; min-width: 190px; min-height: 48px; font-size: 1rem; }
+.sketch-submit-bar .btn:enabled { background: var(--action); }
 .sketch-submit-bar .btn:enabled:hover { background: #164634; }
-.sketch-submit-bar .btn:disabled { opacity: 1; color: #59625c; background: #e5eae6; }
+.sketch-submit-bar .btn:disabled { opacity: 1; color: #516460; background: #e1ebe9; }
 
 .exam-receipt {
     width: min(100%, 480px);
-    margin: 10vh auto;
+    margin: 0 auto;
     text-align: center;
     padding: clamp(24px, 4vw, 44px);
-    border-radius: 20px;
-    box-shadow: 0 12px 40px #294c3810;
-    background: #fff;
+    border: 1px solid var(--glass-edge);
+    border-radius: 26px;
+    box-shadow: var(--glass-shadow);
+    background: var(--glass);
     color: #263d34;
 }
 .receipt-mark { width: 58px; line-height: 58px; margin: 0 auto 12px; border-radius: 50%; background: #e2efe4; font-size: 1.8rem; color: #25604c; }
@@ -313,16 +342,30 @@
 
 /* Keep the graph controls and submit button on screen on short desktop displays. */
 @media (min-width: 1160px) and (max-height: 780px) {
-    .exam-header { min-height: 44px; }
+    .exam-header { min-height: 50px; }
     .exam-brief { padding-block: 4px; }
     .exam-brief .function-fraction { font-size: 1.32rem; }
     .exam-task { display: flex; align-items: center; gap: 18px; }
     .exam-task h1 { font-size: 1.14rem; }
-    .sketch-split-layout { margin-block: 6px; }
+    .sketch-split-layout { margin-block: 10px; }
     .sketch-split-layout .function-notebook, .sketch-split-layout .renato-panel { padding-block: 8px; }
     .sketch-graph-column { top: 70px; }
-    .sketch-submit-bar { padding-block: 5px; }
+    .sketch-submit-bar { padding-block: 6px; }
     .sketch-submit-bar .btn { min-height: 42px; }
+}
+@media (min-width: 1160px) and (max-height: 699px) {
+    .exam-header, .sketch-assessment-screen { width: min(100%, 1080px); }
+    .app-shell:has(.sketch-assessment-screen) { padding-bottom: 6px; }
+    .exam-header { min-height: 44px; }
+    .exam-brief { padding-block: 3px; }
+    .sketch-split-layout { margin-block: 6px; }
+    .sketch-split-layout .renato-plot-steps { gap: 10px; }
+    .sketch-split-layout :is(.renato-secondary-button, .renato-graph-color-button) { min-height: 35px; font-size: .8125rem; }
+    .sketch-split-layout .renato-graph-drawing-actions button { padding-inline: 4px; }
+    .sketch-split-layout .renato-panel-heading { min-height: 40px; margin-bottom: 5px; }
+    .sketch-submit-bar > div { display: flex; align-items: baseline; gap: 12px; }
+    .sketch-submit-bar { padding-block: 4px; }
+    .sketch-submit-bar .btn { min-height: 40px; padding-block: 4px; }
 }
 
 .sketch-split-layout .function-notebook-heading h2 { flex-shrink: 0; }
@@ -372,7 +415,7 @@
 .sketch-split-layout .casio-notebook-surface :is(input, textarea) { scroll-margin-block: 8px; }
 .sketch-split-layout .casio-notebook-surface.has-fractions { background: #fff; gap: 2px; }
 .sketch-split-layout .casio-text-segment.is-full { font-size: 1.15rem; line-height: 34px; field-sizing: content; }
-.sketch-split-layout .casio-editor-hints { background: #f6f8f5; }
+.sketch-split-layout .casio-editor-hints { background: var(--surface2); }
 @media (max-width: 1220px) {
     .exam-keyboard { padding: 5px; }
     .exam-keyboard-menu, .exam-key-layout { gap: 5px; }

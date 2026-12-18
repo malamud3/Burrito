@@ -8,15 +8,15 @@ export const appTheme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#55745e',
-      dark: '#435e4b',
+      main: '#176753',
+      dark: '#105140',
       contrastText: '#ffffff',
     },
     secondary: {
       main: '#756682',
     },
     success: {
-      main: '#55745e',
+      main: '#176753',
     },
     warning: {
       main: '#87643b',
@@ -28,14 +28,14 @@ export const appTheme = createTheme({
       main: '#547687',
     },
     background: {
-      default: '#eeece3',
-      paper: '#f9f7f0',
+      default: '#eff5f6',
+      paper: '#ffffff',
     },
     text: {
-      primary: '#302f2a',
-      secondary: '#68675f',
+      primary: '#18352f',
+      secondary: '#506461',
     },
-    divider: '#ded9cb',
+    divider: '#d0deda',
   },
   shape: {
     borderRadius: 12,

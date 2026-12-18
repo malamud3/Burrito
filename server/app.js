@@ -1,22 +1,18 @@
+import { readLogPage } from './logPages.js';
+import { HttpError } from './httpError.js';
+import { isSubmission, saveDraft, submitAssessment } from './sessionWrites.js';
 import { REVIEW, REVISION, validRevision, validReview } from '../src/core/processEvidence.js';
 import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
 import bcrypt from 'bcryptjs';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { MemoryStore } from 'express-rate-limit';
 import helmet from 'helmet';
 import { researchRecord, researchTypes, validResearchEvent } from '../src/core/researchEvents.js';
 import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
 const MAX_IMPORT_EVENTS = 20_000;
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const asyncRoute = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
@@ -53,7 +49,7 @@ const destroySession = (req) => new Promise((resolve, reject) => {
   req.session.destroy((error) => (error ? reject(error) : resolve()));
 });
 
-const parseEvent = (input, { requireSessionId = false } = {}) => {
+const parseEvent = input => {
   if (!isRecord(input)) throw new HttpError(400, 'מבנה אירוע לא תקין.');
   if (
     typeof input.id !== 'string'
@@ -63,6 +59,7 @@ const parseEvent = (input, { requireSessionId = false } = {}) => {
     || input.actionType.length < 1
     || input.actionType.length > 100
     || !Number.isSafeInteger(input.timestamp)
+    || !Number.isFinite(new Date(input.timestamp).getTime())
     || !isRecord(input.data)
   ) {
     throw new HttpError(400, 'נתוני אירוע לא תקינים.');
@@ -71,14 +68,11 @@ const parseEvent = (input, { requireSessionId = false } = {}) => {
     && input.data.sessionId.length <= 200
     ? input.data.sessionId
     : null;
-  if (requireSessionId && !sessionId) {
-    throw new HttpError(400, 'אירוע ניקוד חייב לכלול מזהה סשן.');
-  }
 
   return {
     id: input.id,
     timestamp: input.timestamp,
-    isoTime: typeof input.isoTime === 'string' ? input.isoTime.slice(0, 100) : null,
+    isoTime: new Date(input.timestamp).toISOString(),
     actionType: input.actionType,
     skill: typeof input.skill === 'string' ? input.skill.slice(0, 100) : null,
     data: input.data,
@@ -147,7 +141,9 @@ export function createApp({ repository, sessionStore, config }) {
   });
 
   const api = express.Router();
+  const loginAttempts = new MemoryStore();
   const loginLimiter = rateLimit({
+    store: loginAttempts,
     windowMs: 15 * 60 * 1000,
     limit: 20,
     standardHeaders: 'draft-8',
@@ -164,31 +160,17 @@ export function createApp({ repository, sessionStore, config }) {
       if (!code || !config.studentAccessCodes.has(code)) {
         throw new HttpError(401, 'קוד הכניסה אינו תקין.');
       }
+      // A whole class can share one IP. Release a valid attempt before database I/O.
+      await loginAttempts.decrement(req.rateLimit.key);
 
       const assessmentOnly = body.assessmentOnly === true;
-      const generatedSessionId = `session_${crypto.randomUUID()}`;
-      let sessionId = generatedSessionId;
-      let resumed = false;
-      let existingState = null;
-
-      if (typeof repository.getOrCreateParticipantSession === 'function') {
-        const result = await repository.getOrCreateParticipantSession({
-          sessionId: generatedSessionId,
-          participantCode: code,
-          activityPath: 'renato',
-          assessmentOnly,
-        });
-        sessionId = result.session.session_id;
-        resumed = result.resumed;
-        existingState = result.resumed ? result.session.state : null;
-      } else {
-        await repository.createParticipantSession({
-          sessionId,
-          participantCode: code,
-          activityPath: 'renato',
-          assessmentOnly,
-        });
-      }
+      const { session: participant, resumed } = await repository.getOrCreateParticipantSession({
+        sessionId: `session_${crypto.randomUUID()}`,
+        participantCode: code,
+        activityPath: 'renato',
+        assessmentOnly,
+      });
+      const sessionId = participant.session_id;
       await regenerateSession(req);
       req.session.auth = {
         role: 'student',
@@ -200,7 +182,7 @@ export function createApp({ repository, sessionStore, config }) {
         user: { role: 'student', participantCode: code },
         sessionId,
         assessmentOnly,
-        session: existingState,
+        session: resumed ? participant.state : null,
         resumed,
       });
     }
@@ -213,6 +195,7 @@ export function createApp({ repository, sessionStore, config }) {
       if (!validUsername || !validPassword) {
         throw new HttpError(401, 'שם המשתמש או הסיסמה אינם תקינים.');
       }
+      await loginAttempts.decrement(req.rateLimit.key);
       await regenerateSession(req);
       req.session.auth = {
         role: 'researcher', username: config.researcherUsername, auditId: crypto.randomUUID(),
@@ -261,18 +244,6 @@ export function createApp({ repository, sessionStore, config }) {
     return res.json({ session: result.state });
   }));
 
-  async function checkTableLimit(sessionId, workspace) {
-    const tables = boxes => Array.isArray(boxes) ? boxes.filter(box => box?.tableColumns) : [];
-    const incoming = tables(workspace?.boxes);
-    if (incoming.length <= 1) return;
-    // Older notebooks may contain multiple tables. Only let those originals survive.
-    const saved = await repository.getParticipantSession(sessionId);
-    const existing = new Set(tables(saved?.state?.renatoWork?.workspace?.boxes).map(box => box.id));
-    if (incoming.some(box => !box.id || !existing.delete(box.id))) {
-      throw new HttpError(400, 'אפשר להוסיף טבלה אחת בלבד למחברת.');
-    }
-  }
-
   api.put('/session', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     if (auth.role !== 'student') {
@@ -284,39 +255,19 @@ export function createApp({ repository, sessionStore, config }) {
     if (req.body.session.sessionId !== auth.sessionId) {
       throw new HttpError(403, 'מזהה הסשן אינו תואם לחשבון הפעיל.');
     }
-    const state = {
-      ...req.body.session,
-      studentId: auth.participantCode,
-      sessionId: auth.sessionId,
-      mode: 'student',
-      assessmentOnly: auth.assessmentOnly,
-      isActive: true,
-    };
-    await checkTableLimit(auth.sessionId, state.renatoWork?.workspace);
-    const saved = await repository.saveParticipantSession(auth.sessionId, state);
-    if (!saved) throw new HttpError(404, 'הסשן לא נמצא.');
+    await saveDraft(repository, auth, req.body.session);
     return res.status(204).end();
   }));
 
   api.get('/logs', requireAuth, asyncRoute(async (req, res) => {
-    const auth = req.session.auth;
-    const events = await repository.listEvents({
-      sessionId: auth.role === 'student' ? auth.sessionId : null,
-    });
-    return res.json({ logs: auth.role === 'student'
-      ? events.filter(e => e.actionType !== REVIEW && e.actionType !== 'assessment_score')
-      : events });
+    return res.json(await readLogPage(repository, req.session.auth, req.query));
   }));
 
   api.post('/logs', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     let event = parseEvent(req.body);
-    if (event.actionType === REVISION || event.actionType === REVIEW) {
-      if (!Number.isFinite(new Date(event.timestamp).getTime())) throw new HttpError(400, 'זמן אירוע לא תקין.');
-      event.isoTime = new Date(event.timestamp).toISOString();
-      if (event.actionType === REVISION && !validRevision(event.data)) {
-        throw new HttpError(400, 'גרסת פתרון לא תקינה.');
-      }
+    if (event.actionType === REVISION && !validRevision(event.data)) {
+      throw new HttpError(400, 'גרסת פתרון לא תקינה.');
     }
     if (researchTypes.has(event.actionType)) {
       const isStudent = auth.role === 'student';
@@ -340,9 +291,6 @@ export function createApp({ repository, sessionStore, config }) {
       }
       if (event.sessionId && event.sessionId !== auth.sessionId) {
         throw new HttpError(403, 'לא ניתן לכתוב אירוע לסשן אחר.');
-      }
-      if (event.actionType === 'pre_assessment_submit') {
-        await checkTableLimit(auth.sessionId, event.data.workspace);
       }
       event = {
         ...event,
@@ -369,8 +317,10 @@ export function createApp({ repository, sessionStore, config }) {
         },
       };
     }
-    const inserted = await repository.appendEvent(event);
-    return res.status(inserted ? 201 : 200).json({ inserted });
+    const result = isSubmission(event.actionType)
+      ? await submitAssessment(repository, auth, event)
+      : { inserted: await repository.appendEvent(event) };
+    return res.status(result.inserted ? 201 : 200).json(result);
   }));
 
   api.post('/researcher/import-local', requireAuth, requireResearcher, asyncRoute(async (req, res) => {
@@ -397,7 +347,7 @@ export function createApp({ repository, sessionStore, config }) {
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status >= 500) console.error(error);
+    if (status >= 500) console.error('API request failed', req.method, req.path, error.code || error.name);
     return res.status(status).json({
       message: status >= 500 ? 'אירעה שגיאת שרת.' : error.message,
     });

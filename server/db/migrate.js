@@ -3,43 +3,38 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { loadConfig } from '../config.js';
+import { transaction } from './transaction.js';
 import { createPool } from './pool.js';
 
 const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url));
 
 export async function runMigrations(pool, directory = migrationsDirectory) {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version TEXT PRIMARY KEY,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-
   const migrations = (await readdir(directory))
-    .filter((name) => name.endsWith('.sql'))
+    .filter(name => name.endsWith('.sql'))
     .sort();
 
-  for (const filename of migrations) {
-    const alreadyApplied = await pool.query(
-      'SELECT 1 FROM schema_migrations WHERE version = $1',
-      [filename],
-    );
-    if (alreadyApplied.rowCount) continue;
-
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const sql = await readFile(path.join(directory, filename), 'utf8');
-      await client.query(sql);
-      await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [filename]);
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw new Error(`Database migration ${filename} failed`, { cause: error });
-    } finally {
-      client.release();
+  await transaction(pool, async client => {
+    // Multiple server processes can start together on a new database.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('burrito:schema_migrations'))");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    const applied = await client.query('SELECT version FROM schema_migrations');
+    const versions = new Set(applied.rows.map(row => row.version));
+    for (const filename of migrations) {
+      if (versions.has(filename)) continue;
+      try {
+        const sql = await readFile(path.join(directory, filename), 'utf8');
+        await client.query(sql);
+        await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [filename]);
+      } catch (error) {
+        throw new Error(`Database migration ${filename} failed`, { cause: error });
+      }
     }
-  }
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

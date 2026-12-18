@@ -10,7 +10,7 @@ import { FUNCTION_ASSESSMENT_QUESTIONS, TRANSFER_ASSESSMENT_FUNCTION } from '../
 import FunctionAssessmentView from '../assessment/FunctionAssessmentView';
 
 export default function TransferAssessmentScreen() {
-  const { session, updateTransferAssessment, saveSessionNow } = useSessionContext();
+  const { session, updateTransferAssessment } = useSessionContext();
   const logs = usePhaseLogs();
   const { log, logAndSync } = useLogger();
   const { goToCompletion } = usePhaseNavigation();
@@ -67,10 +67,9 @@ export default function TransferAssessmentScreen() {
         null,
         submissionEventIdRef.current,
       );
-      await saveSessionNow();
       goToCompletion();
     } catch (error) {
-      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+      show(error.status === 409 ? error.message : `לא ניתן לשמור את ההגשה בשרת. ${error.message}`, '⚠️', 7000);
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);

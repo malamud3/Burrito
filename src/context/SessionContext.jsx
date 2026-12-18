@@ -9,6 +9,7 @@ import {
   useReducer,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -19,6 +20,7 @@ import {
   normalizeSessionState,
   sessionReducer,
 } from '../core/session/sessionState';
+import { createSessionWriter } from '../services/sessionWriter';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useNotification } from './NotificationContext';
 
@@ -38,63 +40,31 @@ export function SessionProvider({ children }) {
   const latestStateRef = useRef(state);
   const authRef = useRef(auth);
   const debounceTimerRef = useRef(null);
-  const inFlightSaveRef = useRef(null);
-  const pendingSaveRef = useRef(false);
+  const [writeSession] = useState(() => createSessionWriter(session =>
+    apiRequest('/session', { method: 'PUT', body: { session } }),
+  ));
   const skipNextAutoSaveRef = useRef(false);
 
-  latestStateRef.current = state;
-  authRef.current = auth;
+  useLayoutEffect(() => {
+    latestStateRef.current = state;
+    authRef.current = auth;
+  }, [state, auth]);
 
-  const persistSessionSerialized = useCallback(async (explicitState = null) => {
-    if (explicitState !== null) {
-      latestStateRef.current = explicitState;
-    }
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
-    const currentAuth = authRef.current;
-    if (currentAuth?.role !== Mode.STUDENT || !latestStateRef.current.sessionId) {
-      return;
-    }
-
-    if (inFlightSaveRef.current) {
-      pendingSaveRef.current = true;
-      await inFlightSaveRef.current.catch(() => {});
-      if (pendingSaveRef.current) {
-        pendingSaveRef.current = false;
-        await persistSessionSerialized();
-      }
-      return;
-    }
-
+  const saveSessionNow = useCallback(async () => {
+    clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
     const snapshot = latestStateRef.current;
+    if (authRef.current?.role !== Mode.STUDENT || !snapshot.sessionId) return;
     setSaveStatus('saving');
-    const requestPromise = apiRequest('/session', {
-      method: 'PUT',
-      body: { session: snapshot },
-    })
-      .then(() => {
-        saveErrorShown.current = false;
-        if (latestStateRef.current === snapshot) setSaveStatus('saved');
-      })
-      .catch(error => {
-        if (latestStateRef.current === snapshot) setSaveStatus('error');
-        throw error;
-      })
-      .finally(() => {
-        inFlightSaveRef.current = null;
-      });
-
-    inFlightSaveRef.current = requestPromise;
-    await requestPromise;
-
-    if (pendingSaveRef.current) {
-      pendingSaveRef.current = false;
-      await persistSessionSerialized();
+    try {
+      await writeSession(snapshot);
+      saveErrorShown.current = false;
+      if (latestStateRef.current === snapshot) setSaveStatus('saved');
+    } catch (error) {
+      if (latestStateRef.current === snapshot) setSaveStatus('error');
+      throw error;
     }
-  }, []);
+  }, [writeSession]);
 
   useEffect(() => {
     let active = true;
@@ -151,7 +121,7 @@ export function SessionProvider({ children }) {
     setSaveStatus('saving');
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
-      persistSessionSerialized().catch(() => {
+      saveSessionNow().catch(() => {
         if (!saveErrorShown.current) {
           show('השינויים טרם נשמרו. בדקו את החיבור ונסו לשמור שוב.', '⚠️', 6000);
           saveErrorShown.current = true;
@@ -164,7 +134,7 @@ export function SessionProvider({ children }) {
         debounceTimerRef.current = null;
       }
     };
-  }, [auth, isLoading, persistSessionSerialized, show, state]);
+  }, [auth, isLoading, saveSessionNow, show, state]);
 
   useEffect(() => {
     if (!auth || (saveStatus !== 'saving' && saveStatus !== 'error')) return;
@@ -229,7 +199,7 @@ export function SessionProvider({ children }) {
         setAuth(null);
         dispatch({ type: 'RESET_SESSION' });
       },
-      saveSessionNow: (overrideState = null) => persistSessionSerialized(overrideState),
+      saveSessionNow,
       setAnswer: (key, value) =>
         dispatch({ type: 'SET_ANSWER', payload: { key, value } }),
       setDetectedDifficulty: (difficulty) =>
@@ -260,13 +230,17 @@ export function SessionProvider({ children }) {
       },
       updatePreAssessment: (patch) =>
         dispatch({ type: 'UPDATE_PRE_ASSESSMENT', payload: patch }),
-      markPreAssessmentSubmitted: (submittedAt = Date.now()) =>
-        dispatch({ type: 'SUBMIT_PRE_ASSESSMENT', payload: submittedAt }),
+      markPreAssessmentSubmitted: submittedAt => {
+        // The API has already committed the workspace and graph with the event.
+        skipNextAutoSaveRef.current = true;
+        setSaveStatus('saved');
+        dispatch({ type: 'SUBMIT_PRE_ASSESSMENT', payload: submittedAt });
+      },
       updateStudyPrompt: (key, value) =>
         dispatch({ type: 'UPDATE_STUDY_PROMPT', payload: { key, value } }),
       resetSession: () => dispatch({ type: 'RESET_SESSION' }),
     }),
-    [persistSessionSerialized],
+    [saveSessionNow],
   );
 
   const value = useMemo(

@@ -12,7 +12,7 @@ import FunctionSketchAssessmentView from './FunctionSketchAssessmentView';
 
 // Routing and variant-specific labels stay in the two entry screens.
 export default function SketchExam({ completionPath, submitLabel, field, activityVariant }) {
-  const { session, updateGraphWork, updateRenatoWork, markPreAssessmentSubmitted, saveSessionNow } = useSessionContext();
+  const { session, updateGraphWork, updateRenatoWork, markPreAssessmentSubmitted } = useSessionContext();
   const { store } = useLogActions();
   const { log, logAndSync } = useLogger();
   const { show } = useNotification();
@@ -63,16 +63,15 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
     submissionId.current ??= generateLogId();
     try {
       const submittedAt = Date.now();
-      await logAndSync(LogActionType.PRE_ASSESSMENT_SUBMIT, {
+      const confirmed = await logAndSync(LogActionType.PRE_ASSESSMENT_SUBMIT, {
         schemaVersion: 3, revisionId: finish(), submittedAt, activityVariant,
         functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
         assessment: { draft: workspace.text }, graph, workspace,
       }, null, submissionId.current);
-      markPreAssessmentSubmitted(submittedAt);
-      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
+      markPreAssessmentSubmitted(confirmed.data.submittedAt ?? confirmed.timestamp);
       navigate(completionPath, { replace: true });
     } catch (error) {
-      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+      show(error.status === 409 ? error.message : `לא ניתן לשמור את ההגשה בשרת. ${error.message}`, '⚠️', 7000);
     } finally {
       inFlight.current = false;
       setSaving(false);

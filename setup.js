@@ -104,6 +104,14 @@ if (typeof window !== 'undefined') {
           event.data = { ...event.data, raterId: state.auth.username };
         }
         const inserted = !state.logs.some((entry) => entry.id === event.id);
+        if (inserted && event.actionType === 'pre_assessment_submit') {
+          state.session = {
+            ...state.session,
+            graphWork: event.data.graph,
+            renatoWork: { ...state.session.renatoWork, workspace: event.data.workspace },
+            preAssessmentSubmittedAt: event.data.submittedAt,
+          };
+        }
         if (inserted) state.logs.push(event);
         return response(inserted ? 201 : 200, { inserted });
       }

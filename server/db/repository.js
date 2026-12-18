@@ -1,3 +1,5 @@
+import { transaction } from './transaction.js';
+
 const toLogEntry = (row) => ({
   id: row.event_id,
   timestamp: Number(row.timestamp_ms),
@@ -8,6 +10,47 @@ const toLogEntry = (row) => ({
   data: row.data,
 });
 
+async function saveParticipantSession(client, sessionId, state, onlyOpen = false) {
+  const result = await client.query(
+    `UPDATE participant_sessions
+     SET state = $2::jsonb,
+         activity_path = $3,
+         assessment_only = $4,
+         updated_at = NOW()
+     WHERE session_id = $1
+       AND (NOT $5::boolean OR (state->>'preAssessmentSubmittedAt' IS NULL
+                               AND state->>'transferSubmittedAt' IS NULL))`,
+    [
+      sessionId,
+      JSON.stringify(state),
+      state.activityPath || 'renato',
+      state.assessmentOnly === true,
+      onlyOpen,
+    ],
+  );
+  return result.rowCount === 1;
+}
+
+async function appendEvent(client, event) {
+  const result = await client.query(
+    `INSERT INTO event_logs
+      (event_id, session_id, timestamp_ms, iso_time, action_type, skill, data)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+     ON CONFLICT (event_id) DO NOTHING
+     RETURNING event_id`,
+    [
+      event.id,
+      event.sessionId,
+      event.timestamp,
+      event.isoTime,
+      event.actionType,
+      event.skill,
+      JSON.stringify(event.data),
+    ],
+  );
+  return result.rowCount === 1;
+}
+
 export function createRepository(pool) {
   return {
     async getOrCreateParticipantSession({
@@ -16,9 +59,7 @@ export function createRepository(pool) {
       activityPath = 'renato',
       assessmentOnly = false,
     }) {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
+      return transaction(pool, async client => {
         await client.query(
           'SELECT pg_advisory_xact_lock(hashtext($1))',
           [`participant:${participantCode}:${assessmentOnly}`],
@@ -32,7 +73,6 @@ export function createRepository(pool) {
           [participantCode, assessmentOnly],
         );
         if (existing.rowCount) {
-          await client.query('COMMIT');
           return { session: existing.rows[0], resumed: true };
         }
         await client.query(
@@ -41,7 +81,6 @@ export function createRepository(pool) {
            VALUES ($1, $2, $3, $4)`,
           [sessionId, participantCode, activityPath, assessmentOnly],
         );
-        await client.query('COMMIT');
         return {
           session: {
             session_id: sessionId,
@@ -52,26 +91,7 @@ export function createRepository(pool) {
           },
           resumed: false,
         };
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
-
-    async createParticipantSession({
-      sessionId,
-      participantCode,
-      activityPath = 'renato',
-      assessmentOnly = false,
-    }) {
-      await pool.query(
-        `INSERT INTO participant_sessions
-          (session_id, participant_code, activity_path, assessment_only)
-         VALUES ($1, $2, $3, $4)`,
-        [sessionId, participantCode, activityPath, assessmentOnly],
-      );
+      });
     },
 
     async getParticipantSession(sessionId) {
@@ -83,62 +103,47 @@ export function createRepository(pool) {
       return result.rows[0] || null;
     },
 
-    async saveParticipantSession(sessionId, state) {
-      const result = await pool.query(
-        `UPDATE participant_sessions
-         SET state = $2::jsonb,
-             activity_path = $3,
-             assessment_only = $4,
-             updated_at = NOW()
-         WHERE session_id = $1`,
-        [
-          sessionId,
-          JSON.stringify(state),
-          state.activityPath || 'renato',
-          state.assessmentOnly === true,
-        ],
-      );
-      return result.rowCount === 1;
-    },
+    appendEvent: event => appendEvent(pool, event),
+    saveOpenDraft: (sessionId, state) => saveParticipantSession(pool, sessionId, state, true),
 
-    async appendEvent(event) {
-      const result = await pool.query(
-        `INSERT INTO event_logs
-          (event_id, session_id, timestamp_ms, iso_time, action_type, skill, data)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-         ON CONFLICT (event_id) DO NOTHING
-         RETURNING event_id`,
-        [
-          event.id,
-          event.sessionId,
-          event.timestamp,
-          event.isoTime,
-          event.actionType,
-          event.skill,
-          JSON.stringify(event.data),
-        ],
-      );
-      return result.rowCount === 1;
-    },
-
-    async listEvents({ sessionId = null } = {}) {
-      const result = sessionId
-        ? await pool.query(
-          `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data
-           FROM event_logs WHERE session_id = $1 ORDER BY timestamp_ms, event_id`,
-          [sessionId],
-        )
-        : await pool.query(
-          `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data
-           FROM event_logs ORDER BY timestamp_ms, event_id`,
+    // Serialize writes for this participant only. The row lock lasts until commit.
+    async withParticipantSession(sessionId, work) {
+      return transaction(pool, async client => {
+        const { rows } = await client.query(
+          'SELECT state FROM participant_sessions WHERE session_id = $1 FOR UPDATE', [sessionId],
         );
+        if (!rows.length) return null;
+        return work({
+          state: rows[0].state,
+          save: state => saveParticipantSession(client, sessionId, state),
+          append: event => appendEvent(client, event),
+          async findSubmission(actionType) {
+            const result = await client.query(
+              `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data FROM event_logs
+               WHERE session_id = $1 AND action_type = $2
+               ORDER BY timestamp_ms, event_id LIMIT 1`, [sessionId, actionType],
+            );
+            return result.rowCount ? toLogEntry(result.rows[0]) : null;
+          },
+        });
+      });
+    },
+
+    async listEvents({ sessionId = null, exclude = [], after = null, limit = null } = {}) {
+      const result = await pool.query(
+        `SELECT event_id, timestamp_ms, iso_time, created_at, action_type, skill, data
+         FROM event_logs
+         WHERE ($1::text IS NULL OR session_id = $1)
+           AND action_type <> ALL($2::text[])
+           AND ($3::bigint IS NULL OR (timestamp_ms, event_id) > ($3, $4))
+         ORDER BY timestamp_ms, event_id LIMIT $5`,
+        [sessionId, exclude, after?.timestamp, after?.id, limit],
+      );
       return result.rows.map(toLogEntry);
     },
 
     async importLegacy({ importId, session, events }) {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
+      return transaction(pool, async client => {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [importId]);
         const existing = await client.query(
           `SELECT imported_events, imported_sessions
@@ -146,7 +151,6 @@ export function createRepository(pool) {
           [importId],
         );
         if (existing.rowCount) {
-          await client.query('COMMIT');
           return {
             importedEvents: existing.rows[0].imported_events,
             importedSessions: existing.rows[0].imported_sessions,
@@ -154,84 +158,47 @@ export function createRepository(pool) {
           };
         }
 
-        let importedSessions = 0;
-        const insertSession = async ({
-          sessionId,
-          participantCode,
-          activityPath = 'renato',
-          assessmentOnly = false,
-          state = {},
-        }) => {
-          if (!sessionId) return;
-          const result = await client.query(
-            `INSERT INTO participant_sessions
-              (session_id, participant_code, activity_path, assessment_only, state)
-             VALUES ($1, $2, $3, $4, $5::jsonb)
-             ON CONFLICT (session_id) DO NOTHING
-             RETURNING session_id`,
-            [
-              sessionId,
-              participantCode || 'legacy-import',
-              activityPath,
-              assessmentOnly,
-              JSON.stringify(state),
-            ],
-          );
-          importedSessions += result.rowCount;
-        };
-
-        if (session?.sessionId) {
-          await insertSession({
-            sessionId: session.sessionId,
-            participantCode: session.studentId,
-            activityPath: session.activityPath,
-            assessmentOnly: session.assessmentOnly === true,
-            state: session,
+        // Preserve the explicit session first, then the first event for each
+        // other session. Even a full import uses only two bulk inserts.
+        const sessions = new Map();
+        function addSession(id, source, state = {}) {
+          if (!id || sessions.has(id)) return;
+          sessions.set(id, {
+            id, participant: source.studentId || 'legacy-import',
+            activity: source.activityPath || 'renato',
+            exam: state.assessmentOnly === true, state,
           });
         }
+        if (session) addSession(session.sessionId, session, session);
+        for (const event of events) addSession(event.sessionId, event.data);
 
-        let importedEvents = 0;
-        for (const event of events) {
-          const eventSessionId = event.sessionId || null;
-          if (eventSessionId) {
-            await insertSession({
-              sessionId: eventSessionId,
-              participantCode: event.data.studentId,
-              activityPath: event.data.activityPath,
-            });
-          }
-          const result = await client.query(
-            `INSERT INTO event_logs
-              (event_id, session_id, timestamp_ms, iso_time, action_type, skill, data)
-             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-             ON CONFLICT (event_id) DO NOTHING
-             RETURNING event_id`,
-            [
-              event.id,
-              eventSessionId,
-              event.timestamp,
-              event.isoTime,
-              event.actionType,
-              event.skill,
-              JSON.stringify(event.data),
-            ],
-          );
-          importedEvents += result.rowCount;
-        }
+        const { rowCount: importedSessions } = await client.query(
+          `INSERT INTO participant_sessions
+             (session_id, participant_code, activity_path, assessment_only, state)
+           SELECT id, participant, activity, exam, state
+           FROM jsonb_to_recordset($1::jsonb) AS s(
+             id text, participant text, activity text, exam boolean, state jsonb)
+           ON CONFLICT (session_id) DO NOTHING`,
+          [JSON.stringify([...sessions.values()])],
+        );
+        const { rowCount: importedEvents } = await client.query(
+          `INSERT INTO event_logs
+             (event_id, session_id, timestamp_ms, iso_time, action_type, skill, data)
+           SELECT id, "sessionId", "timestamp", "isoTime", "actionType", skill, data
+           FROM jsonb_to_recordset($1::jsonb) AS e(
+             id text, "sessionId" text, "timestamp" bigint, "isoTime" text,
+             "actionType" text, skill text, data jsonb)
+           ON CONFLICT (event_id) DO NOTHING`,
+          [JSON.stringify(events)],
+        );
 
         await client.query(
           `INSERT INTO legacy_imports (import_id, imported_events, imported_sessions)
            VALUES ($1, $2, $3)`,
           [importId, importedEvents, importedSessions],
         );
-        await client.query('COMMIT');
         return { importedEvents, importedSessions, alreadyImported: false };
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
+      });
     },
   };
 }

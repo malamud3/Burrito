@@ -1,6 +1,6 @@
 import ProcessReviewPanel, { ProcessSummary, AgreementSummary } from './ProcessReviewPanel';
 import { useEffect, useState } from 'react';
-import { apiRequest } from '../../services/apiClient';
+import { loadLogs } from '../../services/apiClient';
 import { buildResearchReport } from '../../services/ResearchReport';
 import { downloadResearchReport } from '../../services/ExportService';
 import ActionButton from '../ui/ActionButton';
@@ -106,13 +106,13 @@ export default function ResearchReportPanel() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setReport(null);
     setError('');
-    apiRequest('/logs')
-      .then(({ logs }) => { if (active) setReport(buildResearchReport(logs)); })
-      .catch(err => { if (active) setError(err.message); });
-    return () => { active = false; };
+    loadLogs(controller.signal)
+      .then(logs => { if (!controller.signal.aborted) setReport(buildResearchReport(logs)); })
+      .catch(err => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
   }, [refresh]);
 
   const sessions = report?.sessions.filter(s => !selected || s.session_id === selected) || [];

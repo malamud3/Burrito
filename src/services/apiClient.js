@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body, keepalive = false } = {}) {
+export async function apiRequest(path, { method = 'GET', body, keepalive = false, signal } = {}) {
   const headers = { 'X-Requested-With': 'XMLHttpRequest' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -16,6 +16,7 @@ export async function apiRequest(path, { method = 'GET', body, keepalive = false
       method,
       headers,
       keepalive,
+      signal,
       credentials: 'same-origin',
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -40,4 +41,19 @@ export async function apiRequest(path, { method = 'GET', body, keepalive = false
     );
   }
   return payload;
+}
+
+export async function loadLogs(signal) {
+  const logs = [];
+  let cursor;
+  do {
+    const path = '/logs?limit=250' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+    const page = await apiRequest(path, { signal });
+    if (!Array.isArray(page?.logs) || (page.nextCursor && page.nextCursor === cursor)) {
+      throw new ApiError('לא ניתן לקרוא את רצף האירועים מהשרת.');
+    }
+    for (const entry of page.logs) logs.push(entry);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return logs;
 }

@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { generateLogId } from '../core/utils/idGenerator';
 import { researchTypes } from '../core/researchEvents';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, loadLogs } from '../services/apiClient';
 import { useNotification } from './NotificationContext';
 import { useSessionContext } from './SessionContext';
 import { createLogStore } from '../services/logStore';
@@ -149,18 +149,17 @@ export function LogProvider({ children }) {
   }, [flushPendingLogs]);
 
   useEffect(() => {
-    let active = true;
     if (isSessionLoading || (auth && failedFor === auth)) return;
     if (!auth) {
       store.replace();
       setLoadedFor(null);
-      return () => { active = false; };
+      return;
     }
 
-
-    apiRequest('/logs')
-      .then(({ logs: remoteLogs }) => {
-        if (!active) return;
+    const controller = new AbortController();
+    loadLogs(controller.signal)
+      .then(remoteLogs => {
+        if (controller.signal.aborted) return;
         const localUnconfirmed = [...pendingLogs.current.values()].filter((entry) =>
           canSyncEntryForAuth(entry, auth, session.sessionId),
         );
@@ -170,12 +169,11 @@ export function LogProvider({ children }) {
         setLoadedFor(auth);
         flushPendingLogs();
       })
-      .catch((error) => {
-        if (!active) return;
-        setFailedFor(auth);
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedFor(auth);
       });
-    return () => { active = false; };
-  }, [auth, session.sessionId, isSessionLoading, show, flushPendingLogs, store, getLogs, failedFor]);
+    return () => controller.abort();
+  }, [auth, session.sessionId, isSessionLoading, flushPendingLogs, store, getLogs, failedFor]);
 
   const buildEntry = useCallback((actionType, data = {}, skill = null, eventId = null, timestamp = Date.now()) => ({
     id: eventId || generateLogId(),
@@ -198,9 +196,10 @@ export function LogProvider({ children }) {
     }
 
     if (authRef.current.role === Mode.STUDENT) await flushPendingLogs({ required: true });
-    await apiRequest('/logs', { method: 'POST', body: entry });
-    commitEntryToState(entry);
-    return entry;
+    const result = await apiRequest('/logs', { method: 'POST', body: entry });
+    const confirmed = result?.saved ?? entry;
+    commitEntryToState(confirmed);
+    return confirmed;
   }, [buildEntry, commitEntryToState, flushPendingLogs]);
 
   const addLog = useCallback((actionType, data = {}, skill = null, timestamp) => {

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createApp } from './app.js';
+import { FUNCTION_ASSESSMENT_QUESTIONS } from '../src/core/constants/functionAssessments.js';
 import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const makeRepository = () => {
@@ -14,15 +15,6 @@ const makeRepository = () => {
   return {
     sessions,
     events,
-    async createParticipantSession(input) {
-      sessions.set(input.sessionId, {
-        sessionId: input.sessionId,
-        participantCode: input.participantCode,
-        activityPath: input.activityPath,
-        assessmentOnly: input.assessmentOnly,
-        state: {},
-      });
-    },
     async getOrCreateParticipantSession(input) {
       const existing = [...sessions.values()].find((session) => (
         session.participantCode === input.participantCode
@@ -62,6 +54,21 @@ const makeRepository = () => {
     async getParticipantSession(sessionId) {
       return sessions.get(sessionId) || null;
     },
+    async withParticipantSession(sessionId, work) {
+      const session = sessions.get(sessionId);
+      if (!session) return null;
+      return work({
+        state: session.state,
+        save: state => this.saveParticipantSession(sessionId, state),
+        append: event => this.appendEvent(event),
+        findSubmission: type => [...events.values()].find(e => e.sessionId === sessionId && e.actionType === type),
+      });
+    },
+    async saveOpenDraft(sessionId, state) {
+      const saved = sessions.get(sessionId)?.state;
+      if (saved?.preAssessmentSubmittedAt != null || saved?.transferSubmittedAt != null) return false;
+      return this.saveParticipantSession(sessionId, state);
+    },
     async saveParticipantSession(sessionId, state) {
       const current = sessions.get(sessionId);
       if (!current) return false;
@@ -73,9 +80,14 @@ const makeRepository = () => {
       events.set(event.id, { ...event, createdAt: new Date().toISOString() });
       return true;
     },
-    async listEvents({ sessionId } = {}) {
+    async listEvents({ sessionId, exclude = [], after, limit } = {}) {
       return [...events.values()]
         .filter((event) => !sessionId || event.sessionId === sessionId)
+        .filter(event => !exclude.includes(event.actionType))
+        .sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id))
+        .filter(event => !after || event.timestamp > after.timestamp ||
+          (event.timestamp === after.timestamp && event.id.localeCompare(after.id) > 0))
+        .slice(0, limit)
         .map((event) => ({
           id: event.id,
           timestamp: event.timestamp,
@@ -131,6 +143,27 @@ describe('server API', () => {
     app = createApp({ repository, config });
     student = request.agent(app);
     researcher = request.agent(app);
+  });
+
+  test('counts rejected credentials but releases valid class logins immediately', async () => {
+    const login = code => student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code });
+    for (let i = 0; i < 19; i++) await login('UNKNOWN').expect(401);
+    await login('R01').expect(201);
+    await login('UNKNOWN').expect(401);
+    await login('UNKNOWN').expect(429);
+  });
+
+  test('validates pagination and records a consistent millisecond timestamp', async () => {
+    await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' }).expect(201);
+    for (const query of ['limit=501', 'limit=0', 'limit=1&cursor=bad', 'limit=1&limit=2']) {
+      await student.get('/api/logs?' + query).expect(400);
+    }
+    const send = timestamp => student.post('/api/logs').set(apiHeaders).send({
+      id: 'event-time', timestamp, isoTime: 'wrong', actionType: 'edit', data: {},
+    });
+    await send(Number.MAX_SAFE_INTEGER).expect(400);
+    await send(1234).expect(201);
+    expect(repository.events.get('event-time').isoTime).toBe('1970-01-01T00:00:01.234Z');
   });
 
   test('requires an allow-listed student code and scopes logs to the authenticated session', async () => {
@@ -250,6 +283,28 @@ describe('server API', () => {
       data: { session_id: auth.body.user.auditId, user_id: 'researcher', role: 'researcher' },
     });
     expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
+  });
+
+  test('the server owns completion times and confirms only retries with unchanged answers', async () => {
+    const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
+    const { sessionId } = login.body;
+    const save = () => student.put('/api/session').set(apiHeaders)
+      .send({ session: { sessionId, preAssessmentSubmittedAt: 42, transferSubmittedAt: 42 } });
+    await save().expect(204);
+    expect(repository.sessions.get(sessionId).state.preAssessmentSubmittedAt).toBeNull();
+    const submit = (actionType, data, timestamp = 1000) => student.post('/api/logs').set(apiHeaders)
+      .send({ id: 'submit', timestamp, actionType, data: { sessionId, ...data } });
+    await submit('pre_assessment_submit', { schemaVersion: 3, workspace: { boxes: [{}] } }).expect(400);
+    await submit('transfer_submit', { assessment: {} }).expect(400);
+    const assessment = Object.fromEntries(FUNCTION_ASSESSMENT_QUESTIONS.map(q => [q.key, 'answer']));
+    await submit('transfer_submit', { assessment }).expect(201);
+    const retry = await submit('transfer_submit', { assessment }, 2000).expect(200);
+    expect(retry.body.saved.timestamp).toBe(1000);
+    await submit('transfer_submit', { assessment: { ...assessment, domain: 'changed' } }).expect(409);
+    await save().expect(204);
+    expect(repository.sessions.get(sessionId).state).toMatchObject({
+      transferAssessment: assessment, transferSubmittedAt: 1000,
+    });
   });
 
   test('one table per notebook, preserving tables in older saved work', async () => {

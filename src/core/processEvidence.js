@@ -57,13 +57,13 @@ export function hasValidNotebookSegments(segments) {
 }
 
 const strings = values => Array.isArray(values) && values.every(item => typeof item === 'string');
-const pages = boxes => Array.isArray(boxes) && boxes.every(box =>
+export const validPages = boxes => Array.isArray(boxes) && boxes.every(box =>
   typeof box?.id === 'string' && typeof box.text === 'string' &&
   typeof box.name === 'string' && typeof box.label === 'string' &&
   (!box.segments || hasValidNotebookSegments(box.segments)) &&
   (!box.tableColumns || (Number.isSafeInteger(box.tableColumns) && box.tableColumns > 0 &&
     box.segments?.length % box.tableColumns === 0 && box.segments.every(cell => cell.type === 'text'))));
-const drawing = graph => strings(graph?.graphStrokes) &&
+export const validDrawing = graph => strings(graph?.graphStrokes) &&
   strings(graph.graphStrokeColors) && strings(graph.graphStrokeStyles) &&
   graph.graphStrokes.length === graph.graphStrokeColors.length &&
   graph.graphStrokes.length === graph.graphStrokeStyles.length;
@@ -74,11 +74,11 @@ export function validRevision(data) {
       !(data.previousId === null || typeof data.previousId === 'string') ||
       !Number.isSafeInteger(data.index) || data.index < 1 || typeof data.kind !== 'string' ||
       typeof data.source !== 'string' || typeof data.screen !== 'string') return false;
-  if (checkpoint) return !patch && pages(checkpoint.boxes) && drawing(checkpoint.graph) &&
+  if (checkpoint) return !patch && validPages(checkpoint.boxes) && validDrawing(checkpoint.graph) &&
     checkpoint.boxes.some(b => b.id === checkpoint.selectedBoxId);
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
   if (patch.order || patch.boxes) {
-    if (!strings(patch.order) || new Set(patch.order).size !== patch.order.length || !pages(patch.boxes)) return false;
+    if (!strings(patch.order) || new Set(patch.order).size !== patch.order.length || !validPages(patch.boxes)) return false;
   }
-  return !patch.graph || (drawing(patch.graph) && Number.isSafeInteger(patch.graph.keep) && patch.graph.keep >= 0);
+  return !patch.graph || (validDrawing(patch.graph) && Number.isSafeInteger(patch.graph.keep) && patch.graph.keep >= 0);
 }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useResearch } from '../../context/ResearchContext';
 import { notebookBox } from '../../services/researchTracker';
 import { generateId } from '../../core/utils/idGenerator';
-import { notebookRows, raiseExpression } from './notebookMath';
+import { notebookRows, raiseExpression, tableRows, tableText } from './notebookMath';
 import ExamKeyboard from './ExamKeyboard';
 
 const MATH_SYMBOL_GROUPS = [
@@ -264,7 +264,9 @@ function AccordionMathBox({
   const nameFieldId = `notebook-name-${box.id}`;
   const panelId = `notebook-panel-${box.id}`;
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(Boolean(box.collapsed));
+  const columns = box.tableColumns;
+  const snapshot = { segments, columns };
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [activeFractionId, setActiveFractionId] = useState(null);
   const [focusTarget, setFocusTarget] = useState(() => (
@@ -356,9 +358,9 @@ function AccordionMathBox({
     }
   }, [focusTarget, isCollapsed, segments]);
 
-  const commitSegments = (nextSegments, nextFocus = null, { recordHistory = true } = {}) => {
+  const commitSegments = (nextSegments, nextFocus = null, { recordHistory = true, width = columns, command } = {}) => {
     if (recordHistory) {
-      historyRef.current.past.push(segments);
+      historyRef.current.past.push(snapshot);
       if (historyRef.current.past.length > 40) historyRef.current.past.shift();
       historyRef.current.future = [];
       setHistoryTick((t) => t + 1);
@@ -375,38 +377,39 @@ function AccordionMathBox({
     }
     onUpdateBox({
       segments: nextSegments,
-      text: serializeSegmentsToText(nextSegments),
-    });
+      ...(width ? { tableColumns: width } : {}),
+      text: width ? tableText(nextSegments, width) : serializeSegmentsToText(nextSegments),
+    }, command);
     if (nextFocus) {
       setIsCollapsed(false);
       setFocusTarget(nextFocus);
     }
   };
 
-  const restoreHistory = (items) => {
+  const restoreHistory = ({ segments: items, columns: width }, command) => {
     const field = activeFieldRef.current;
     const retained = field && items.some(item => item.id === field.segmentId);
     const last = items.at(-1);
     commitSegments(items, retained
       ? { segmentId: field.segmentId, part: field.part, caret: field.start }
       : { segmentId: last.id, part: last.type === 'text' ? 'value' : 'denominator' },
-    { recordHistory: false });
+    { recordHistory: false, width, command });
   };
 
   const handleUndo = () => {
     if (!historyRef.current.past.length) return;
     const previous = historyRef.current.past.pop();
-    historyRef.current.future.push(segments);
+    historyRef.current.future.push(snapshot);
     setHistoryTick((t) => t + 1);
-    restoreHistory(previous);
+    restoreHistory(previous, 'undo');
   };
 
   const handleRedo = () => {
     if (!historyRef.current.future.length) return;
     const next = historyRef.current.future.pop();
-    historyRef.current.past.push(segments);
+    historyRef.current.past.push(snapshot);
     setHistoryTick((t) => t + 1);
-    restoreHistory(next);
+    restoreHistory(next, 'redo');
   };
 
   const updateSegment = (segmentId, patch, nextFocus = null) => {
@@ -518,12 +521,14 @@ function AccordionMathBox({
       ? segments.find((segment) => segment.id === activeField.segmentId)
       : null;
     // Fraction slots are single-line fields. Keep a nested quotient in the active slot.
-    if (paged && activeSegment?.type === 'fraction') {
+    if (paged && (columns || activeSegment?.type === 'fraction')) {
       if (useSourceOnly) {
         handleInsertText(`(${defaultFraction.numerator})/(${defaultFraction.denominator})`);
       } else {
-        const { start, end } = selectionFor(activeSegment.id, activeField.part, 0);
-        const term = activeSegment[activeField.part].slice(start, end);
+        const field = activeSegment || segments.at(-1);
+        const part = activeField?.part || 'value';
+        const { start, end } = selectionFor(field.id, part, 0);
+        const term = field[part].slice(start, end);
         handleInsertText(`(${term})/()`, { caretOffset: term ? term.length + 4 : 1 });
       }
       return;
@@ -698,6 +703,12 @@ function AccordionMathBox({
     const { start, end } = selectionFor(segment.id, part, value.length);
     const key = `${segment.id}:${part}`;
 
+    if (columns && action === 'enter') {
+      const below = segments[index + columns];
+      if (below) focusFieldByKey(`${below.id}:value`);
+      else resizeTable('row', 1, index + columns);
+      return;
+    }
     if (action === 'enter') {
       if (part === 'numerator') focusFieldByKey(`${segment.id}:denominator`, 'end');
       else if (part === 'denominator') focusAfterFraction(index);
@@ -716,7 +727,7 @@ function AccordionMathBox({
       if (start !== end || end < value.length) focusFieldByKey(key, start !== end ? end : end + 1);
       else if (part === 'numerator') focusFieldByKey(`${segment.id}:denominator`, 'start');
       else if (part === 'denominator') focusAfterFraction(index);
-      else if (segments[index + 1]) focusFieldByKey(`${segments[index + 1].id}:numerator`, 'start');
+      else if (segments[index + 1]) focusFieldByKey(`${segments[index + 1].id}:${columns ? 'value' : 'numerator'}`, 'start');
       return;
     }
 
@@ -725,7 +736,7 @@ function AccordionMathBox({
       removeFraction(segment.id);
     } else if (part === 'denominator') focusFieldByKey(`${segment.id}:numerator`, 'end');
     else if (part === 'numerator') focusBeforeFraction(index);
-    else if (segments[index - 1]) focusFieldByKey(`${segments[index - 1].id}:denominator`, 'end');
+    else if (segments[index - 1]) focusFieldByKey(`${segments[index - 1].id}:${columns ? 'value' : 'denominator'}`, 'end');
     else focusFieldByKey(key, 0);
   };
 
@@ -751,7 +762,7 @@ function AccordionMathBox({
   const hasSourceFraction = Boolean(
     defaultFraction?.numerator || defaultFraction?.denominator,
   );
-  const rows = notebookRows(segments);
+  const rows = columns ? [] : notebookRows(segments);
   const hasFractions = segments.some((segment) => segment.type === 'fraction');
   const canUndo = historyRef.current.past.length > 0;
   const canRedo = historyRef.current.future.length > 0;
@@ -759,8 +770,76 @@ function AccordionMathBox({
   const toggle = () => {
     onSelect();
     research?.lifecycle('box_toggle', box, { collapsed: !isCollapsed });
+    if (paged) onUpdateBox({ collapsed: !isCollapsed });
     setIsCollapsed(!isCollapsed);
   };
+
+  function resizeTable(axis, step, target) {
+    const grid = tableRows(segments, columns);
+    if (axis === 'row') {
+      if (step > 0) grid.push(Array.from({ length: columns }, () => createTextSegment('')));
+      else grid.pop();
+    } else {
+      grid.forEach(row => step > 0 ? row.push(createTextSegment('')) : row.pop());
+    }
+    const cells = grid.flat();
+    const focus = cells[target] || cells.find(c => c.id === activeFieldRef.current?.segmentId) || cells.at(-1);
+    commitSegments(cells, { segmentId: focus.id, part: 'value' }, { width: grid[0].length });
+  }
+
+  const grid = columns ? tableRows(segments, columns) : [];
+  function renderTableTools() {
+    const controls = [
+      ['row', 1, 'הוספת שורה', '+ שורה'],
+      ['column', 1, 'הוספת עמודה', '+ עמודה'],
+      ['row', -1, 'הסרת השורה האחרונה', '− שורה', grid.length === 1 || grid.at(-1).some(c => c.value)],
+      ['column', -1, 'הסרת העמודה האחרונה', '− עמודה', columns === 1 || grid.some(row => row.at(-1).value)],
+    ];
+    return (
+      <div className="table-tools" data-button-group="table">
+        {controls.map(([axis, step, name, label, disabled]) => (
+          <button key={name} type="button" disabled={disabled} aria-label={name}
+            title={step < 0 ? name + ' אם היא ריקה' : name}
+            data-button-id={`table.${axis}.${step > 0 ? 'add' : 'remove'}`}
+            onMouseDown={e => e.preventDefault()} onClick={() => resizeTable(axis, step)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  function renderTable() {
+    return (
+      <table className="notebook-grid" dir="ltr" aria-label="טבלה חופשית">
+        <tbody>{grid.map((row, r) => <tr key={row[0].id}>{row.map((cell, c) => {
+          const focus = e => handleFocusField(cell.id, 'value', e.currentTarget);
+          return <td key={cell.id}>
+            <input dir="auto" ref={el => setInputRef(`${cell.id}:value`, el)}
+              aria-label={`שורה ${r + 1} עמודה ${c + 1}`} value={cell.value}
+              onFocus={focus} onSelect={focus} onClick={focus} onBlur={onBlur}
+              onKeyDown={e => {
+                if (handleGlobalShortcuts(e) || e.nativeEvent.isComposing) return;
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleKeyboardEdit('enter');
+                } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const next = grid[r + (e.key === 'ArrowUp' ? -1 : 1)]?.[c];
+                  if (next) focusFieldByKey(`${next.id}:value`);
+                }
+              }}
+              onChange={e => {
+                const { value, selectionStart } = e.currentTarget;
+                const smart = applySmartMathTyping(cell.value, value, selectionStart);
+                updateSegment(cell.id, { value: smart.changed ? smart.value : value },
+                  smart.changed ? { segmentId: cell.id, part: 'value', caret: smart.caret } : null);
+              }} />
+          </td>;
+        })}</tr>)}</tbody>
+      </table>
+    );
+  }
 
   function renderText({ segment, index, text, line, offset }, rowIndex) {
     const fieldKey = `${segment.id}:value${line ? `:${line}` : ''}`;
@@ -1290,7 +1369,7 @@ function AccordionMathBox({
           <div
             ref={surfaceRef}
             tabIndex={-1}
-            className={`casio-notebook-surface${hasFractions ? ' has-fractions' : ''}`}
+            className={`casio-notebook-surface${columns ? ' has-table' : ''}${hasFractions ? ' has-fractions' : ''}`}
             onClick={(event) => {
               if (event.target !== event.currentTarget) return;
               const lastSegment = segments[segments.length - 1];
@@ -1306,7 +1385,7 @@ function AccordionMathBox({
               });
             }}
           >
-            {rows.map((row, rowIndex) => (
+            {columns ? renderTable() : rows.map((row, rowIndex) => (
               <div
                 className="notebook-line"
                 key={rowIndex}
@@ -1326,7 +1405,7 @@ function AccordionMathBox({
             ))}
           </div>
 
-          <div className="casio-editor-hints" aria-hidden="true">
+          {columns ? renderTableTools() : <div className="casio-editor-hints" aria-hidden="true">
             {activeFraction ? (
               <span><kbd>Enter</kbd> מעבר למכנה או להמשך השורה</span>
             ) : (
@@ -1335,7 +1414,7 @@ function AccordionMathBox({
             <span><bdi dir="ltr"><kbd>^2</kbd></bdi> חזקה</span>
             <span><bdi dir="ltr"><kbd>!=</kbd></bdi> שונה</span>
             <span><bdi dir="ltr"><kbd>↑</kbd><kbd>↓</kbd></bdi> ניווט בשבר</span>
-          </div>
+          </div>}
         </div>
       </div>
     </section>
@@ -1360,7 +1439,7 @@ export default function FunctionNotebook({
     || boxes[0]
     || null;
 
-  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId) => {
+  const updateBoxes = (nextBoxes, selectedBoxId = workspace.selectedBoxId, command) => {
     const text = nextBoxes
       .map((box, index) => {
         const answer = (box.text || '').trim();
@@ -1376,13 +1455,13 @@ export default function FunctionNotebook({
       selectedBoxId,
       text,
       pageHeight: nextBoxes[0]?.height || workspace.pageHeight,
-    });
+    }, command);
   };
 
-  const updateBox = (boxId, patch) => {
+  const updateBox = (boxId, patch, command) => {
     updateBoxes(boxes.map((box) => (
       box.id === boxId ? { ...box, ...patch } : box
-    )));
+    )), boxId, command);
   };
 
   const selectBox = (boxId) => {
@@ -1403,10 +1482,11 @@ export default function FunctionNotebook({
     return null;
   };
 
-  const addBox = () => {
+  const addBox = (table = false) => {
     const box = {
       id: generateId('notebook-box'),
       label: getNextBoxLabel(boxes),
+      ...(table ? { tableColumns: 3, segments: Array.from({ length: 9 }, () => createTextSegment('')) } : {}),
       name: '',
       text: '',
       width: null,
@@ -1471,7 +1551,7 @@ export default function FunctionNotebook({
                   onClick={() => selectBox(page.id)}
                 >
                   <span>{index + 1}</span>
-                  <bdi>{title}</bdi>
+                  <bdi>{page.tableColumns && !page.name.trim() ? 'טבלה' : title}</bdi>
                 </button>
               );
             })}
@@ -1481,11 +1561,13 @@ export default function FunctionNotebook({
           type="button"
           className="btn btn-secondary"
           data-button-id="box.add"
-          onClick={addBox}
+          onClick={() => addBox()}
           aria-label="הוספת דף כתיבה"
         >
           + דף חדש
         </button>
+        {paged && <button type="button" className="btn btn-secondary" data-button-id="table.add"
+          aria-label="הוספת דף טבלה" onClick={() => addBox(true)}>+ טבלה</button>}
       </header>
 
       {boxes.length > 0 ? (
@@ -1500,7 +1582,7 @@ export default function FunctionNotebook({
               defaultFraction={defaultFraction}
               lastFraction={lastFraction}
               onSelect={() => selectBox(box.id)}
-              onUpdateBox={(patch) => updateBox(box.id, patch)}
+              onUpdateBox={(patch, command) => updateBox(box.id, patch, command)}
               onRemoveBox={() => removeBox(box.id)}
               onBlur={onBlur}
             />

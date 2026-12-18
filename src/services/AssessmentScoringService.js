@@ -94,7 +94,8 @@ export function getAssessmentScoringRecords(logs) {
         ),
         scores,
         total: scoreEntry ? calculateAssessmentScore(scores) : null,
-        maxScore: ASSESSMENT_SCORE_MAX,
+        evidence: scoreEntry?.data.evidence || {},
+        maxScore: ASSESSMENT_SCORE_MAX - (scoreEntry?.data.evidence?.graph === 'unobservable' ? 2 : 0),
         scoredAt: scoreEntry?.timestamp || null,
         rubricVersion: scoreEntry
           ? scoreEntry.data.rubricVersion || 1
@@ -111,6 +112,7 @@ export function getLatestAssessmentScores(logs) {
     const session = scores.get(record.sessionId) || {};
     session[record.assessmentType] = {
       scores: record.scores,
+      ...(Object.keys(record.evidence).length ? { evidence: record.evidence } : {}),
       total: record.total,
       maxScore: record.maxScore,
       scoredAt: record.scoredAt,

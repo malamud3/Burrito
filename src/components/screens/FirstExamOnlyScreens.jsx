@@ -148,15 +148,15 @@ export function FirstExamOnlyScreen() {
 
   const handleWorkspaceBlur = () => log(LogActionType.EDIT, {
     field: 'firstExam.workspace',
-    value: workspace,
+    selectedBoxId: workspace.selectedBoxId,
   });
 
   const handleGraphUpdate = (patch) => {
     updateGraphWork(patch);
-    log(LogActionType.EDIT, { field: 'firstExam.graph', ...patch });
+    log(LogActionType.EDIT, { field: 'firstExam.graph', changed: Object.keys(patch) });
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (revisionId) => {
     if (isSubmittingRef.current) return;
     const hasDraft = workspace.boxes.some((box) => box.text.trim());
     if (!hasDraft) {
@@ -175,7 +175,8 @@ export function FirstExamOnlyScreen() {
       await logAndSync(
         LogActionType.PRE_ASSESSMENT_SUBMIT,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
+          revisionId,
           submittedAt,
           functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
           activityVariant: 'first-exam-only',

@@ -1,3 +1,5 @@
+import SubmittedPage from './SubmittedPage';
+import { graphScale } from '../../core/constants/graphWindow';
 import { useEffect, useMemo, useState } from 'react';
 import { FUNCTION_ASSESSMENT_QUESTIONS } from '../../core/constants/functionAssessments';
 import {
@@ -5,6 +7,7 @@ import {
   ASSESSMENT_RUBRIC_CRITERIA,
   ASSESSMENT_SCORE_ANCHORS,
   ASSESSMENT_SCORE_MAX,
+  FREE_FORM_CRITERIA,
 } from '../../core/constants/assessmentRubric';
 import { LogActionType } from '../../core/types/enums';
 import { calculateAssessmentScore, getAssessmentScoringRecords } from '../../services/AssessmentScoringService';
@@ -55,24 +58,24 @@ export default function AssessmentScoringPanel({ logs }) {
         ? Object.fromEntries(
           Object.entries(selected.scores).map(([key, score]) => [
             key,
-            score === '' ? '' : String(score),
+            selected.evidence?.[key] || (score === '' ? '' : String(score)),
           ]),
         )
         : blankScores(),
     );
   }, [selected?.id, selected?.scoredAt]);
 
+  const free = selected?.isFreeFormDraft && selected.assessmentType === 'preAssessment';
+  const rubric = free ? ASSESSMENT_RUBRIC_VERSION : 2;
+  const legacyGraph = free && !graphScale(selected.graph?.viewport).wide;
+  const maxScore = ASSESSMENT_SCORE_MAX - (draftScores.graph === 'unobservable' ? 2 : 0);
   const complete = FUNCTION_ASSESSMENT_QUESTIONS.every(
     ({ key }) => draftScores[key] !== '',
   );
-  const total = calculateAssessmentScore(
-    Object.fromEntries(
-      Object.entries(draftScores).map(([key, score]) => [
-        key,
-        score === '' ? null : Number(score),
-      ]),
-    ),
-  );
+  const scores = Object.fromEntries(Object.entries(draftScores).map(([key, score]) => [
+    key, score === 'missing' ? 0 : ['', 'unobservable'].includes(score) ? null : Number(score),
+  ]));
+  const total = calculateAssessmentScore(scores);
 
   const handleSelect = (event) => {
     setSelectedId(event.target.value);
@@ -84,18 +87,17 @@ export default function AssessmentScoringPanel({ logs }) {
 
   const handleSave = async () => {
     if (!selected || !complete || isSaving) return;
-    const scores = Object.fromEntries(
-      Object.entries(draftScores).map(([key, score]) => [key, Number(score)]),
-    );
     setIsSaving(true);
     try {
       await addLogAndSync(LogActionType.ASSESSMENT_SCORE, {
         sessionId: selected.sessionId,
         assessmentType: selected.assessmentType,
-        rubricVersion: ASSESSMENT_RUBRIC_VERSION,
+        rubricVersion: rubric,
+        evidence: Object.fromEntries(Object.entries(draftScores)
+          .filter(([, value]) => ['missing','unobservable'].includes(value))),
         scores,
-        total: calculateAssessmentScore(scores),
-        maxScore: ASSESSMENT_SCORE_MAX,
+        total,
+        maxScore,
       });
       show('הניקוד נשמר בשרת.', '✅');
     } catch (error) {
@@ -153,6 +155,10 @@ export default function AssessmentScoringPanel({ logs }) {
           {selected.isFreeFormDraft && (
             <section className="assessment-student-submission" aria-label="עבודת התלמיד שהוגשה">
               <h3>טיוטת הפתרון של התלמיד</h3>
+              {free && <p>מחוון תוצר v3. קבלו ראיות מכל דף, טבלה או שרטוט, בכל סדר ובכל דרך שקולה.
+                סמנו בנפרד סעיף שהושמט. ניקוד זה מתייחס לתוצר המתמטי בלבד.</p>}
+              {legacyGraph && <p className="research-warning">חלון השרטוט הישן הגביל את הצגת הענפים.
+                אם הדבר מונע הערכה, אפשר להוציא את סעיף השרטוט ממניין הנקודות.</p>}
               {selected.workspace?.boxes?.length ? (
                 <div className="assessment-submission-boxes">
                   {selected.workspace.boxes
@@ -160,7 +166,7 @@ export default function AssessmentScoringPanel({ logs }) {
                     .map((box) => (
                       <article key={box.id} className="assessment-submission-box">
                         <h4>{box.name?.trim() || box.label}</h4>
-                        <blockquote>{box.text}</blockquote>
+                        <SubmittedPage box={box} />
                       </article>
                     ))}
                 </div>
@@ -180,7 +186,7 @@ export default function AssessmentScoringPanel({ logs }) {
           {FUNCTION_ASSESSMENT_QUESTIONS.map(({ key, label }) => (
             <div className="assessment-score-row" key={key}>
               <div>
-                <h3>{label}</h3>
+                <h3>{free ? FREE_FORM_CRITERIA[key] : label}</h3>
                 <p>{ASSESSMENT_RUBRIC_CRITERIA[key]}</p>
                 {(!selected.isFreeFormDraft || selected.answers[key]) && (
                   <blockquote>{selected.answers[key] || 'לא נמסרה תשובה.'}</blockquote>
@@ -197,11 +203,13 @@ export default function AssessmentScoringPanel({ logs }) {
               <label>
                 ציון
                 <select
-                  aria-label={`ציון ${label}`}
+                  aria-label={`ציון ${free ? FREE_FORM_CRITERIA[key] : label}`}
                   value={draftScores[key]}
                   onChange={(event) => handleScoreChange(key, event.target.value)}
                 >
                   <option value="">לבחירה</option>
+                  {free && <option value="missing">לא הוצג (0)</option>}
+                  {legacyGraph && key === 'graph' && <option value="unobservable">לא ניתן להעריך בחלון הישן</option>}
                   <option value="0">0</option>
                   <option value="1">1</option>
                   <option value="2">2</option>
@@ -211,7 +219,7 @@ export default function AssessmentScoringPanel({ logs }) {
           ))}
 
           <div className="assessment-scoring-footer">
-            <strong>סך הכול: {total}/{ASSESSMENT_SCORE_MAX}</strong>
+            <strong>סך הכול {total}/{maxScore}</strong>
             <button
               className="btn btn-primary"
               data-button-id="score.save"
@@ -222,7 +230,7 @@ export default function AssessmentScoringPanel({ logs }) {
             </button>
             {selected.scoredAt && (
               <span>
-                ניקוד קודם לפי מחוון v{selected.rubricVersion}; שמירה תיצור גרסה v{ASSESSMENT_RUBRIC_VERSION}.
+                ניקוד קודם לפי מחוון v{selected.rubricVersion}. הניקוד החדש יישמר לפי גרסה v{rubric}.
               </span>
             )}
           </div>

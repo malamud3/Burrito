@@ -27,3 +27,13 @@ export function raiseExpression(expression, exponent = '²') {
   const singleTerm = /^(?:[a-zA-Z]|[0-9]+(?:\.[0-9]+)?)$/.test(value);
   return (wrapped || singleTerm ? value : `(${value})`) + exponent;
 }
+
+export function tableRows(cells, columns) {
+  return Array.from({ length: cells.length / columns }, (_, row) =>
+    cells.slice(row * columns, (row + 1) * columns));
+}
+
+export function tableText(cells, columns) {
+  if (!cells.some(cell => cell.value.trim())) return '';
+  return tableRows(cells, columns).map(row => row.map(cell => cell.value).join('\t')).join('\n');
+}

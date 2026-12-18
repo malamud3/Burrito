@@ -1,3 +1,4 @@
+import ProcessReviewPanel, { ProcessSummary, AgreementSummary } from './ProcessReviewPanel';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../services/apiClient';
 import { buildResearchReport } from '../../services/ResearchReport';
@@ -14,10 +15,11 @@ const screenNames = {
   '/complete': 'סיום',
 };
 const groupNames = {
-  operations: 'פעולות', notation: 'חקירה', expressions: 'תבניות', fraction: 'שבר',
+  table: 'טבלה', operations: 'פעולות', notation: 'חקירה', expressions: 'תבניות', fraction: 'שבר',
   graph: 'שרטוט', box: 'תיבה', general: 'כללי',
 };
 const issueLabels = {
+  missing_interactions: 'אין אירועי שהייה או לחיצות',
   missing_exit: 'כניסה ללא יציאה',
   missing_enter: 'יציאה ללא כניסה',
   inconsistent_time: 'אי התאמה בין השעונים או בסדר האירועים',
@@ -34,7 +36,11 @@ function SessionReport({ session }) {
       <h3>קוד משתתף <bdi>{session.user_id}</bdi> · {pre_assessment_submitted ? 'הבוחן המקדים הוגש' : 'טרם הוגש בוחן מקדים'}</h3>
       <small dir="ltr">{session.session_id}</small>
       <p>שהייה בתיבות {(session.duration_ms / 1000).toFixed(3)} שניות · {session.clicks} לחיצות</p>
-      {scores.preAssessment && <p>ציון ידני בבוחן המקדים {scores.preAssessment.total}/{scores.preAssessment.maxScore}</p>}
+      <ProcessSummary process={session.process} />
+      {scores.preAssessment && <p>ציון ידני בבוחן המקדים <bdi>{scores.preAssessment.total}/{scores.preAssessment.maxScore}</bdi>
+        {' · '}מחוון v{scores.preAssessment.rubricVersion}
+        {scores.preAssessment.evidence?.graph === 'unobservable' && ' · השרטוט הוחרג בגלל מגבלת התצוגה הישנה'}
+      </p>}
       {scores.transferAssessment && <p>ציון ידני בבוחן ההעברה {scores.transferAssessment.total}/{scores.transferAssessment.maxScore}</p>}
       {issues.length > 0 && (
         <details className="research-warning">
@@ -157,22 +163,34 @@ export default function ResearchReportPanel() {
             <StatCard label="מפגשים" value={sessions.length} />
             <StatCard label="שהייה בתיבות (שניות)" value={(total('duration_ms') / 1000).toFixed(3)} />
             <StatCard label="לחיצות" value={total('clicks')} />
-            <StatCard label="ממצאים לבדיקה" value={sessions.reduce((n, s) => n + s.issues.length, 0)} />
+            <StatCard label="ממצאים לבדיקה" value={sessions.reduce((n, s) => n + s.issues.length + s.process.issues.length, 0)} />
           </div>
           <p>
             נכון ל־{new Date(report.generated_at).toLocaleString('he-IL')}. הזמן כולל רק ביקורים עם כניסה ויציאה תקינות.
             זמן חופף נספר פעם אחת. שורות ״כללי״ כוללות לחיצות מחוץ לתיבות.
           </p>
           {sessions.some(s => Object.keys(s.scores).length > 0) && (
-            <p>הציונים הוזנו ידנית. המחוון הקיים טרם הותאם לבוחן החופשי.</p>
+            <p>ניקוד הנכונות הוזן ידנית. יש לבדוק את גרסת המחוון ואת הניקוד המרבי לפני השוואה.</p>
           )}
           <div className="research-actions">
             <ActionButton data-button-id="report.print" onClick={printReport}>הדפסה / שמירה כ־PDF</ActionButton>
             <ActionButton tone="outline" data-button-id="report.json" onClick={() => download('json')}>דוח מלא JSON</ActionButton>
             <ActionButton tone="outline" data-button-id="report.boxes" onClick={() => download('boxes')}>סיכום תיבות CSV</ActionButton>
             <ActionButton tone="outline" data-button-id="report.buttons" disabled={!total('clicks')} onClick={() => download('buttons')}>סיכום לחיצות CSV</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.coded" onClick={() => download('coded')}>הערכות מקודדות CSV</ActionButton>
             <ActionButton tone="outline" data-button-id="report.events" onClick={() => download('events')}>כל האירועים CSV</ActionButton>
           </div>
+          <small>קובץ JSON מלא עשוי לכלול גם טקסט שנמחק והערות. בקובץ ההערכות המקודדות המקרים ממוספרים מחדש בכל ייצוא.</small>
+          {selected && sessions.length === 1
+            ? <ProcessReviewPanel key={selected} session={sessions[0]} onSave={review => {
+                setReport(current => ({ ...current, generated_at: new Date().toISOString(),
+                  sessions: current.sessions.map(s => s.session_id !== selected ? s : {
+                    ...s, process: { ...s.process, reviews: [...s.process.reviews, review] },
+                  }),
+                }));
+              }} />
+            : <p>בחרו מפגש יחיד כדי לשחזר את העבודה ולתעד הערכה.</p>}
+          <AgreementSummary sessions={sessions} />
           {sessions.map(s => <SessionReport key={s.session_id} session={s} />)}
         </>
       )}

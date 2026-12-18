@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLogContext } from '../../context/LogContext';
+import { conditions, dimensions, judgments, reviewers, REVIEW, validReview } from '../../core/processEvidence';
+import { agreement, replay } from '../../services/ProcessReplay';
+import ProcessReplayView, { WorkView } from './ProcessReplayView';
+import ActionButton from '../ui/ActionButton';
+
+const issueLabels = {
+  invalid_revision: 'גרסה פגומה', revision_gap: 'חוליה חסרה ברצף',
+  revision_conflict: 'גרסאות מתנגשות', submission_mismatch: 'אי התאמה להגשה או גרסת הגשה חסרה',
+  invalid_review: 'רשומת הערכה פגומה', missing_reference: 'הפניה לגרסה שאינה זמינה',
+  state_changed: 'שינוי במצב העבודה בין שמירה לטעינה או להגשה', after_submission: 'נמצאו שינויים אחרי ההגשה',
+};
+
+function options(choices) {
+  return Object.entries(choices).map(([key, label]) => <option value={key} key={key}>{label}</option>);
+}
+
+function ReviewDialog({ session, reviewer, condition, close, onSave }) {
+  const dialog = useRef(null);
+  const { addLogAndSync } = useLogContext();
+  const [position, move] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [start, setStart] = useState(null);
+  const [notes, setNotes] = useState('');
+  const [alternative, setAlternative] = useState('');
+  const [reviewerCode, setReviewerCode] = useState('');
+  const [ratings, setRatings] = useState(() => Object.fromEntries(Object.keys(dimensions).map(k => [k, 'unknown'])));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { process, scores } = session;
+  const hasTrace = condition === 'trace' || condition === 'process';
+  const frames = useMemo(() => hasTrace ? replay(process.revisions).frames : [], [process, hasTrace]);
+  const interview = reviewer === 'student';
+  const score = scores.preAssessment;
+  const data = {
+    sessionId: session.session_id, version: 1, condition, reviewer, reviewerCode: reviewerCode.trim(),
+    notes: notes.trim(), alternative: alternative.trim(), ratings: interview ? null : ratings,
+    revisionId: frames[position]?.revision.revisionId || '',
+    startRevisionId: start == null ? null : frames[start].revision.revisionId,
+    scoreVersion: condition === 'trace' ? null : score?.scoredAt,
+    displayedScore: condition === 'trace' ? null : { total: score.total, maximum: score.maxScore },
+  };
+  useEffect(() => {
+    const node = dialog.current;
+    if (node.showModal) node.showModal();
+    else node.setAttribute('open', '');
+    return () => node.close?.();
+  }, []);
+
+  async function save() {
+    if (saving || !validReview(data)) return;
+    setSaving(true);
+    try {
+      const entry = await addLogAndSync(REVIEW, data);
+      onSave({ ...data, timestamp: entry.isoTime, eventId: entry.id });
+      close();
+    } catch (err) {
+      setError('שמירת ההערכה נכשלה. ' + err.message);
+      setSaving(false);
+    }
+  }
+
+  return <dialog ref={dialog} dir="rtl" className="review-dialog" aria-label="עיון בראיות"
+    onCancel={e => { e.preventDefault(); if (!saving) close(); }}>
+    <div className="research-actions">
+      <h2>{reviewer ? reviewers[reviewer] : 'שחזור העבודה'}</h2>
+      {!interview && <span>{conditions[condition]}</span>}
+      <button type="button" onClick={close} disabled={saving}>סגירה</button>
+    </div>
+    <div className={reviewer ? 'review-split' : ''}>
+      <div className="review-evidence">
+        {condition !== 'trace' && <h3>ניקוד מתמטי <bdi>{score.total}/{score.maxScore}</bdi></h3>}
+        {['product','process'].includes(condition) && <details open={condition === 'product'}>
+          <summary>העבודה שהוגשה</summary><WorkView frame={process.submission} />
+        </details>}
+        {hasTrace && process.issues.length > 0 && <p className="research-warning">יש ממצאים לבדיקת שלמות השחזור.</p>}
+        {hasTrace && <ProcessReplayView frames={frames} position={position} move={move} interview={interview}
+          playing={playing} setPlaying={setPlaying} />}
+        {hasTrace && reviewer && <div className="research-actions">
+          <button type="button" onClick={() => { setPlaying(false); setStart(start === null ? position : null); }}>
+            {start === null ? 'סימון תחילת קטע' : 'ביטול סימון'}
+          </button>
+          {start != null && <span>מגרסה {frames[start].revision.index} עד לגרסה המוצגת</span>}
+          {start != null && start > position && <span role="alert">יש לעבור לגרסה שאחרי תחילת הקטע.</span>}
+        </div>}
+      </div>
+      {reviewer && <div className="review-fields" onFocus={() => setPlaying(false)}>
+        <div className="review-scroll">
+          <label>קוד המעריך או המראיין
+            <input maxLength={40} autoComplete="off" value={reviewerCode} onChange={e => setReviewerCode(e.target.value)} />
+          </label>
+          {interview
+            ? <p>מה ניסית לברר כאן? על מה הסתמכת? מה גרם לך לעבור מכאן? אפשר גם לומר שלא זוכרים.</p>
+            : Object.entries(dimensions).map(([key, label]) => <label key={key}>{label}
+              <select value={ratings[key]} onChange={e => setRatings({ ...ratings, [key]: e.target.value })}>
+                {options(judgments)}
+              </select>
+            </label>)}
+          <label>{interview ? 'דברי התלמיד' : 'ראיות לכל ממד שסומן'}
+            <textarea rows={4} maxLength={4000} value={notes} onChange={e => setNotes(e.target.value)} />
+          </label>
+          {!interview && <label>הסבר חלופי או מגבלה
+            <textarea rows={2} maxLength={4000} value={alternative} onChange={e => setAlternative(e.target.value)} />
+          </label>}
+          <small>יש להימנע מפרטים מזהים. {hasTrace && `ההערה תיקשר לגרסה המוצגת (${frames[position].revision.index}).`}</small>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <ActionButton onClick={save} disabled={saving || (start != null && start > position) || !validReview(data)}>שמירת תיעוד</ActionButton>
+      </div>}
+    </div>
+  </dialog>;
+}
+
+export function ProcessSummary({ process }) {
+  const { issues, submission, revisions, recovered, matches } = process;
+  if (!revisions.length && !issues.length && !submission) return null;
+  return <>
+    <p>{revisions.length ? `שוחזרו ${recovered} מתוך ${revisions.length} גרסאות` : 'אין גרסאות לשחזור'}
+      {matches && ' · גרסת ההגשה תואמת לתוצר שנשמר'}
+      {submission && ` · ${submission.boxes.some(b => b.text?.trim()) ? 'הוגשה כתיבה' : 'אין כתיבה במחברת'} · ${submission.graph?.graphStrokes?.length ? 'הוגש שרטוט' : 'אין שרטוט'}`}
+    </p>
+    {!!issues.length && <details className="research-warning">
+      <summary>{issues.length} ממצאים בתיעוד הגרסאות וההערכות</summary>
+      {issues.map((issue, i) => <div key={i}>{issueLabels[issue.reason]} {issue.index && `· גרסה ${issue.index}`}</div>)}
+    </details>}
+    {!!process.reviews.length && <details className="review-results">
+      <summary>עיון בהערכות שנשמרו ({process.reviews.length})</summary>
+      {process.reviews.map(review => <article key={review.eventId}>
+        <strong>{reviewers[review.reviewer]} · {review.reviewerCode} · {conditions[review.condition]}</strong>
+        {review.startRevisionId && <span> · מגרסה {revisions.find(r => r.revisionId === review.startRevisionId)?.index ?? 'חסרה'} עד</span>}
+        {review.revisionId && <span> · גרסה {revisions.find(r => r.revisionId === review.revisionId)?.index ?? 'חסרה'}</span>}
+        {review.ratings && <p>{Object.keys(dimensions).map(k => dimensions[k] + ' — ' + judgments[review.ratings[k]]).join(' · ')}</p>}
+        <p>{review.notes}</p>
+        {review.alternative && <p>הסבר חלופי או מגבלה — {review.alternative}</p>}
+      </article>)}
+    </details>}
+  </>;
+}
+
+export function AgreementSummary({ sessions }) {
+  const comparisons = Object.keys(conditions).map(key => ({ key, rows: agreement(sessions, key) }))
+    .filter(group => group.rows[0].pairs);
+  if (!comparisons.length) return null;
+  return <details>
+    <summary>הסכמה בין שני מקודדים לפי תנאי וממד</summary>
+    <p>נכללת ההערכה הראשונה מכל תפקיד בזוג בעל קודים שונים. ״אין די ראיות״ נספר בנפרד.</p>
+    <table><thead><tr><th>תנאי</th><th>ממד</th><th>הסכמות מתוך זוגות שסווגו</th><th>ללא די ראיות</th></tr></thead>
+      <tbody>{comparisons.map(group => group.rows.map(r => <tr key={group.key + r.key}>
+        <td>{conditions[group.key]}</td><td>{dimensions[r.key]}</td>
+        <td>{r.known ? <bdi>{r.equal}/{r.known}</bdi> : '—'}</td><td>{r.pairs - r.known}</td>
+      </tr>))}</tbody>
+    </table>
+  </details>;
+}
+
+export default function ProcessReviewPanel({ session, onSave }) {
+  const [reviewer, setReviewer] = useState(session.process.recovered ? 'student' : 'teacher');
+  const [condition, setCondition] = useState('trace');
+  const [view, setView] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const { process, scores } = session;
+  const canReplay = !!process.recovered;
+  const canRate = !!scores.preAssessment && !!process.submission;
+  if (!canReplay && !canRate) return null;
+  const choices = Object.fromEntries(Object.entries(conditions).filter(([key]) => {
+    if (key === 'trace') return canReplay;
+    if (reviewer === 'student' || !canRate) return false;
+    return key === 'score' || (process.submission.boxes.length && (key === 'product' || canReplay));
+  }));
+  const selected = Object.hasOwn(choices, condition) ? condition : Object.keys(choices)[0];
+  function open(settings) { setSaved(false); setView(settings); }
+  return <section className="process-panel">
+    <div className="research-actions">
+      <h2>תהליך הפתרון</h2>
+      {canReplay && <ActionButton onClick={() => open({ condition: 'trace' })}>שחזור העבודה</ActionButton>}
+    </div>
+    {process.submission && <>
+      <p>התיעוד מיועד לעיון אחרי ההגשה. שמרו כל הערכה בנפרד לפני השוואת הפרשנויות.</p>
+      <div className="research-actions">
+        <label>מקור ההערכה
+          <select value={reviewer} onChange={e => setReviewer(e.target.value)}>{options(reviewers)}</select>
+        </label>
+        <label>מידע שיוצג
+          <select disabled={!selected} value={selected || ''} onChange={e => setCondition(e.target.value)}>
+            {options(choices)}
+          </select>
+        </label>
+        <ActionButton tone="outline" disabled={!selected}
+          onClick={() => open({ reviewer, condition: selected })}>פתיחת תיעוד</ActionButton>
+      </div>
+      {!canRate && <small>תנאים הכוללים ציון יהיו זמינים לאחר הניקוד הידני ורענון הדוח.</small>}
+      {!canReplay && <small>אין גרסאות זמינות לריאיון באמצעות שחזור.</small>}
+    </>}
+    {saved && <p role="status">התיעוד נשמר.</p>}
+    {view && <ReviewDialog {...view} session={session} close={() => setView(null)}
+      onSave={review => { onSave(review); setSaved(true); }} />}
+  </section>;
+}

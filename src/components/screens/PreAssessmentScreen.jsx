@@ -54,15 +54,15 @@ export default function PreAssessmentScreen() {
 
   const handleWorkspaceBlur = () => log(LogActionType.EDIT, {
     field: 'preAssessment.workspace',
-    value: workspace,
+    selectedBoxId: workspace.selectedBoxId,
   });
 
   const handleGraphUpdate = (patch) => {
     updateGraphWork(patch);
-    log(LogActionType.EDIT, { field: 'preAssessment.graph', ...patch });
+    log(LogActionType.EDIT, { field: 'preAssessment.graph', changed: Object.keys(patch) });
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (revisionId) => {
     if (isSubmittingRef.current) return;
     const hasDraft = workspace.boxes.some((box) => box.text.trim());
     if (!hasDraft) {
@@ -85,7 +85,8 @@ export default function PreAssessmentScreen() {
       await logAndSync(
         LogActionType.PRE_ASSESSMENT_SUBMIT,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
+          revisionId,
           submittedAt,
           functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
           assessment: { draft: workspace.text },

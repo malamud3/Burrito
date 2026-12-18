@@ -1,3 +1,4 @@
+import { REVIEW, REVISION, validRevision, validReview } from '../src/core/processEvidence.js';
 import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
@@ -289,12 +290,21 @@ export function createApp({ repository, sessionStore, config }) {
     const events = await repository.listEvents({
       sessionId: auth.role === 'student' ? auth.sessionId : null,
     });
-    return res.json({ logs: events });
+    return res.json({ logs: auth.role === 'student'
+      ? events.filter(e => e.actionType !== REVIEW && e.actionType !== 'assessment_score')
+      : events });
   }));
 
   api.post('/logs', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     let event = parseEvent(req.body);
+    if (event.actionType === REVISION || event.actionType === REVIEW) {
+      if (!Number.isFinite(new Date(event.timestamp).getTime())) throw new HttpError(400, 'זמן אירוע לא תקין.');
+      event.isoTime = new Date(event.timestamp).toISOString();
+      if (event.actionType === REVISION && !validRevision(event.data)) {
+        throw new HttpError(400, 'גרסת פתרון לא תקינה.');
+      }
+    }
     if (researchTypes.has(event.actionType)) {
       const isStudent = auth.role === 'student';
       if (!isStudent && (event.actionType !== 'button_click' || event.sessionId || event.data.box_id)) {
@@ -312,8 +322,8 @@ export function createApp({ repository, sessionStore, config }) {
       event.isoTime = event.data.timestamp;
     }
     if (auth.role === 'student') {
-      if (event.actionType === 'assessment_score') {
-        throw new HttpError(403, 'רק חוקר/ת יכול/ה לשמור ניקוד.');
+      if (event.actionType === 'assessment_score' || event.actionType === REVIEW) {
+        throw new HttpError(403, 'רק חוקר/ת יכול/ה לשמור הערכה.');
       }
       if (event.sessionId && event.sessionId !== auth.sessionId) {
         throw new HttpError(403, 'לא ניתן לכתוב אירוע לסשן אחר.');
@@ -328,8 +338,11 @@ export function createApp({ repository, sessionStore, config }) {
         },
       };
     } else if (event.actionType !== 'button_click') {
-      if (event.actionType !== 'assessment_score') {
-        throw new HttpError(403, 'חוקרים יכולים לשמור רק אירועי ניקוד.');
+      if (event.actionType === REVIEW && !validReview(event.data)) {
+        throw new HttpError(400, 'הערכת תהליך לא תקינה.');
+      }
+      if (event.actionType !== 'assessment_score' && event.actionType !== REVIEW) {
+        throw new HttpError(403, 'סוג האירוע אינו מורשה לחוקר.');
       }
       if (!event.sessionId) throw new HttpError(400, 'אירוע ניקוד חייב לכלול מזהה סשן.');
       event = {

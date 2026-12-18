@@ -252,6 +252,41 @@ describe('server API', () => {
     expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
   });
 
+  test('validates version chains at ingestion and keeps researcher reviews private', async () => {
+    const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
+    const { sessionId } = login.body;
+    await researcher.post('/api/auth/login').set(apiHeaders).send({
+      role: 'researcher', username: 'researcher', password: 'correct horse battery staple',
+    });
+    const post = (actor, event) => actor.post('/api/logs').set(apiHeaders).send(event);
+    const revision = {
+      id: 'revision-1', timestamp: Date.now(), actionType: 'process_revision',
+      data: {
+        version: 1, index: 1, kind: 'start', source: 'system', screen: '/pre-test',
+        sessionId, revisionId: 'v1', previousId: null,
+        checkpoint: {
+          boxes: [{ id: 'draft', label: 'טיוטה', name: '', text: '' }], selectedBoxId: 'draft',
+          graph: { graphStrokes: [], graphStrokeColors: [], graphStrokeStyles: [] },
+        },
+      },
+    };
+    const review = {
+      id: 'review-1', timestamp: Date.now(), actionType: 'process_review',
+      data: { version: 1, sessionId, reviewer: 'student', condition: 'trace', ratings: null,
+        notes: 'interview', alternative: '', reviewerCode: 'a', revisionId: 'v1', raterId: 'other' },
+    };
+    expect((await post(student, revision)).status).toBe(201);
+    expect((await post(student, { ...revision, data: { ...revision.data, sessionId: 'other' } })).status).toBe(403);
+    expect((await post(student, { ...revision, data: { ...revision.data, checkpoint: {} } })).status).toBe(400);
+    expect((await post(student, review)).status).toBe(403);
+    expect((await post(researcher, revision)).status).toBe(403);
+    expect((await post(researcher, { ...review, data: { ...review.data, reviewer: 'coder1' } })).status).toBe(400);
+    expect((await post(researcher, review)).status).toBe(201);
+    expect(repository.events.get(review.id).data.raterId).toBe('researcher');
+    expect((await student.get('/api/logs')).body.logs.map(l => l.id)).toEqual(['revision-1']);
+    expect((await researcher.get('/api/logs')).body.logs).toHaveLength(2);
+  });
+
   test('protects researcher login and makes local-data import idempotent', async () => {
     const login = await researcher
       .post('/api/auth/login')

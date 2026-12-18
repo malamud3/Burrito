@@ -384,3 +384,19 @@
     .exam-keyboard { --key-height: 31px; padding-block: 5px; }
     .exam-keyboard-menu { margin-bottom: 5px; }
 }
+
+.sketch-split-layout .function-notebook-heading > button { flex: none; padding-inline: 12px; }
+.sketch-split-layout .function-notebook-heading .notebook-pages { flex: 1; min-width: 0; }
+.sketch-split-layout .casio-notebook-surface.has-table { display: block; overflow: auto; background: white; }
+.table-tools { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 4px; border-top: 1px solid #d2ded6; background: #f6f8f5; }
+.table-tools button { font-size: .88rem; padding: 4px 10px; border: 1px solid #bfcfc5; background: #f6f8f5; border-radius: 7px; color: #174d36; cursor: pointer; }
+.table-tools button:disabled { opacity: .5; cursor: default; }
+.notebook-grid { width: 100%; border-collapse: collapse; }
+.notebook-grid td { padding: 0; border: 1px solid #9ab2a3; }
+.notebook-grid td input { width: 100%; min-width: 88px; height: 44px; font-size: 1.1rem; text-align: center; border: 0; background: transparent; }
+.notebook-grid td input:focus { outline: 2px solid #287353; outline-offset: -2px; background: #f2faf6; }
+
+@media (max-height: 900px) {
+    .sketch-split-layout .casio-notebook-surface.has-table { padding: 3px 8px; }
+    .notebook-grid td input { height: 32px; }
+}

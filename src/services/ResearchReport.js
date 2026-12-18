@@ -1,3 +1,5 @@
+import { REVIEW, REVISION } from '../core/processEvidence';
+import { processReport } from './ProcessReplay';
 import { researchTypes, validResearchEvent } from '../core/researchEvents';
 import { getLatestAssessmentScores } from './AssessmentScoringService';
 
@@ -99,7 +101,7 @@ function summarize(sessionId, logs, scores) {
   const boxes = [...rows.values()];
   return {
     session_id: sessionId,
-    user_id: logs[0].data.user_id,
+    user_id: logs[0]?.data.user_id,
     first_event: events[0]?.timestamp,
     last_event: events.at(-1)?.timestamp,
     duration_ms: boxes.reduce((sum, row) => sum + row.duration_ms, 0),
@@ -118,25 +120,35 @@ function summarize(sessionId, logs, scores) {
 export function buildResearchReport(logs) {
   const groups = new Map();
   const seen = new Set();
-  const submissions = new Set();
+  const evidence = new Map();
   const knownSessions = new Set();
   const scores = getLatestAssessmentScores(logs);
   for (const entry of logs) {
     const { actionType, data, id } = entry;
     if (data?.sessionId && data.studentId && actionType !== 'assessment_score') knownSessions.add(data.sessionId);
-    if (actionType === 'pre_assessment_submit') submissions.add(data?.sessionId);
+    if ([REVISION, REVIEW, 'pre_assessment_submit'].includes(actionType) && data?.sessionId && !seen.has(id)) {
+      seen.add(id);
+      if (!evidence.has(data.sessionId)) evidence.set(data.sessionId, []);
+      evidence.get(data.sessionId).push(entry);
+      if (actionType !== REVIEW && !groups.has(data.sessionId)) groups.set(data.sessionId, []);
+    }
     if (!researchTypes.has(actionType) || data?.role !== 'student' || !data.session_id || seen.has(id)) continue;
     seen.add(id);
     if (!groups.has(data.session_id)) groups.set(data.session_id, []);
     groups.get(data.session_id).push(entry);
   }
   return {
-    schema_version: 1,
+    schema_version: 2,
     untracked_sessions: [...knownSessions].filter(id => !groups.has(id)).length,
     generated_at: new Date().toISOString(),
-    sessions: Array.from(groups, ([id, entries]) => ({
-      ...summarize(id, entries, scores.get(id)),
-      pre_assessment_submitted: submissions.has(id),
-    })),
+    sessions: Array.from(groups, ([id, entries]) => {
+      const session = summarize(id, entries, scores.get(id));
+      const process = processReport(evidence.get(id));
+      if (!entries.length) {
+        session.user_id = evidence.get(id).find(entry => entry.data.studentId)?.data.studentId || 'לא ידוע';
+        session.issues.push({ reason: 'missing_interactions' });
+      }
+      return { ...session, process, pre_assessment_submitted: !!process.submission };
+    }),
   };
 }

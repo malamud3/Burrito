@@ -1,3 +1,4 @@
+import { dimensions } from '../core/processEvidence';
 // ============================================================
 // src/services/ExportService.js
 // Single Responsibility: turning session data into downloadable files.
@@ -192,7 +193,29 @@ function researchCSV(rows) {
 }
 
 export function researchToCSV(report, table) {
-  return researchCSV(report.sessions.flatMap(session => {
+  const codes = new Map();
+  return researchCSV(report.sessions.flatMap((session, i) => {
+    if (table === 'coded') {
+      const { process, scores } = session;
+      const reviews = process.reviews.length ? process.reviews : [null];
+      return reviews.map((review, index) => {
+        if (review && !codes.has(review.reviewerCode)) codes.set(review.reviewerCode, codes.size + 1);
+        return {
+          case_number: i + 1, review_number: review ? index + 1 : null,
+          reviewer_number: review ? codes.get(review.reviewerCode) : null,
+          submitted: session.pre_assessment_submitted, score: scores.preAssessment?.total,
+          maximum: scores.preAssessment?.maxScore,
+          rubric: Number.isInteger(scores.preAssessment?.rubricVersion) ? scores.preAssessment.rubricVersion : null,
+          revisions: process.recovered,
+          displayed_score: Number.isInteger(review?.displayedScore?.total) ? review.displayedScore.total : null,
+          displayed_maximum: Number.isInteger(review?.displayedScore?.maximum) ? review.displayedScore.maximum : null,
+          issues: process.issues.length + session.issues.length, submission_matched: process.matches,
+          drawing: process.submission ? !!process.submission.graph?.graphStrokes?.length : null,
+          reviewer: review?.reviewer, condition: review?.condition,
+          ...Object.fromEntries(Object.keys(dimensions).map(key => [key, review?.ratings?.[key]])),
+        };
+      });
+    }
     const { session_id, user_id } = session;
     if (table === 'events') return session.events.map(({ metadata, ...event }) => ({
       ...event, screen: metadata.screen, stream_id: metadata.stream_id,

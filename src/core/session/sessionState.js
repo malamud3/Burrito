@@ -1,3 +1,5 @@
+import { hasValidNotebookSegments } from '../processEvidence';
+import { EXAM_WINDOW } from '../constants/graphWindow';
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
 import {
@@ -18,6 +20,7 @@ export const createInitialSessionState = () => ({
   preAssessmentSubmittedAt: null,
   learningEndedAt: null,
   graphWork: {
+    viewport: EXAM_WINDOW,
     grid: true,
     graphStrokes: [],
     graphStrokeStyles: [],
@@ -110,25 +113,6 @@ export const createInitialSessionState = () => ({
     signBehavior: '',
   },
 });
-
-function hasValidNotebookSegments(segments) {
-  return Array.isArray(segments)
-    && segments.length > 0
-    && segments.every((segment) => (
-      segment
-      && typeof segment === 'object'
-      && typeof segment.id === 'string'
-      && segment.id.length > 0
-      && (
-        (segment.type === 'text' && typeof segment.value === 'string')
-        || (
-          segment.type === 'fraction'
-          && typeof segment.numerator === 'string'
-          && typeof segment.denominator === 'string'
-        )
-      )
-    ));
-}
 
 export function normalizeSessionState(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
@@ -271,6 +255,10 @@ export function normalizeSessionState(parsed) {
           : (notebookBoxes.length === 0 ? 'טיוטה' : `תיבה ${notebookBoxes.length + 1}`)),
       name: typeof box.name === 'string' ? box.name : '',
       text: box.text,
+      ...(typeof box.collapsed === 'boolean' ? { collapsed: box.collapsed } : {}),
+      ...(Number.isInteger(box.tableColumns) && box.tableColumns > 0 &&
+        hasValidNotebookSegments(box.segments) && box.segments.length % box.tableColumns === 0 &&
+        box.segments.every(segment => segment.type === 'text') ? { tableColumns: box.tableColumns } : {}),
       ...(hasValidNotebookSegments(box.segments) ? { segments: box.segments } : {}),
       width: Number.isFinite(box.width)
         ? Math.max(260, Math.min(1000, box.width))
@@ -308,6 +296,7 @@ export function normalizeSessionState(parsed) {
     graphWork: {
       ...initial.graphWork,
       ...savedGraphWork,
+      viewport: parsedGraphWork.viewport || (graphStrokes.length ? null : EXAM_WINDOW),
       graphStrokeStyle,
       graphStrokeStyles,
       graphStrokeColor,

@@ -1,3 +1,4 @@
+import { REVIEW, REVISION } from '../core/processEvidence';
 // ============================================================
 // src/context/LogContext.jsx
 // Collects in-memory events and synchronizes them with the API.
@@ -67,12 +68,12 @@ function readStoredPendingLogs() {
 function canSyncEntryForAuth(entry, auth, currentSessionId) {
   if (!auth) return false;
   if (auth.role === Mode.STUDENT) {
-    if (entry.actionType === LogActionType.ASSESSMENT_SCORE || entry.data?.role === 'researcher') return false;
+    if (entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE || entry.data?.role === 'researcher') return false;
     if (researchTypes.has(entry.actionType)) return entry.data?.session_id === currentSessionId;
     return !entry.data?.sessionId || entry.data.sessionId === currentSessionId;
   }
   if (auth.role === Mode.RESEARCHER) {
-    return entry.actionType === LogActionType.ASSESSMENT_SCORE ||
+    return entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE ||
       (entry.actionType === 'button_click' && entry.data.role === 'researcher' &&
         entry.data.user_id === auth.username);
   }
@@ -148,7 +149,8 @@ export function LogProvider({ children }) {
     const request = apiRequest('/logs', {
       method: 'POST',
       body: entry,
-      keepalive: researchTypes.has(entry.actionType),
+      keepalive: researchTypes.has(entry.actionType) ||
+        (entry.actionType === REVISION && document.hidden && JSON.stringify(entry).length < 16000),
     }).then(() => {
       updatePending(entry, false);
       retryDelayRef.current = BASE_RETRY_MS;

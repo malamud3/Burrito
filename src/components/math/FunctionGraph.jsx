@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-const GRAPH_WIDTH = 700;
-const GRAPH_HEIGHT = 420;
+import { graphScale, GRAPH_WIDTH, GRAPH_HEIGHT } from '../../core/constants/graphWindow';
 const DEFAULT_STROKE_COLOR = 'rust';
 const GRAPH_STROKE_COLORS = [
   { id: 'rust', label: 'חום', value: '#b35d3d' },
@@ -10,17 +9,6 @@ const GRAPH_STROKE_COLORS = [
 ];
 
 const LEGACY_STROKE_COLORS = { blue: '#000000' };
-
-function graphCoordinates(x, y) {
-  return { x: (x + 3.5) * 70, y: (4.5 - y) * 42 };
-}
-
-function svgToMathCoordinates(svgX, svgY) {
-  return {
-    x: Number(((svgX / 70) - 3.5).toFixed(1)),
-    y: Number((4.5 - (svgY / 42)).toFixed(1)),
-  };
-}
 
 function buildSmoothSvgPath(points) {
   if (points.length < 2) return '';
@@ -50,6 +38,9 @@ export default function FunctionGraph({
   showDrawingHint = true,
   readOnly = false,
 }) {
+  const { x, y, dx, dy, gridHeight, wide, xTicks, yTicks, fromPoint } = graphScale(work.viewport);
+  const originX = x(0);
+  const originY = y(0);
   const uid = useId();
   const smallGridId = `${uid}-small-grid`;
   const majorGridId = `${uid}-major-grid`;
@@ -90,7 +81,7 @@ export default function FunctionGraph({
     isDrawing.current = true;
     pointsRef.current = [point];
     setDraftStroke(`M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
-    setCursorCoords(svgToMathCoordinates(point.x, point.y));
+    setCursorCoords(fromPoint(point.x, point.y));
     if (event.currentTarget.setPointerCapture && Number.isInteger(event.pointerId)) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -99,7 +90,7 @@ export default function FunctionGraph({
   const continueDrawing = (event) => {
     const point = getGraphPoint(event);
     if (work.drawMode && !readOnly) {
-      setCursorCoords(svgToMathCoordinates(point.x, point.y));
+      setCursorCoords(fromPoint(point.x, point.y));
     }
     if (!isDrawing.current) return;
 
@@ -289,7 +280,7 @@ export default function FunctionGraph({
       <div className="renato-board-stage">
         {!readOnly && work.drawMode && cursorCoords && (
           <span className="renato-cursor-coords" dir="ltr" aria-hidden="true">
-            ({cursorCoords.x.toFixed(1)}, {cursorCoords.y.toFixed(1)})
+            ({cursorCoords.x.toFixed(wide ? 2 : 1)}, {cursorCoords.y.toFixed(1)})
           </span>
         )}
         <svg
@@ -308,47 +299,37 @@ export default function FunctionGraph({
           onPointerLeave={readOnly ? undefined : () => setCursorCoords(null)}
         >
           <defs>
-            <pattern id={smallGridId} width="17.5" height="21" patternUnits="userSpaceOnUse">
-              <path d="M 17.5 0 L 0 0 0 21" className="renato-grid-line" />
+            <pattern id={smallGridId} width={wide ? dx / 2 : dx / 4} height={wide ? dy : dy / 2} patternUnits="userSpaceOnUse">
+              <path d={`M ${dx} 0 H 0 V ${dy}`} className="renato-grid-line" />
             </pattern>
-            <pattern id={majorGridId} width="70" height="42" patternUnits="userSpaceOnUse">
-              <rect width="70" height="42" fill={`url(#${smallGridId})`} />
-              <path d="M 70 0 L 0 0 0 42" className="renato-grid-major-line" />
+            <pattern id={majorGridId} width={dx} height={gridHeight} patternUnits="userSpaceOnUse">
+              <rect width={dx} height={gridHeight} fill={`url(#${smallGridId})`} />
+              <path d={`M ${dx} 0 H 0 V ${gridHeight}`} className="renato-grid-major-line" />
             </pattern>
           </defs>
-          {work.grid && (
-            <rect
-              width={GRAPH_WIDTH}
-              height={GRAPH_HEIGHT}
-              fill={`url(#${majorGridId})`}
-            />
-          )}
-          <line x1="15" y1="189" x2="685" y2="189" className="renato-axis" />
-          <polygon points="690,189 680,184 680,194" className="renato-axis-arrow" />
-          <polygon points="10,189 20,184 20,194" className="renato-axis-arrow" />
-          <line x1="245" y1="12" x2="245" y2="408" className="renato-axis" />
-          <polygon points="245,7 240,17 250,17" className="renato-axis-arrow" />
-          <polygon points="245,413 240,403 250,403" className="renato-axis-arrow" />
-          <text x="675" y="178" className="renato-axis-label">x</text>
-          <text x="256" y="22" className="renato-axis-label">y</text>
-          {[-3, -2, -1, 1, 2, 3, 4, 5, 6].map((x) => {
-            const point = graphCoordinates(x, 0);
-            return (
-              <g key={`xtick-${x}`}>
-                <line x1={point.x} y1="185" x2={point.x} y2="193" className="renato-tick" />
-                <text x={point.x} y="205" className="renato-tick-label" textAnchor="middle">{x}</text>
+          {work.grid && <rect width={GRAPH_WIDTH} height={GRAPH_HEIGHT} fill={`url(#${majorGridId})`} />}
+          <g transform={`translate(0 ${originY})`}>
+            <line x1="15" x2="685" y1="0" y2="0" className="renato-axis" />
+            <path d="M690 0l-10 -5v10z M10 0l10 -5v10z" className="renato-axis-arrow" />
+            <text x="675" y="-11" className="renato-axis-label">x</text>
+            {xTicks.map(value => (
+              <g key={value} transform={`translate(${x(value)} 0)`}>
+                <line y1="-4" y2="4" className="renato-tick" />
+                <text y="17" className="renato-tick-label" textAnchor="middle">{value}</text>
               </g>
-            );
-          })}
-          {[-5, -4, -3, -2, -1, 1, 2, 3, 4].map((y) => {
-            const point = graphCoordinates(0, y);
-            return (
-              <g key={`ytick-${y}`}>
-                <line x1="241" y1={point.y} x2="249" y2={point.y} className="renato-tick" />
-                <text x="233" y={point.y + 3} className="renato-tick-label" textAnchor="end">{y}</text>
+            ))}
+          </g>
+          <g transform={`translate(${originX} 0)`}>
+            <line y1="12" y2="408" x1="0" x2="0" className="renato-axis" />
+            <path d="M0 7l-5 10h10z M0 413l-5 -10h10z" className="renato-axis-arrow" />
+            <text x="11" y="22" className="renato-axis-label">y</text>
+            {yTicks.map(value => (
+              <g key={value} transform={`translate(0 ${y(value)})`}>
+                <line x1="-4" x2="4" className="renato-tick" />
+                <text x="-9" y="4" className="renato-tick-label" textAnchor="end">{value}</text>
               </g>
-            );
-          })}
+            ))}
+          </g>
           {graphStrokes.map((stroke, index) => (
             <path
               key={`student-stroke-${index}`}

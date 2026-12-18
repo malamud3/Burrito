@@ -1,7 +1,20 @@
 import { FUNCTION_ASSESSMENT_QUESTIONS } from './functionAssessments';
 
 export const ASSESSMENT_SCORE_MAX = FUNCTION_ASSESSMENT_QUESTIONS.length * 2;
-export const ASSESSMENT_RUBRIC_VERSION = 2;
+export const ASSESSMENT_RUBRIC_VERSION = 3;
+
+export const FREE_FORM_CRITERIA = Object.freeze({
+  domain: 'תחום ההגדרה',
+  derivative: 'נגזרת',
+  criticalPoints: 'ערכים חשודים לקיצון',
+  extremaPoints: 'נקודות קיצון וסיווגן',
+  verticalAsymptotes: 'אסימפטוטות אנכיות',
+  horizontalAsymptote: 'אסימפטוטה אופקית',
+  yAxisIntercept: 'חיתוך עם ציר y',
+  xAxisIntercept: 'חיתוך עם ציר x',
+  signBehavior: 'סימן הנגזרת ותחומי עלייה וירידה',
+  graph: 'סקיצת הגרף',
+});
 
 export const ASSESSMENT_SCORE_ANCHORS = Object.freeze({
   0: 'אין תשובה, תשובה לא רלוונטית או טעות מהותית.',
@@ -12,7 +25,7 @@ export const ASSESSMENT_SCORE_ANCHORS = Object.freeze({
 export const ASSESSMENT_RUBRIC_CRITERIA = Object.freeze({
   domain: 'כל ערכי x שאינם בתחום מזוהים.',
   derivative: 'הנגזרת נכונה או שקולה אלגברית.',
-  criticalPoints: 'ערכי x החשודים מזוהים, תוך הבחנה בין תחום ההגדרה.',
+  criticalPoints: 'ערכי x החשודים מזוהים, תוך בדיקת שייכות לתחום ההגדרה.',
   extremaPoints: 'נקודות הקיצון והסיווג שלהן נכונים.',
   verticalAsymptotes: 'האסימפטוטות האנכיות מזוהות, ללא נקודות סליקות.',
   horizontalAsymptote: 'האסימפטוטה האופקית נקבעת לפי מבנה הפונקציה.',

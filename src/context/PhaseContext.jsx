@@ -19,14 +19,14 @@ import {
   getPathForPhase,
 } from '../coordinator/phaseCoordinator';
 import { useSessionContext } from './SessionContext';
-import { useLogContext } from './LogContext';
+import { useLogActions } from './LogContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 const PhaseContext = createContext(null);
 
 export function PhaseProvider({ children }) {
   const { session } = useSessionContext();
-  const { addLog } = useLogContext();
+  const { addLog } = useLogActions();
   const location = useLocation();
   const navigate = useNavigate();
   const lastObservedPath = useRef(location.pathname);

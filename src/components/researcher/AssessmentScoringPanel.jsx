@@ -11,7 +11,7 @@ import {
 } from '../../core/constants/assessmentRubric';
 import { LogActionType } from '../../core/types/enums';
 import { calculateAssessmentScore, getAssessmentScoringRecords } from '../../services/AssessmentScoringService';
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { apiRequest } from '../../services/apiClient';
 import FunctionGraph from '../math/FunctionGraph';
@@ -21,7 +21,7 @@ const blankScores = () => Object.fromEntries(
 );
 
 export default function AssessmentScoringPanel({ logs }) {
-  const { addLogAndSync } = useLogContext();
+  const { addLogAndSync } = useLogActions();
   const { show } = useNotification();
   const records = useMemo(() => getAssessmentScoringRecords(logs), [logs]);
   const [selectedId, setSelectedId] = useState('');

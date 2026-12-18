@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useResearch } from '../../context/ResearchContext';
 import { notebookBox } from '../../services/researchTracker';
 import { generateId } from '../../core/utils/idGenerator';
@@ -1421,7 +1421,7 @@ function AccordionMathBox({
   );
 }
 
-export default function FunctionNotebook({
+function FunctionNotebook({
   workspace,
   defaultFraction = null,
   paged = false,
@@ -1598,3 +1598,5 @@ export default function FunctionNotebook({
     </section>
   );
 }
+
+export default memo(FunctionNotebook);

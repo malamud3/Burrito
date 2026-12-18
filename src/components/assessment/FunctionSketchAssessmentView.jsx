@@ -1,5 +1,3 @@
-import { useProcessRecorder } from '../../hooks/useProcessRecorder';
-import { useEffect, useRef } from 'react';
 import ActionButton from '../ui/ActionButton';
 import FunctionGraph from '../math/FunctionGraph';
 import FunctionFraction from '../math/FunctionFraction';
@@ -9,6 +7,8 @@ export default function FunctionSketchAssessmentView({
   title,
   assessmentFunction,
   workspace,
+  hasWriting,
+  capture,
   graphWork,
   onWorkspaceChange,
   onWorkspaceBlur,
@@ -17,20 +17,7 @@ export default function FunctionSketchAssessmentView({
   submitLabel,
   submitDisabled = false,
 }) {
-  const process = useProcessRecorder(workspace, graphWork);
-  const initializedDrawMode = useRef(false);
-  const hasWriting = workspace.boxes.some(box => box.text.trim());
   const hasDrawing = graphWork.graphStrokes?.length > 0;
-
-  useEffect(() => {
-    if (initializedDrawMode.current || process.isLoading) return;
-    initializedDrawMode.current = true;
-    if (!graphWork.drawMode && !graphWork.graphStrokes?.length) {
-      onGraphUpdate({ drawMode: true });
-    }
-  }, [graphWork.drawMode, graphWork.graphStrokes, onGraphUpdate, process.isLoading]);
-
-  if (process.isLoading) return <p role="status">טוען את המחברת…</p>;
 
   return (
     <main className="sketch-assessment-screen" dir="rtl">
@@ -46,22 +33,16 @@ export default function FunctionSketchAssessmentView({
           ariaLabel={`${assessmentFunction.name} = ${assessmentFunction.expression}`}
         />
       </header>
-      <div className="sketch-split-layout" {...process.capture} inert={submitDisabled ? '' : undefined}>
+      <div className="sketch-split-layout" {...capture} inert={submitDisabled ? '' : undefined}>
         <FunctionNotebook
           paged
           workspace={workspace}
           defaultFraction={assessmentFunction}
-          onWorkspaceChange={(patch, command) => {
-            process.recordPage(patch, command);
-            onWorkspaceChange(patch);
-          }}
+          onWorkspaceChange={onWorkspaceChange}
           onBlur={onWorkspaceBlur}
         />
         <div className="sketch-graph-column">
-          <FunctionGraph work={graphWork} onUpdate={patch => {
-            process.recordGraph(patch);
-            onGraphUpdate(patch);
-          }} showDrawingHint={false} />
+          <FunctionGraph work={graphWork} onUpdate={onGraphUpdate} showDrawingHint={false} />
         </div>
       </div>
       <footer className="sketch-submit-bar">
@@ -72,7 +53,7 @@ export default function FunctionSketchAssessmentView({
           </strong>
           <p id="exam-final">לאחר ההגשה אי אפשר לערוך את התשובה.</p>
         </div>
-        <ActionButton data-button-id="submit" onClick={() => onSubmit(process.finish())} disabled={!hasWriting || submitDisabled}
+        <ActionButton data-button-id="submit" onClick={onSubmit} disabled={!hasWriting || submitDisabled}
           aria-describedby="exam-review exam-final">
           {submitLabel}
         </ActionButton>

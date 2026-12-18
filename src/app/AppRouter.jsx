@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { useLogActions } from '../context/LogContext';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
 import { usePhaseContext } from '../context/PhaseContext';
@@ -20,6 +22,7 @@ import {
 
 export default function AppRouter() {
   const { session, isLoading } = useSessionContext();
+  const { isLoading: loadingLogs, loadFailed, retryLoad } = useLogActions();
   const { currentPhase } = usePhaseContext();
   const rootPath = !session.isActive
     ? getPathForPhase(Phase.LOGIN)
@@ -33,7 +36,14 @@ export default function AppRouter() {
           ? PRE_ASSESSMENT_COMPLETION_PATH
           : getPathForPhase(currentPhase === Phase.LOGIN ? Phase.PRE_ASSESSMENT : currentPhase);
 
-  if (isLoading) {
+  if (loadFailed) {
+    return <main className="app-shell" dir="rtl">
+      <p role="alert">לא ניתן לטעון את היסטוריית המפגש. בדקו את החיבור ונסו שוב.</p>
+      <button type="button" className="btn btn-primary" onClick={retryLoad}>ניסיון נוסף</button>
+    </main>;
+  }
+
+  if (isLoading || loadingLogs) {
     return (
       <main className="app-shell" aria-busy="true">
         <p role="status">מתחבר לשרת...</p>
@@ -45,6 +55,7 @@ export default function AppRouter() {
     <div className="app-shell">
       <LearningTimeoutController />
       <AppHeader />
+      <Suspense fallback={<p role="status">טוען מסך…</p>}>
       <Routes>
         {FIRST_EXAM_ONLY_ROUTES.map(({ path, Screen }) => (
           <Route key={path} path={path} element={<Screen />} />
@@ -68,6 +79,7 @@ export default function AppRouter() {
         <Route path="/" element={<Navigate to={rootPath} replace />} />
         <Route path="*" element={<Navigate to={rootPath} replace />} />
       </Routes>
+      </Suspense>
     </div>
   );
 }

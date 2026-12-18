@@ -1,4 +1,4 @@
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions } from '../../context/LogContext';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSessionContext } from '../../context/SessionContext';
@@ -35,7 +35,7 @@ function StudyTimer({ startedAt }) {
 }
 
 export default function AppHeader() {
-  const { flushPendingLogs } = useLogContext();
+  const { flushPendingLogs } = useLogActions();
   const { session, logout, saveStatus, saveSessionNow } = useSessionContext();
   const { currentPhase } = usePhaseContext();
   const { pathname } = useLocation();

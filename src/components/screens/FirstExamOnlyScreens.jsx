@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions, usePhaseLogs } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { loginClick } from '../../services/researchTracker';
 import { useSessionContext } from '../../context/SessionContext';
 import { FIRST_EXAM_ONLY_PATHS } from '../../core/constants/routes';
-import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import { LogActionType, Mode } from '../../core/types/enums';
 import { findPreAssessmentSubmission, hasPreAssessmentSubmission } from '../../coordinator/phaseCoordinator';
-import { generateLogId } from '../../core/utils/idGenerator';
-import { useLogger } from '../../hooks/useLogger';
 import ActionButton from '../ui/ActionButton';
 import TextInputField from '../form/TextInputField';
-import FunctionSketchAssessmentView from '../assessment/FunctionSketchAssessmentView';
+import SketchExam from '../assessment/SketchExam';
 import LearningScreen from '../layout/LearningScreen';
 import LoginStory from '../login/LoginStory';
 import LoginResearchNotice from '../login/LoginResearchNotice';
@@ -23,7 +20,8 @@ export function FirstExamOnlyLoginScreen() {
   const [studentId, setStudentId] = useState('');
   const [isStarting, setIsStarting] = useState(false);
   const { session, login } = useSessionContext();
-  const { addLog, logs } = useLogContext();
+  const { addLog } = useLogActions();
+  const logs = usePhaseLogs();
   const { show } = useNotification();
   const navigate = useNavigate();
 
@@ -101,122 +99,20 @@ export function FirstExamOnlyLoginScreen() {
 }
 
 export function FirstExamOnlyScreen() {
-  const {
-    session,
-    updateGraphWork,
-    updateRenatoWork,
-    markPreAssessmentSubmitted,
-    saveSessionNow,
-  } = useSessionContext();
-  const { logs } = useLogContext();
-  const { log, logAndSync } = useLogger();
-  const { show } = useNotification();
-  const navigate = useNavigate();
-  const graphWork = session.graphWork;
-  const workspace = session.renatoWork.workspace;
-  const submitted = hasPreAssessmentSubmission(logs, session.sessionId);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const isSubmittingRef = useRef(false);
-  const submissionEventIdRef = useRef(null);
-
-  useEffect(() => {
-    if (session.assessmentOnly !== true || !session.isActive || submitted) return;
-
-    const alreadyLogged = logs.some(
-      (entry) =>
-        entry.actionType === LogActionType.PRE_ASSESSMENT_START &&
-        entry.data?.sessionId === session.sessionId,
-    );
-    if (!alreadyLogged) {
-      log(LogActionType.PRE_ASSESSMENT_START, {
-        functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-        activityVariant: 'first-exam-only',
-      });
-    }
-  }, [logs, log, session.assessmentOnly, session.isActive, session.sessionId, submitted]);
-
-  if (session.assessmentOnly !== true) {
-    return <Navigate to={FIRST_EXAM_ONLY_PATHS.LOGIN} replace />;
-  }
-  if (submitted) {
+  const { session } = useSessionContext();
+  const logs = usePhaseLogs();
+  if (!session.assessmentOnly) return <Navigate to={FIRST_EXAM_ONLY_PATHS.LOGIN} replace />;
+  if (hasPreAssessmentSubmission(logs, session.sessionId)) {
     return <Navigate to={FIRST_EXAM_ONLY_PATHS.COMPLETION} replace />;
   }
 
-  const handleWorkspaceChange = (patch) => {
-    updateRenatoWork({ workspace: { ...workspace, ...patch } });
-  };
-
-  const handleWorkspaceBlur = () => log(LogActionType.EDIT, {
-    field: 'firstExam.workspace',
-    selectedBoxId: workspace.selectedBoxId,
-  });
-
-  const handleGraphUpdate = (patch) => {
-    updateGraphWork(patch);
-    log(LogActionType.EDIT, { field: 'firstExam.graph', changed: Object.keys(patch) });
-  };
-
-  const handleSubmit = async (revisionId) => {
-    if (isSubmittingRef.current) return;
-    const hasDraft = workspace.boxes.some((box) => box.text.trim());
-    if (!hasDraft) {
-      show('נא לכתוב טיוטה לפני הגשת הבוחן.', '⚠️');
-      return;
-    }
-
-    isSubmittingRef.current = true;
-    setIsSubmitting(true);
-    const submittedAt = Date.now();
-    if (!submissionEventIdRef.current) {
-      submissionEventIdRef.current = generateLogId();
-    }
-
-    try {
-      await logAndSync(
-        LogActionType.PRE_ASSESSMENT_SUBMIT,
-        {
-          schemaVersion: 3,
-          revisionId,
-          submittedAt,
-          functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
-          activityVariant: 'first-exam-only',
-          assessment: { draft: workspace.text },
-          graph: graphWork,
-          workspace,
-        },
-        null,
-        submissionEventIdRef.current,
-      );
-      markPreAssessmentSubmitted(submittedAt);
-      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
-      navigate(FIRST_EXAM_ONLY_PATHS.COMPLETION, { replace: true });
-    } catch (error) {
-      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
-    } finally {
-      isSubmittingRef.current = false;
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <FunctionSketchAssessmentView
-      title="בוחן מקדים"
-      assessmentFunction={PRE_ASSESSMENT_FUNCTION}
-      workspace={workspace}
-      graphWork={graphWork}
-      onWorkspaceChange={handleWorkspaceChange}
-      onWorkspaceBlur={handleWorkspaceBlur}
-      onGraphUpdate={handleGraphUpdate}
-      onSubmit={handleSubmit}
-      submitDisabled={isSubmitting}
-      submitLabel={isSubmitting ? 'שומר ומגיש...' : 'הגשת הבחינה'}
-    />
-  );
+  return <SketchExam key={session.sessionId} completionPath={FIRST_EXAM_ONLY_PATHS.COMPLETION}
+    field="firstExam" activityVariant="first-exam-only" submitLabel="הגשת הבחינה" />;
 }
 
 export function FirstExamOnlyCompletionScreen() {
   const { session } = useSessionContext();
-  const { logs } = useLogContext();
+  const logs = usePhaseLogs();
   const submission = findPreAssessmentSubmission(logs, session.sessionId);
 
   if (session.assessmentOnly !== true) {

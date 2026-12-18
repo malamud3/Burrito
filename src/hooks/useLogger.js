@@ -4,11 +4,11 @@
 // ============================================================
 
 import { useCallback } from 'react';
-import { useLogContext } from '../context/LogContext';
+import { useLogActions } from '../context/LogContext';
 import { useSessionContext } from '../context/SessionContext';
 
 export function useLogger() {
-  const { addLog, addLogAndSync, flushPendingLogs, logs } = useLogContext();
+  const { addLog, addLogAndSync, flushPendingLogs } = useLogActions();
   const { session } = useSessionContext();
 
   const enrich = useCallback(
@@ -33,5 +33,5 @@ export function useLogger() {
     [addLogAndSync, enrich],
   );
 
-  return { log, logAndSync, flushPendingLogs, logs };
+  return { log, logAndSync, flushPendingLogs };
 }

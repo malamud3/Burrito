@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions, useResearchLogs } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useLogExport } from '../../hooks/useLogExport';
 import { computeLearningDurations, computeSessionSummary } from '../../services/LogAnalyticsService';
@@ -21,8 +21,8 @@ const TABS = [
 
 export default function ResearcherDashboard() {
   const { session, logout } = useSessionContext();
-  const { logs: allLogs, flushPendingLogs, isLoading: logsLoading } = useLogContext();
-  const logs = useMemo(() => allLogs.filter(entry => entry.data?.role !== 'researcher'), [allLogs]);
+  const { flushPendingLogs, isLoading: logsLoading } = useLogActions();
+  const logs = useResearchLogs();
   const { show } = useNotification();
   const { exportJSON, exportCSV, exportAssessmentScoresCSV } = useLogExport();
   const [activeTab, setActiveTab] = useState('log');

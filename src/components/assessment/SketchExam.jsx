@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useSessionContext } from '../../context/SessionContext';
+import { useLogActions } from '../../context/LogContext';
+import { useNotification } from '../../context/NotificationContext';
+import { useLogger } from '../../hooks/useLogger';
+import { useProcessRecorder } from '../../hooks/useProcessRecorder';
+import { LogActionType } from '../../core/types/enums';
+import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
+import { generateLogId } from '../../core/utils/idGenerator';
+import FunctionSketchAssessmentView from './FunctionSketchAssessmentView';
+
+// Routing and variant-specific labels stay in the two entry screens.
+export default function SketchExam({ completionPath, submitLabel, field, activityVariant }) {
+  const { session, updateGraphWork, updateRenatoWork, markPreAssessmentSubmitted, saveSessionNow } = useSessionContext();
+  const { store } = useLogActions();
+  const { log, logAndSync } = useLogger();
+  const { show } = useNotification();
+  const navigate = useNavigate();
+  const graph = session.graphWork;
+  const workspace = session.renatoWork.workspace;
+  const { recordPage, recordGraph, capture, finish } = useProcessRecorder(workspace, graph);
+  const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
+  const submissionId = useRef(null);
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (initialized.current || !session.isActive || session.preAssessmentSubmittedAt) return;
+    initialized.current = true;
+    const started = store.getPhaseLogs().some(entry =>
+      entry.actionType === LogActionType.PRE_ASSESSMENT_START && entry.data?.sessionId === session.sessionId);
+    if (!started) log(LogActionType.PRE_ASSESSMENT_START, {
+      functionExpression: PRE_ASSESSMENT_FUNCTION.expression, activityVariant,
+    });
+    if (!graph.drawMode && !graph.graphStrokes.length) {
+      updateGraphWork({ drawMode: true });
+      log(LogActionType.EDIT, { field: field + '.graph', changed: ['drawMode'] });
+    }
+  }, [store, session.isActive, session.sessionId, session.preAssessmentSubmittedAt, log,
+    graph.drawMode, graph.graphStrokes.length, updateGraphWork, field, activityVariant]);
+
+  const changeWorkspace = useCallback((patch, command) => {
+    recordPage(patch, command);
+    updateRenatoWork({ workspace: { ...workspace, ...patch } });
+  }, [workspace, recordPage, updateRenatoWork]);
+
+  const blurWorkspace = useCallback(() => {
+    log(LogActionType.EDIT, { field: field + '.workspace', selectedBoxId: workspace.selectedBoxId });
+  }, [log, field, workspace.selectedBoxId]);
+
+  const changeGraph = useCallback(patch => {
+    recordGraph(patch);
+    updateGraphWork(patch);
+    log(LogActionType.EDIT, { field: field + '.graph', changed: Object.keys(patch) });
+  }, [recordGraph, updateGraphWork, log, field]);
+
+  const hasWriting = workspace.boxes.some(box => box.text.trim());
+  async function submit() {
+    if (inFlight.current || !hasWriting || session.preAssessmentSubmittedAt) return;
+    inFlight.current = true;
+    setSaving(true);
+    submissionId.current ??= generateLogId();
+    try {
+      const submittedAt = Date.now();
+      await logAndSync(LogActionType.PRE_ASSESSMENT_SUBMIT, {
+        schemaVersion: 3, revisionId: finish(), submittedAt, activityVariant,
+        functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+        assessment: { draft: workspace.text }, graph, workspace,
+      }, null, submissionId.current);
+      markPreAssessmentSubmitted(submittedAt);
+      await saveSessionNow({ ...session, preAssessmentSubmittedAt: submittedAt });
+      navigate(completionPath, { replace: true });
+    } catch (error) {
+      show(`לא ניתן לשמור את ההגשה בשרת. בדקו חיבור ונסו שוב: ${error.message}`, '⚠️', 7000);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+
+  return <FunctionSketchAssessmentView
+    title="בוחן מקדים" assessmentFunction={PRE_ASSESSMENT_FUNCTION}
+    workspace={workspace} graphWork={graph} capture={capture} hasWriting={hasWriting}
+    onWorkspaceChange={changeWorkspace} onWorkspaceBlur={blurWorkspace} onGraphUpdate={changeGraph}
+    onSubmit={submit} submitDisabled={saving}
+    submitLabel={saving ? 'שומר ומגיש...' : submitLabel}
+  />;
+}

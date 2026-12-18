@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSessionContext } from '../context/SessionContext';
 import { usePhaseContext } from '../context/PhaseContext';
-import { useLogContext } from '../context/LogContext';
+import { useLogActions, usePhaseLogs } from '../context/LogContext';
 import { usePhaseNavigation } from '../hooks/usePhaseNavigation';
 import { LogActionType, Mode } from '../core/types/enums';
 import { STUDY_DURATION_SECONDS } from '../core/constants/study';
@@ -10,7 +10,8 @@ import { isLearningPhase } from '../coordinator/phaseCoordinator';
 export default function LearningTimeoutController() {
   const { session, endLearning } = useSessionContext();
   const { currentPhase } = usePhaseContext();
-  const { logs, addLog } = useLogContext();
+  const { addLog } = useLogActions();
+  const logs = usePhaseLogs();
   const { goToTransferAssessment } = usePhaseNavigation();
   const [now, setNow] = useState(Date.now);
   const timedOutSessions = useRef(new Set());

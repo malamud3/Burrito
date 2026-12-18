@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSessionContext } from './SessionContext';
-import { useLogContext } from './LogContext';
+import { useLogActions } from './LogContext';
 import { createResearchTracker } from '../services/researchTracker';
 
 const ResearchContext = createContext(null);
@@ -9,7 +9,7 @@ export const useResearch = () => useContext(ResearchContext);
 
 export function ResearchProvider({ children }) {
   const { auth, session } = useSessionContext();
-  const { addLog } = useLogContext();
+  const { addLog } = useLogActions();
   const { pathname } = useLocation();
   const loggedLogin = useRef(null);
   const tracker = useMemo(() => {

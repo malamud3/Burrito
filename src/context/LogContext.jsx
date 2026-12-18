@@ -1,4 +1,3 @@
-import { REVIEW, REVISION } from '../core/processEvidence';
 // ============================================================
 // src/context/LogContext.jsx
 // Collects in-memory events and synchronizes them with the API.
@@ -12,84 +11,33 @@ import {
   useRef,
   useState,
   useEffect,
+  useSyncExternalStore,
 } from 'react';
 import { generateLogId } from '../core/utils/idGenerator';
 import { researchTypes } from '../core/researchEvents';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useNotification } from './NotificationContext';
 import { useSessionContext } from './SessionContext';
-import { LogActionType, Mode } from '../core/types/enums';
+import { createLogStore } from '../services/logStore';
+import { canSyncEntryForAuth, pendingKey, readStoredPendingLogs } from '../services/pendingLogs';
+import { REVISION } from '../core/processEvidence';
+import { Mode } from '../core/types/enums';
 
 const LogContext = createContext(null);
-const PENDING_LOGS_KEY = 'burrito.pendingLogs';
 const BASE_RETRY_MS = 2000;
 const MAX_RETRY_MS = 30000;
-
-const mergeLogs = (...collections) => {
-  const entries = new Map();
-  collections.flat().forEach((entry) => {
-    if (entry?.id) entries.set(entry.id, entry);
-  });
-  return [...entries.values()].sort((left, right) => left.timestamp - right.timestamp);
-};
-
-// Each event gets its own key so another tab cannot overwrite the queue.
-const pendingKey = id => `${PENDING_LOGS_KEY}.${id}`;
-
-function readStoredPendingLogs() {
-  const entries = new Map();
-  let readError = null;
-  if (typeof window === 'undefined') return { entries };
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(pendingKey(''))) continue;
-      try {
-        const entry = JSON.parse(localStorage.getItem(key));
-        if (entry?.id) entries.set(entry.id, entry);
-      } catch (error) {
-        readError = error;
-      }
-    }
-    const legacy = localStorage.getItem(PENDING_LOGS_KEY);
-    if (legacy) {
-      for (const entry of JSON.parse(legacy)) {
-        if (!entry?.id) continue;
-        entries.set(entry.id, entry);
-        localStorage.setItem(pendingKey(entry.id), JSON.stringify(entry));
-      }
-      localStorage.removeItem(PENDING_LOGS_KEY);
-    }
-    return { entries, error: readError };
-  } catch (error) {
-    return { entries, error };
-  }
-}
-
-function canSyncEntryForAuth(entry, auth, currentSessionId) {
-  if (!auth) return false;
-  if (auth.role === Mode.STUDENT) {
-    if (entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE || entry.data?.role === 'researcher') return false;
-    if (researchTypes.has(entry.actionType)) return entry.data?.session_id === currentSessionId;
-    return !entry.data?.sessionId || entry.data.sessionId === currentSessionId;
-  }
-  if (auth.role === Mode.RESEARCHER) {
-    return entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE ||
-      (entry.actionType === 'button_click' && entry.data.role === 'researcher' &&
-        entry.data.user_id === auth.username);
-  }
-  return false;
-}
 
 function isPermanentClientError(error) {
   return error instanceof ApiError && [400, 413].includes(error.status);
 }
 
 export function LogProvider({ children }) {
-  const [logs, setLogs] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [store] = useState(createLogStore);
+  const [loadedFor, setLoadedFor] = useState(null);
+  const [failedFor, setFailedFor] = useState(null);
+  const retryLoad = useCallback(() => setFailedFor(null), []);
   const initialQueueRef = useRef(null);
   if (!initialQueueRef.current) initialQueueRef.current = readStoredPendingLogs();
-  const logsRef = useRef(logs);
   const authRef = useRef(null);
   const sessionIdRef = useRef(null);
   const pendingLogs = useRef(initialQueueRef.current.entries);
@@ -124,13 +72,7 @@ export function LogProvider({ children }) {
     }
   }, [show]);
 
-  const commitEntryToState = useCallback((entry) => {
-    const current = logsRef.current;
-    logsRef.current = !current.length || entry.timestamp > current[current.length - 1].timestamp
-      ? [...current, entry]
-      : mergeLogs(current, [entry]);
-    setLogs(logsRef.current);
-  }, []);
+  const { append: commitEntryToState, getLogs } = store;
 
   const scheduleRetry = useCallback((flushFn) => {
     if (retryTimerRef.current) return;
@@ -208,37 +150,32 @@ export function LogProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    if (isSessionLoading) return () => { active = false; };
+    if (isSessionLoading || (auth && failedFor === auth)) return;
     if (!auth) {
-      logsRef.current = [];
-      setLogs([]);
-      setIsLoading(false);
+      store.replace();
+      setLoadedFor(null);
       return () => { active = false; };
     }
 
-    setIsLoading(true);
+
     apiRequest('/logs')
       .then(({ logs: remoteLogs }) => {
         if (!active) return;
         const localUnconfirmed = [...pendingLogs.current.values()].filter((entry) =>
           canSyncEntryForAuth(entry, auth, session.sessionId),
         );
-        const recent = logsRef.current.filter(entry =>
+        const recent = getLogs().filter(entry =>
           canSyncEntryForAuth(entry, auth, session.sessionId));
-        logsRef.current = mergeLogs(recent, remoteLogs, localUnconfirmed);
-        setLogs(logsRef.current);
+        store.replace(recent, remoteLogs, localUnconfirmed);
+        setLoadedFor(auth);
         flushPendingLogs();
       })
       .catch((error) => {
         if (!active) return;
-        show(`לא ניתן לטעון את הלוגים מהשרת: ${error.message}`, '⚠️', 6000);
-        if (!isPermanentClientError(error)) scheduleRetry(flushPendingLogs);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
+        setFailedFor(auth);
       });
     return () => { active = false; };
-  }, [auth, session.sessionId, isSessionLoading, show, flushPendingLogs, scheduleRetry]);
+  }, [auth, session.sessionId, isSessionLoading, show, flushPendingLogs, store, getLogs, failedFor]);
 
   const buildEntry = useCallback((actionType, data = {}, skill = null, eventId = null, timestamp = Date.now()) => ({
     id: eventId || generateLogId(),
@@ -257,8 +194,7 @@ export function LogProvider({ children }) {
   ) => {
     const entry = buildEntry(actionType, data, skill, eventId);
     if (!canSyncEntryForAuth(entry, authRef.current, sessionIdRef.current)) {
-      commitEntryToState(entry);
-      return entry;
+      throw new Error('אין הרשאה לשמור את האירוע במפגש הנוכחי.');
     }
 
     if (authRef.current.role === Mode.STUDENT) await flushPendingLogs({ required: true });
@@ -283,17 +219,17 @@ export function LogProvider({ children }) {
     return entry;
   }, [buildEntry, commitEntryToState, flushPendingLogs, updatePending, scheduleRetry, sendEntry, show]);
 
-  const getLogs = useCallback(() => logsRef.current, []);
-
   const clearLogs = useCallback(() => {
     pendingLogs.current.forEach(entry => updatePending(entry, false));
-    logsRef.current = [];
-    setLogs([]);
-  }, [updatePending]);
+    store.replace();
+  }, [updatePending, store]);
+
+  const loadFailed = Boolean(auth && auth === failedFor);
+  const isLoading = isSessionLoading || (auth !== loadedFor && !loadFailed);
 
   const value = useMemo(
     () => ({
-      logs,
+      store, loadFailed, retryLoad,
       isLoading,
       addLog,
       addLogAndSync,
@@ -301,14 +237,30 @@ export function LogProvider({ children }) {
       getLogs,
       clearLogs,
     }),
-    [logs, isLoading, addLog, addLogAndSync, flushPendingLogs, getLogs, clearLogs],
+    [store, isLoading, loadFailed, retryLoad, addLog, addLogAndSync, flushPendingLogs, getLogs, clearLogs],
   );
 
   return <LogContext.Provider value={value}>{children}</LogContext.Provider>;
 }
 
-export function useLogContext() {
+export function useLogActions() {
   const ctx = useContext(LogContext);
-  if (!ctx) throw new Error('useLogContext must be used within LogProvider');
+  if (!ctx) throw new Error('useLogActions must be used within LogProvider');
   return ctx;
+}
+
+export function usePhaseLogs() {
+  const { store } = useLogActions();
+  return useSyncExternalStore(store.subscribe, store.getPhaseLogs);
+}
+
+export function useResearchLogs() {
+  const { store } = useLogActions();
+  return useSyncExternalStore(store.subscribe, store.getResearchLogs);
+}
+
+export function useLogContext() {
+  const actions = useLogActions();
+  const logs = useSyncExternalStore(actions.store.subscribe, actions.getLogs);
+  return { ...actions, logs };
 }

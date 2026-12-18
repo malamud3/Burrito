@@ -1,11 +1,11 @@
 import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import ActionButton from '../ui/ActionButton';
 
 export default function ExamReceipt({ title, submission }) {
   const { logout } = useSessionContext();
-  const { flushPendingLogs } = useLogContext();
+  const { flushPendingLogs } = useLogActions();
   const { show } = useNotification();
   async function signOut() {
     try {

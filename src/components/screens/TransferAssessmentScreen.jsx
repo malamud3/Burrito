@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSessionContext } from '../../context/SessionContext';
-import { useLogContext } from '../../context/LogContext';
+import { usePhaseLogs } from '../../context/LogContext';
 import { useNotification } from '../../context/NotificationContext';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
 import { useLogger } from '../../hooks/useLogger';
@@ -11,7 +11,7 @@ import FunctionAssessmentView from '../assessment/FunctionAssessmentView';
 
 export default function TransferAssessmentScreen() {
   const { session, updateTransferAssessment, saveSessionNow } = useSessionContext();
-  const { logs } = useLogContext();
+  const logs = usePhaseLogs();
   const { log, logAndSync } = useLogger();
   const { goToCompletion } = usePhaseNavigation();
   const { show } = useNotification();

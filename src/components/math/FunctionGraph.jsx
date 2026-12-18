@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { drawingPoint, graphScale, graphView, zoomAt, FULL_VIEW, GRAPH_WIDTH, GRAPH_HEIGHT } from '../../core/constants/graphWindow';
 import GraphAxes from './GraphAxes';
 const DEFAULT_STROKE_COLOR = 'rust';
@@ -32,7 +32,7 @@ function getStrokeColor(colorId) {
     || GRAPH_STROKE_COLORS[0].value;
 }
 
-export default function FunctionGraph({
+function FunctionGraph({
   work,
   onUpdate = () => {},
   showDrawingHint = true,
@@ -426,3 +426,5 @@ export default function FunctionGraph({
     </section>
   );
 }
+
+export default memo(FunctionGraph);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLogContext } from '../../context/LogContext';
+import { useLogActions } from '../../context/LogContext';
 import { conditions, dimensions, judgments, reviewers, REVIEW, validReview } from '../../core/processEvidence';
 import { agreement, replay, referenceStatus } from '../../services/ProcessReplay';
 import ProcessReplayView, { WorkView } from './ProcessReplayView';
@@ -18,7 +18,7 @@ function options(choices) {
 
 function ReviewDialog({ session, reviewer, condition, close, onSave }) {
   const dialog = useRef(null);
-  const { addLogAndSync } = useLogContext();
+  const { addLogAndSync } = useLogActions();
   const [position, move] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [start, setStart] = useState(null);

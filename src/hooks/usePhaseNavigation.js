@@ -5,14 +5,14 @@
 
 import { useCallback, useMemo } from 'react';
 import { usePhaseContext } from '../context/PhaseContext';
-import { useLogContext } from '../context/LogContext';
+import { useLogActions } from '../context/LogContext';
 import { useSessionContext } from '../context/SessionContext';
 import { LogActionType, Phase } from '../core/types/enums';
 
 export function usePhaseNavigation() {
   const { currentPhase, phaseHistory, navigateTo, navigateNext } =
     usePhaseContext();
-  const { addLog } = useLogContext();
+  const { addLog } = useLogActions();
   const { session, endLearning } = useSessionContext();
 
   const goTo = useCallback(

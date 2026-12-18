@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useSessionContext } from '../context/SessionContext';
-import { useLogContext } from '../context/LogContext';
+import { usePhaseLogs } from '../context/LogContext';
 import {
   getRedirect,
   hasPreAssessmentSubmission,
@@ -11,7 +11,7 @@ import { Phase } from '../core/types/enums';
 export default function PhaseRoute({ phase, Screen }) {
   const location = useLocation();
   const { session } = useSessionContext();
-  const { logs } = useLogContext();
+  const logs = usePhaseLogs();
   if (session.assessmentOnly === true && phase !== Phase.LOGIN) {
     const destination = hasPreAssessmentSubmission(logs, session.sessionId)
       ? FIRST_EXAM_ONLY_PATHS.COMPLETION

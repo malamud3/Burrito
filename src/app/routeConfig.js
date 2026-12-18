@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { Phase } from '../core/types/enums';
 import {
   FIRST_EXAM_ONLY_PATHS,
@@ -14,13 +15,14 @@ import RenatoScreen, {
 } from '../components/screens/RenatoScreen';
 import TransferAssessmentScreen from '../components/screens/TransferAssessmentScreen';
 import CompletionScreen from '../components/screens/CompletionScreen';
-import ResearcherDashboard from '../components/screens/ResearcherDashboard';
 import {
   FirstExamOnlyCompletionScreen,
   FirstExamOnlyLoginScreen,
   FirstExamOnlyScreen,
 } from '../components/screens/FirstExamOnlyScreens';
 import { PreAssessmentCompletionScreen } from '../components/screens/PreAssessmentScreen';
+
+const ResearcherDashboard = lazy(() => import('../components/screens/ResearcherDashboard'));
 
 export const APP_ROUTES = Object.freeze([
   { phase: Phase.LOGIN, path: PHASE_PATHS[Phase.LOGIN], Screen: LoginScreen },

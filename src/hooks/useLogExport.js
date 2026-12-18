@@ -3,7 +3,7 @@
 // ============================================================
 
 import { useCallback } from 'react';
-import { useLogContext } from '../context/LogContext';
+import { useLogActions } from '../context/LogContext';
 import { useSessionContext } from '../context/SessionContext';
 import {
   downloadAssessmentScoresCSV,
@@ -12,7 +12,7 @@ import {
 } from '../services/ExportService';
 
 export function useLogExport() {
-  const { getLogs } = useLogContext();
+  const { getLogs } = useLogActions();
   const { session } = useSessionContext();
 
   const exportJSON = useCallback(

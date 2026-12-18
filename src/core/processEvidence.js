@@ -1,13 +1,25 @@
+import { validCoding } from './studyCoding.js';
+
 export const REVISION = 'process_revision';
 export const REVIEW = 'process_review';
 
-export const dimensions = {
+const originalDimensions = {
   goals: 'זיהוי ויצירת תתי־מטרות',
   organization: 'ארגון תהליך הפתרון',
   dependencies: 'שימוש בתוצאות וקשרים בין חלקים',
   monitoring: 'גמישות, בדיקה ותיקון',
   integration: 'שילוב חלקי הפתרון והייצוגים',
 };
+export const dimensions = {
+  ...originalDimensions,
+  monitoring: 'בקרה, זיהוי סתירות ותיקון',
+  autonomy: 'עצמאות בבניית תתי־מטרות',
+  reuse: 'שימוש חוזר בתוצאה במספר חלקים',
+  flexibility: 'שינוי אסטרטגיה בעקבות מידע חדש',
+};
+
+export const reviewDimensions = version => version === 3 ? dimensions : originalDimensions;
+
 export const judgments = {
   unknown: 'אין די ראיות', supported: 'נתמך', partial: 'נתמך חלקית', contrary: 'ראיה סותרת',
 };
@@ -18,14 +30,17 @@ export const reviewers = {
 export const conditions = {
   score: 'א · ניקוד בלבד', product: 'ב · ניקוד ותוצר', process: 'ג · ניקוד, תוצר ותהליך',
   trace: 'רצף העבודה בלבד',
+  work: 'תוצר בלבד, בלי ציון',
 };
 
 export function validReview(data) {
   const text = value => typeof value === 'string' && value.length <= 4000;
-  const classified = Object.keys(dimensions).filter(k => data.ratings?.[k] !== 'unknown');
-  const structured = data.version === 2 && data.reviewer !== 'student';
+  if (data.version === 3 ? !validCoding(data) : data.condition === 'work') return false;
+  const keys = Object.keys(reviewDimensions(data.version));
+  const classified = keys.filter(k => data.ratings?.[k] !== 'unknown');
+  const structured = data.version >= 2 && data.reviewer !== 'student';
   if (structured && !classified.every(k => text(data.evidence?.[k]) && data.evidence[k].trim())) return false;
-  return [1, 2].includes(data.version) && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
+  return [1, 2, 3].includes(data.version) && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
     typeof data.condition === 'string' && Object.hasOwn(conditions, data.condition) && text(data.notes) &&
     (data.notes.trim().length > 0 || (structured && classified.length > 0)) &&
     text(data.alternative) && text(data.revisionId) && text(data.reviewerCode) &&
@@ -34,7 +49,7 @@ export function validReview(data) {
     data.reviewerCode.length <= 40 && data.reviewerCode.trim().length > 0 &&
     (data.reviewer === 'student'
       ? data.condition === 'trace' && data.ratings === null
-      : Object.keys(dimensions).every(key => typeof data.ratings?.[key] === 'string' && Object.hasOwn(judgments, data.ratings[key])));
+      : keys.every(key => typeof data.ratings?.[key] === 'string' && Object.hasOwn(judgments, data.ratings[key])));
 }
 
 export function hasValidNotebookSegments(segments) {
@@ -70,6 +85,7 @@ export const validDrawing = graph => strings(graph?.graphStrokes) &&
 
 export function validRevision(data) {
   const { checkpoint, patch } = data;
+  if (data.startedAt != null && (!Number.isSafeInteger(data.startedAt) || data.startedAt < 0)) return false;
   if (data.version !== 1 || typeof data.revisionId !== 'string' || !data.revisionId ||
       !(data.previousId === null || typeof data.previousId === 'string') ||
       !Number.isSafeInteger(data.index) || data.index < 1 || typeof data.kind !== 'string' ||

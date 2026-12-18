@@ -1,4 +1,5 @@
 import { REVIEW } from '../core/processEvidence';
+import { CONTEXT } from '../core/studyCoding';
 import { researchTypes } from '../core/researchEvents';
 import { LogActionType, Mode } from '../core/types/enums';
 
@@ -39,12 +40,12 @@ export function readStoredPendingLogs() {
 export function canSyncEntryForAuth(entry, auth, currentSessionId) {
   if (!auth) return false;
   if (auth.role === Mode.STUDENT) {
-    if (entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE || entry.data?.role === 'researcher') return false;
+    if ([REVIEW, CONTEXT, LogActionType.ASSESSMENT_SCORE].includes(entry.actionType) || entry.data?.role === 'researcher') return false;
     if (researchTypes.has(entry.actionType)) return entry.data?.session_id === currentSessionId;
     return !entry.data?.sessionId || entry.data.sessionId === currentSessionId;
   }
   if (auth.role === Mode.RESEARCHER) {
-    return entry.actionType === REVIEW || entry.actionType === LogActionType.ASSESSMENT_SCORE ||
+    return [REVIEW, CONTEXT, LogActionType.ASSESSMENT_SCORE].includes(entry.actionType) ||
       (entry.actionType === 'button_click' && entry.data.role === 'researcher' &&
         entry.data.user_id === auth.username);
   }

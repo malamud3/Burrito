@@ -46,8 +46,9 @@ export function useProcessRecorder(workspace, graph) {
       onBlurCapture: recorder.flush,
     },
     finish() {
-      recorder.start(initial.current);
-      return recorder.finish();
+      const product = processState(workspace, graph);
+      recorder.start(product);
+      return recorder.finish(product);
     },
   };
 }

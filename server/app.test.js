@@ -326,6 +326,26 @@ describe('server API', () => {
     expect((await submit()).status).toBe(201);
   });
 
+  test('only a researcher can record coded context and it never appears in student history', async () => {
+    const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
+    const { sessionId } = login.body;
+    await researcher.post('/api/auth/login').set(apiHeaders).send({
+      role: 'researcher', username: 'researcher', password: 'correct horse battery staple',
+    }).expect(200);
+    const post = (agent, fields) => agent.post('/api/logs').set(apiHeaders).send({
+      id: 'context', actionType: 'study_context', timestamp: 1000,
+      data: { version: 1, sessionId, fields, raterId: 'other', extra: 'unwanted' },
+    });
+    const fields = { source: 'teacher', system: 'regular' };
+    await post(student, fields).expect(403);
+    await post(researcher, { system: 'regular' }).expect(400);
+    await post(researcher, { ...fields, name: 'unwanted' }).expect(400);
+    await post(researcher, fields).expect(201);
+    expect(repository.events.get('context').data).toEqual({ version: 1, fields, raterId: 'researcher', sessionId });
+    expect((await student.get('/api/logs?limit=10')).body.logs).toEqual([]);
+    expect((await researcher.get('/api/logs')).body.logs).toHaveLength(1);
+  });
+
   test('validates version chains at ingestion and keeps researcher reviews private', async () => {
     const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
     const { sessionId } = login.body;

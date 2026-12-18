@@ -116,7 +116,7 @@ describe.skipIf(!connectionString)('API with PostgreSQL', () => {
     const { body: { sessionId } } = await login(student, 'PAGES').expect(201);
     const repository = createRepository(pool);
     for (const [id, type] of [['a', 'edit'], ['b', 'process_review'], ['c', 'assessment_score'],
-      ['d', 'edit'], ['e', 'edit'], ['f', 'edit']]) {
+      ['c2', 'study_context'], ['d', 'edit'], ['e', 'edit'], ['f', 'edit']]) {
       await repository.appendEvent({ id, sessionId: id === 'e' ? null : sessionId, timestamp: 25, actionType: type, data: {} });
     }
     const first = await student.get('/api/logs?limit=2').expect(200);

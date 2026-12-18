@@ -1,5 +1,6 @@
 import { REVIEW, REVISION } from '../core/processEvidence';
 import { processReport } from './ProcessReplay';
+import { CONTEXT } from '../core/studyCoding';
 import { researchTypes, validResearchEvent } from '../core/researchEvents';
 import { getLatestAssessmentScores } from './AssessmentScoringService';
 
@@ -126,11 +127,11 @@ export function buildResearchReport(logs) {
   for (const entry of logs) {
     const { actionType, data, id } = entry;
     if (data?.sessionId && data.studentId && actionType !== 'assessment_score') knownSessions.add(data.sessionId);
-    if ([REVISION, REVIEW, 'pre_assessment_submit'].includes(actionType) && data?.sessionId && !seen.has(id)) {
+    if ([REVISION, REVIEW, CONTEXT, 'pre_assessment_start', 'pre_assessment_submit'].includes(actionType) && data?.sessionId && !seen.has(id)) {
       seen.add(id);
       if (!evidence.has(data.sessionId)) evidence.set(data.sessionId, []);
       evidence.get(data.sessionId).push(entry);
-      if (actionType !== REVIEW && !groups.has(data.sessionId)) groups.set(data.sessionId, []);
+      if (![REVIEW, CONTEXT].includes(actionType) && !groups.has(data.sessionId)) groups.set(data.sessionId, []);
     }
     if (!researchTypes.has(actionType) || data?.role !== 'student' || !data.session_id || seen.has(id)) continue;
     seen.add(id);
@@ -138,12 +139,12 @@ export function buildResearchReport(logs) {
     groups.get(data.session_id).push(entry);
   }
   return {
-    schema_version: 2,
+    schema_version: 3,
     untracked_sessions: [...knownSessions].filter(id => !groups.has(id)).length,
     generated_at: new Date().toISOString(),
     sessions: Array.from(groups, ([id, entries]) => {
       const session = summarize(id, entries, scores.get(id));
-      const process = processReport(evidence.get(id));
+      const process = processReport(evidence.get(id), session.events);
       if (!entries.length) {
         session.user_id = evidence.get(id).find(entry => entry.data.studentId)?.data.studentId || 'לא ידוע';
         session.issues.push({ reason: 'missing_interactions' });

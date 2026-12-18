@@ -1,4 +1,6 @@
 import ProcessReviewPanel, { ProcessSummary, AgreementSummary } from './ProcessReviewPanel';
+import ActivitySummary, { ScoreComparison } from './ActivitySummary';
+import { ContextPanel } from './StudyCodingFields';
 import { useEffect, useState } from 'react';
 import { loadLogs } from '../../services/apiClient';
 import { buildResearchReport } from '../../services/ResearchReport';
@@ -29,13 +31,14 @@ const issueLabels = {
   sequence_gap: 'אי רציפות בסדר האירועים',
 };
 
-function SessionReport({ session }) {
+function SessionReport({ session, expanded }) {
   const { boxes, buttons, issues, pre_assessment_submitted, scores } = session;
   return (
     <section>
       <h3>קוד משתתף <bdi>{session.user_id}</bdi> · {pre_assessment_submitted ? 'הבוחן המקדים הוגש' : 'טרם הוגש בוחן מקדים'}</h3>
       <small dir="ltr">{session.session_id}</small>
       <p>שהייה בתיבות {(session.duration_ms / 1000).toFixed(3)} שניות · {session.clicks} לחיצות</p>
+      <ActivitySummary process={session.process} expanded={expanded} />
       <ProcessSummary process={session.process} />
       {scores.preAssessment && <p>ציון ידני בבוחן המקדים <bdi>{scores.preAssessment.total}/{scores.preAssessment.maxScore}</bdi>
         {' · '}מחוון v{scores.preAssessment.rubricVersion}
@@ -117,6 +120,13 @@ export default function ResearchReportPanel() {
 
   const sessions = report?.sessions.filter(s => !selected || s.session_id === selected) || [];
   const total = field => sessions.reduce((sum, s) => sum + s[field], 0);
+  function appendRecord(key, record) {
+    setReport(current => ({ ...current, generated_at: new Date().toISOString(),
+      sessions: current.sessions.map(s => s.session_id !== selected ? s : {
+        ...s, process: { ...s.process, [key]: [...s.process[key], record] },
+      }),
+    }));
+  }
   const download = table => downloadResearchReport({
     schema_version: report.schema_version,
     generated_at: report.generated_at,
@@ -168,6 +178,8 @@ export default function ResearchReportPanel() {
           <p>
             נכון ל־{new Date(report.generated_at).toLocaleString('he-IL')}. הזמן כולל רק ביקורים עם כניסה ויציאה תקינות.
             זמן חופף נספר פעם אחת. שורות ״כללי״ כוללות לחיצות מחוץ לתיבות.
+            מעברים וחזרות נספרים בין עריכות תוכן בדפים ובשרטוט. הקלדות רצופות מאוגדות.
+            שינוי אינו בהכרח תיקון, ודף יכול לכלול כמה תתי־בעיות. מקף מציין נתון חסר.
           </p>
           {sessions.some(s => Object.keys(s.scores).length > 0) && (
             <p>ניקוד הנכונות הוזן ידנית. יש לבדוק את גרסת המחוון ואת הניקוד המרבי לפני השוואה.</p>
@@ -178,20 +190,21 @@ export default function ResearchReportPanel() {
             <ActionButton tone="outline" data-button-id="report.boxes" onClick={() => download('boxes')}>סיכום תיבות CSV</ActionButton>
             <ActionButton tone="outline" data-button-id="report.buttons" disabled={!total('clicks')} onClick={() => download('buttons')}>סיכום לחיצות CSV</ActionButton>
             <ActionButton tone="outline" data-button-id="report.coded" onClick={() => download('coded')}>הערכות מקודדות CSV</ActionButton>
+            <ActionButton tone="outline" data-button-id="report.steps" disabled={!sessions.some(s => s.process.activity.steps.length)}
+              onClick={() => download('steps')}>רצף עריכות מקודד CSV</ActionButton>
             <ActionButton tone="outline" data-button-id="report.events" onClick={() => download('events')}>כל האירועים CSV</ActionButton>
           </div>
-          <small>קובץ JSON מלא עשוי לכלול גם טקסט שנמחק והערות. בקובץ ההערכות המקודדות המקרים ממוספרים מחדש בכל ייצוא.</small>
+          <small>קובץ JSON מלא עשוי לכלול גם טקסט שנמחק והערות. להצלבה בין שני הקבצים המקודדים הורידו אותם מאותה בחירה ולפני רענון.</small>
           {selected && sessions.length === 1
-            ? <ProcessReviewPanel key={selected} session={sessions[0]} onSave={review => {
-                setReport(current => ({ ...current, generated_at: new Date().toISOString(),
-                  sessions: current.sessions.map(s => s.session_id !== selected ? s : {
-                    ...s, process: { ...s.process, reviews: [...s.process.reviews, review] },
-                  }),
-                }));
-              }} />
+            ? <div key={selected}>
+                <ProcessReviewPanel session={sessions[0]} onSave={review => appendRecord('reviews', review)} />
+                {sessions[0].process.submission &&
+                  <ContextPanel session={sessions[0]} onSave={context => appendRecord('contexts', context)} />}
+              </div>
             : <p>בחרו מפגש יחיד כדי לשחזר את העבודה ולתעד הערכה.</p>}
           <AgreementSummary sessions={sessions} />
-          {sessions.map(s => <SessionReport key={s.session_id} session={s} />)}
+          <ScoreComparison sessions={sessions} />
+          {sessions.map(s => <SessionReport key={s.session_id} session={s} expanded={!!selected} />)}
         </>
       )}
     </div>

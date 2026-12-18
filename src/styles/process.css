@@ -49,3 +49,31 @@ table.evidence-grid td { border: 1px solid #b5c5ba; padding: 5px; text-align: ce
 .evidence-focus { background: #fdf0be; }
 @media print { .process-panel { display: none; } }
 
+
+.activity-summary { margin-block: 14px; }
+.activity-summary dl {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px;
+  border: 1px solid #d6e5e1; border-radius: 12px; overflow: hidden; background: #d6e5e1;
+  margin: 0 0 8px;
+}
+.activity-summary dl > div { background: #f5faf8; padding: 10px 12px; }
+.activity-summary dt { font-size: .82rem; color: #395d54; }
+.activity-summary dd { margin: 4px 0 0; font-size: 1.16rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.activity-summary details, .study-context, .score-comparison h4 { margin-block-start: 12px; }
+.edit-history .research-scroll { max-height: 320px; }
+.edit-history thead { position: sticky; top: 0; }
+.study-context fieldset {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 0; border: 0;
+  margin: 12px 0;
+}
+.study-context select { width: 100%; }
+.study-coding { display: grid; gap: 12px; background: #f0f7f4; border-radius: 8px; padding: 12px; }
+.review-fields input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: #226345; }
+.review-fields label:has(input[type="checkbox"]) { cursor: pointer; font-weight: 600; }
+.study-coding small { line-height: 1.55; }
+.score-comparison td:last-child:empty::after { content: '—'; }
+@media print {
+  .study-context, .edit-history { display: none; }
+  .activity-summary dl { break-inside: avoid; }
+}
+

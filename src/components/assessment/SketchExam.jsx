@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSessionContext } from '../../context/SessionContext';
 import { useLogActions } from '../../context/LogContext';
@@ -25,7 +25,8 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
   const submissionId = useRef(null);
   const initialized = useRef(false);
 
-  useEffect(() => {
+  // Commit the initial drawing mode before the first editable frame is visible.
+  useLayoutEffect(() => {
     if (initialized.current || !session.isActive || session.preAssessmentSubmittedAt) return;
     initialized.current = true;
     const started = store.getPhaseLogs().some(entry =>

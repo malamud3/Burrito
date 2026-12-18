@@ -1,7 +1,8 @@
 import { REVIEW } from '../src/core/processEvidence.js';
+import { CONTEXT } from '../src/core/studyCoding.js';
 import { HttpError } from './httpError.js';
 
-const privateEvents = [REVIEW, 'assessment_score'];
+const privateEvents = [REVIEW, CONTEXT, 'assessment_score'];
 
 function readCursor(cursor) {
   if (cursor === undefined) return null;

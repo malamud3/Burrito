@@ -1,4 +1,6 @@
-import { REVIEW, REVISION, validRevision, validReview, dimensions } from '../core/processEvidence';
+import { REVIEW, REVISION, validRevision, validReview, reviewDimensions } from '../core/processEvidence';
+import { CONTEXT, validContext } from '../core/studyCoding';
+import { processMeasures } from './ProcessMeasures';
 
 const arrays = ['graphStrokes', 'graphStrokeColors', 'graphStrokeStyles'];
 const sameState = (a, b) => a === b || (a != null && b != null &&
@@ -76,24 +78,33 @@ export function referenceStatus(review, frames, issues) {
   return 'complete';
 }
 
-export function processReport(entries = []) {
+export function processReport(entries = [], events = []) {
   const revisions = [];
   const reviews = [];
   const issues = [];
   let submission = null;
+  let start = null;
+  let task = null;
+  const contexts = [];
   let submittedAt = Infinity;
   for (const { actionType, data, id, timestamp, serverReceivedAt } of entries) {
     const date = new Date(timestamp);
     if (!Number.isFinite(date.getTime())) continue;
     const record = { ...data, eventId: id, timestamp: date.toISOString(), serverReceivedAt: serverReceivedAt ?? null };
-    if (actionType === REVISION) {
-      if (validRevision(data)) revisions.push(record);
+    if (actionType === CONTEXT) {
+      if (validContext(data)) contexts.push(record);
+      else issues.push({ reason: 'invalid_context', event_id: id });
+    } else if (actionType === 'pre_assessment_start') {
+      start = start == null ? timestamp : Math.min(start, timestamp);
+    } else if (actionType === REVISION) {
+      if (validRevision(data) && !(data.startedAt > timestamp)) revisions.push(record);
       else issues.push({ reason: 'invalid_revision', event_id: id });
     } else if (actionType === REVIEW) {
       if (validReview(data)) reviews.push(record);
       else issues.push({ reason: 'invalid_review', event_id: id });
     } else if (actionType === 'pre_assessment_submit' && timestamp < submittedAt) {
       submittedAt = timestamp;
+      task = { expression: data.functionExpression ?? null, variant: data.activityVariant ?? 'pre-assessment' };
       const { workspace, graph, revisionId, assessment } = data;
       const boxes = workspace?.boxes || (assessment?.draft ? [{ text: assessment.draft, label: 'טיוטה' }] : []);
       submission = { boxes: Array.isArray(boxes) ? boxes : [], graph, selectedBoxId: workspace?.selectedBoxId, revisionId };
@@ -101,6 +112,7 @@ export function processReport(entries = []) {
     }
   }
   reviews.sort((a,b) => a.timestamp.localeCompare(b.timestamp));
+  contexts.sort((a,b) => a.timestamp.localeCompare(b.timestamp));
   revisions.sort((a,b) => a.index - b.index);
   const result = replay(revisions);
   issues.push(...result.issues);
@@ -118,17 +130,21 @@ export function processReport(entries = []) {
     if (!matches) issues.push({ reason: 'submission_mismatch', event_id: revisionId });
     else if (frame !== result.frames.at(-1)) issues.push({ reason: 'after_submission', event_id: revisionId });
   }
-  return { revisions, reviews, issues, submission, matches, recovered: result.frames.length };
+  const activity = processMeasures({ frames: result.frames, events, issues, start,
+    end: submission ? submittedAt : null, submission });
+  return { revisions, reviews, issues, submission, matches, recovered: result.frames.length, activity, task, contexts };
 }
 
 // Compare only the first independent ratings for a given case and evidence condition.
-export function agreement(sessions, condition) {
+export function agreement(sessions, condition, version = 3) {
   const candidates = sessions.map(({ process }) => {
-    const first = role => process.reviews.find(r => r.condition === condition && r.reviewer === role);
+    const first = role => process.reviews.find(r => r.condition === condition && r.reviewer === role
+      && (r.version ?? 3) === version);
     return [first('coder1'), first('coder2')];
   }).filter(([a,b]) => a && b && a.reviewerCode.trim() !== b.reviewerCode.trim());
-  const pairs = candidates.filter(pair => pair.every(r => !['partial','missing'].includes(r.referenceStatus)));
-  return Object.keys(dimensions).map(key => {
+  return Object.keys(reviewDimensions(version)).map(key => {
+    const pairs = candidates.filter(pair => pair.every(r =>
+      !['partial','missing'].includes(r.referenceStatus) && r.ratings?.[key] != null));
     const known = pairs.filter(pair => pair.every(review => review.ratings[key] !== 'unknown'));
     const bothUnknown = pairs.filter(pair => pair.every(r => r.ratings[key] === 'unknown')).length;
     return { key, pairs: pairs.length, known: known.length,

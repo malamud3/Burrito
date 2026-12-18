@@ -101,6 +101,8 @@ export function createRecorder({ sessionId, screen, getLogs, addLog }) {
   function change(next, event, source) {
     const update = { ...event, source, time: Date.now() };
     if (!update.batch || !pending || ['kind','boxId','segmentId','part','source'].some(k => pending[k] !== update[k])) flush();
+    // Retain the time of the first change in a typing batch, without storing keystrokes.
+    if (update.batch) update.startedAt = Math.min(pending?.startedAt ?? update.time, update.time);
     current = next;
     pending = update;
     if (update.batch) {
@@ -128,8 +130,11 @@ export function createRecorder({ sessionId, screen, getLogs, addLog }) {
       }
       change({ ...current, graph }, { kind, boxId: 'graph' }, 'graph');
     },
-    finish() {
+    finish(product = current) {
       flush();
+      // The checkpoint must describe the submitted product. Replay still flags
+      // unexplained changes between the last edit and this checkpoint.
+      current = product;
       save({ kind: 'submit', source: 'system' }, true);
       return previousId;
     },

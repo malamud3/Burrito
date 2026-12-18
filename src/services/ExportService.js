@@ -1,4 +1,6 @@
-import { dimensions } from '../core/processEvidence';
+import { dimensions, reviewDimensions } from '../core/processEvidence';
+import { background, links, connectionCounts } from '../core/studyCoding';
+import { correctionDuration } from './ProcessMeasures';
 // ============================================================
 // src/services/ExportService.js
 // Single Responsibility: turning session data into downloadable files.
@@ -195,10 +197,15 @@ function researchCSV(rows) {
 export function researchToCSV(report, table) {
   const codes = new Map();
   return researchCSV(report.sessions.flatMap((session, i) => {
+    if (table === 'steps') return session.process.activity.steps.map(step => ({ case_number: i + 1, ...step }));
     if (table === 'coded') {
       const { process, scores } = session;
+      const a = process.activity;
+      const context = process.contexts.at(-1)?.fields;
       const reviews = process.reviews.length ? process.reviews : [null];
       return reviews.map((review, index) => {
+        const coding = review?.version === 3 ? review : null;
+        const counts = connectionCounts(coding);
         if (review && !codes.has(review.reviewerCode)) codes.set(review.reviewerCode, codes.size + 1);
         return {
           case_number: i + 1, review_number: review ? index + 1 : null,
@@ -215,7 +222,18 @@ export function researchToCSV(report, table) {
           review_version: review?.version, reference_status: review?.referenceStatus,
           start_revision: process.revisions.find(r => r.revisionId === review?.startRevisionId)?.index,
           end_revision: process.revisions.find(r => r.revisionId === review?.revisionId)?.index,
-          ...Object.fromEntries(Object.keys(dimensions).map(key => [key, review?.ratings?.[key]])),
+          ...Object.fromEntries(Object.keys(dimensions).map(key => [key,
+            Object.hasOwn(reviewDimensions(review?.version), key) ? review?.ratings?.[key] : null])),
+          first_action_ms: a.first_action_ms, first_edit_ms: a.first_edit_ms, elapsed_ms: a.elapsed_ms,
+          first_component: a.first_component, edits: a.edits, pages_created: a.pages_created,
+          transitions: a.transitions, returns: a.returns, interrupted: a.interrupted,
+          gap_threshold_ms: a.gap_threshold_ms, gaps: a.gaps.length,
+          longest_gap_ms: a.gaps.reduce((n, gap) => Math.max(n, gap.duration_ms), 0) || null,
+          account: coding?.account, correction_scope: coding?.correction?.scope,
+          correction_source: coding?.correction?.source, correction_interval_ms: correctionDuration(process, coding),
+          links_used: counts?.used, links_assessed: counts?.assessed, links_unknown: counts?.unknown,
+          ...Object.fromEntries(Object.keys(links).map(key => ['link_' + key, coding?.connections?.states[key]])),
+          ...Object.fromEntries(Object.keys(background).map(key => ['context_' + key, context?.[key]])),
         };
       });
     }

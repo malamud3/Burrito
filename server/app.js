@@ -1,5 +1,6 @@
 import { readLogPage } from './logPages.js';
 import { HttpError } from './httpError.js';
+import { CONTEXT, validContext } from '../src/core/studyCoding.js';
 import { isSubmission, saveDraft, submitAssessment } from './sessionWrites.js';
 import { REVIEW, REVISION, validRevision, validReview } from '../src/core/processEvidence.js';
 import crypto from 'node:crypto';
@@ -266,7 +267,7 @@ export function createApp({ repository, sessionStore, config }) {
   api.post('/logs', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     let event = parseEvent(req.body);
-    if (event.actionType === REVISION && !validRevision(event.data)) {
+    if (event.actionType === REVISION && (!validRevision(event.data) || event.data.startedAt > event.timestamp)) {
       throw new HttpError(400, 'גרסת פתרון לא תקינה.');
     }
     if (researchTypes.has(event.actionType)) {
@@ -286,7 +287,7 @@ export function createApp({ repository, sessionStore, config }) {
       event.isoTime = event.data.timestamp;
     }
     if (auth.role === 'student') {
-      if (event.actionType === 'assessment_score' || event.actionType === REVIEW) {
+      if (['assessment_score', REVIEW, CONTEXT].includes(event.actionType)) {
         throw new HttpError(403, 'רק חוקר/ת יכול/ה לשמור הערכה.');
       }
       if (event.sessionId && event.sessionId !== auth.sessionId) {
@@ -305,7 +306,12 @@ export function createApp({ repository, sessionStore, config }) {
       if (event.actionType === REVIEW && !validReview(event.data)) {
         throw new HttpError(400, 'הערכת תהליך לא תקינה.');
       }
-      if (event.actionType !== 'assessment_score' && event.actionType !== REVIEW) {
+      if (event.actionType === CONTEXT) {
+        if (!validContext(event.data)) throw new HttpError(400, 'נתוני רקע לא תקינים.');
+        const { version, fields } = event.data;
+        event.data = { version, fields, sessionId: event.sessionId };
+      }
+      if (!['assessment_score', REVIEW, CONTEXT].includes(event.actionType)) {
         throw new HttpError(403, 'סוג האירוע אינו מורשה לחוקר.');
       }
       if (!event.sessionId) throw new HttpError(400, 'אירוע ניקוד חייב לכלול מזהה סשן.');

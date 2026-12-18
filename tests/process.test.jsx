@@ -62,6 +62,7 @@ test('screen input, undo, redo, table geometry and deletion remain inspectable',
       .find(b => (b.dataset.buttonLabel || b.textContent) === label));
   }
   click('הוספת דף טבלה');
+  expect(screen.queryByLabelText('הוספת דף טבלה')).toBeNull();
   const cell = screen.getByLabelText('שורה 1 עמודה 1');
   change(cell, 'x^2');
   expect(cell).toHaveValue('x²');
@@ -80,6 +81,7 @@ test('screen input, undo, redo, table geometry and deletion remain inspectable',
   click(/פתיחת/);
   click(/^מחיקת /);
   click('מחיקה');
+  expect(screen.getByLabelText('הוספת דף טבלה')).toBeEnabled();
   const frames = await submit();
   const table = frames.find(f => f.revision.kind === 'collapse').boxes[1];
   expect(table.tableColumns).toBe(4);
@@ -99,10 +101,32 @@ test('a table survives saving, normalization and remounting without duplicate dr
   app.unmount();
   render(<App />);
   expect(await screen.findByLabelText('שורה 2 עמודה 3')).toHaveValue('z');
+  expect(screen.queryByLabelText('הוספת דף טבלה')).toBeNull();
   change(screen.getByLabelText('שורה 2 עמודה 3'), 'z=1');
   const frames = await submit();
   expect(frames.at(-1).boxes).toHaveLength(2);
   expect(frames.map(f => f.revision.kind)).toContain('resume');
+});
+
+test('zoom is a graph action in the same visit and the recorded view survives submission', async () => {
+  const { draft } = await student();
+  change(draft, 'x');
+  const board = screen.getByRole('img', { name: /לוח שרטוט/ });
+  fireEvent.wheel(board, { deltaY: -100, clientX: 200, clientY: 100 });
+  click('הגדלת תצוגה');
+  click('הקטנת תצוגה');
+  click('איפוס תצוגה');
+  click('הגדלת תצוגה');
+  const frames = await submit();
+  const views = frames.filter(f => f.revision.kind === 'graph_zoom').map(f => f.graph.graphView);
+  expect(views[0]).toEqual({ zoom: 1.25, left: 40, top: 20 });
+  expect(views.map(v => v.zoom)).toEqual([1.25, 1.5, 1.25, 1, 1.25]);
+  expect(frames.at(-1).graph.graphView).toEqual(views.at(-1));
+  expect(session().process.submission.graph.graphStrokes).toEqual([]);
+  const graphEvents = session().events.filter(e => e.box_type === 'graph');
+  expect(graphEvents.filter(e => e.event_type === 'box_enter')).toHaveLength(1);
+  expect(graphEvents.filter(e => e.event_type === 'button_click').map(e => e.metadata.new_value))
+    .toEqual([1.5, 1.25, 1, 1.25]);
 });
 
 test('new axes include all branches and old coordinates are preserved', () => {

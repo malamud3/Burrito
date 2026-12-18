@@ -261,6 +261,18 @@ export function createApp({ repository, sessionStore, config }) {
     return res.json({ session: result.state });
   }));
 
+  async function checkTableLimit(sessionId, workspace) {
+    const tables = boxes => Array.isArray(boxes) ? boxes.filter(box => box?.tableColumns) : [];
+    const incoming = tables(workspace?.boxes);
+    if (incoming.length <= 1) return;
+    // Older notebooks may contain multiple tables. Only let those originals survive.
+    const saved = await repository.getParticipantSession(sessionId);
+    const existing = new Set(tables(saved?.state?.renatoWork?.workspace?.boxes).map(box => box.id));
+    if (incoming.some(box => !box.id || !existing.delete(box.id))) {
+      throw new HttpError(400, 'אפשר להוסיף טבלה אחת בלבד למחברת.');
+    }
+  }
+
   api.put('/session', requireAuth, asyncRoute(async (req, res) => {
     const auth = req.session.auth;
     if (auth.role !== 'student') {
@@ -280,6 +292,7 @@ export function createApp({ repository, sessionStore, config }) {
       assessmentOnly: auth.assessmentOnly,
       isActive: true,
     };
+    await checkTableLimit(auth.sessionId, state.renatoWork?.workspace);
     const saved = await repository.saveParticipantSession(auth.sessionId, state);
     if (!saved) throw new HttpError(404, 'הסשן לא נמצא.');
     return res.status(204).end();
@@ -327,6 +340,9 @@ export function createApp({ repository, sessionStore, config }) {
       }
       if (event.sessionId && event.sessionId !== auth.sessionId) {
         throw new HttpError(403, 'לא ניתן לכתוב אירוע לסשן אחר.');
+      }
+      if (event.actionType === 'pre_assessment_submit') {
+        await checkTableLimit(auth.sessionId, event.data.workspace);
       }
       event = {
         ...event,

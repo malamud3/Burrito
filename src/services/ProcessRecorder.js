@@ -122,7 +122,10 @@ export function createRecorder({ sessionId, screen, getLogs, addLog }) {
       const graph = { ...current.graph, ...patch };
       const count = graph.graphStrokes.length;
       const old = current.graph.graphStrokes.length;
-      const kind = count > old ? 'stroke' : count < old ? 'remove_stroke' : 'graph_setting';
+      let kind = count > old ? 'stroke' : count < old ? 'remove_stroke' : 'graph_setting';
+      if (patch.graphView) {
+        kind = patch.graphView.zoom === (current.graph.graphView?.zoom ?? 1) ? 'graph_pan' : 'graph_zoom';
+      }
       change({ ...current, graph }, { kind, boxId: 'graph' }, 'graph');
     },
     finish() {

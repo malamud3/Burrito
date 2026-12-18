@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-
-import { graphScale, GRAPH_WIDTH, GRAPH_HEIGHT } from '../../core/constants/graphWindow';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { drawingPoint, graphScale, graphView, zoomAt, FULL_VIEW, GRAPH_WIDTH, GRAPH_HEIGHT } from '../../core/constants/graphWindow';
+import GraphAxes from './GraphAxes';
 const DEFAULT_STROKE_COLOR = 'rust';
 const GRAPH_STROKE_COLORS = [
   { id: 'rust', label: 'חום', value: '#b35d3d' },
@@ -37,13 +37,14 @@ export default function FunctionGraph({
   onUpdate = () => {},
   showDrawingHint = true,
   readOnly = false,
+  replayView = false,
 }) {
-  const { x, y, dx, dy, gridHeight, wide, xTicks, yTicks, fromPoint } = graphScale(work.viewport);
-  const originX = x(0);
-  const originY = y(0);
-  const uid = useId();
-  const smallGridId = `${uid}-small-grid`;
-  const majorGridId = `${uid}-major-grid`;
+  const [preview, setPreview] = useState(null);
+  const view = preview || (readOnly && !replayView ? FULL_VIEW : graphView(work.graphView));
+  const scale = graphScale(work.viewport, view);
+  const { wide, fromPoint } = scale;
+  const pan = useRef(null);
+  const wheel = useRef({ delta: 0, time: 0 });
   const [draftStroke, setDraftStroke] = useState('');
   const [cursorCoords, setCursorCoords] = useState(null);
   const [isConfirmingClear, setIsConfirmingClear] = useState(false);
@@ -75,34 +76,104 @@ export default function FunctionGraph({
     };
   };
 
+  const setView = next => {
+    if (isDrawing.current || pan.current || readOnly || next === view) return;
+    setCursorCoords(null);
+    onUpdate({ graphView: next });
+  };
+
+  useLayoutEffect(() => {
+    if (readOnly) return;
+    const board = boardRef.current;
+    const onWheel = event => {
+      if (!event.deltaY || event.ctrlKey || event.metaKey) return;
+      if (view.zoom === 1 && event.deltaY > 0 && !isDrawing.current) return;
+      event.preventDefault();
+      if (isDrawing.current || pan.current) return;
+      const movement = wheel.current;
+      if (event.timeStamp - movement.time > 180 || event.deltaY * movement.delta < 0) movement.delta = 0;
+      movement.time = event.timeStamp;
+      movement.delta += event.deltaY;
+      if (event.deltaMode === 0 && Math.abs(movement.delta) < 32) return;
+      const anchor = getGraphPoint(event);
+      const next = zoomAt(view, -Math.sign(movement.delta), anchor);
+      movement.delta = 0;
+      if (next === view) return;
+      board.focus({ preventScroll: true });
+      setView(next);
+      if (work.drawMode) setCursorCoords(graphScale(work.viewport, next).fromPoint(anchor.x, anchor.y));
+    };
+    board.addEventListener('wheel', onWheel, { passive: false });
+    return () => board.removeEventListener('wheel', onWheel);
+  }, [readOnly, work.graphView, work.drawMode, work.viewport, onUpdate]);
+
   const startDrawing = (event) => {
+    if (pan.current || isDrawing.current) return;
+    if (view.zoom > 1 && (event.button === 1 || (event.button === 0 && (event.shiftKey || !work.drawMode)))) {
+      event.preventDefault();
+      event.currentTarget.focus({ preventScroll: true });
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      pan.current = { point: getGraphPoint(event), view, pointerId: event.pointerId };
+      setCursorCoords(null);
+      return;
+    }
     if (readOnly || !work.drawMode || (event.button !== undefined && event.button !== 0)) return;
-    const point = getGraphPoint(event);
+    const screen = getGraphPoint(event);
+    const point = drawingPoint(view, screen);
     isDrawing.current = true;
     pointsRef.current = [point];
     setDraftStroke(`M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
-    setCursorCoords(fromPoint(point.x, point.y));
+    setCursorCoords(fromPoint(screen.x, screen.y));
     if (event.currentTarget.setPointerCapture && Number.isInteger(event.pointerId)) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
   };
 
+  const pannedView = (event) => {
+    const { point, view: original } = pan.current;
+    const current = getGraphPoint(event);
+    return graphView({
+      zoom: original.zoom,
+      left: original.left + (point.x - current.x) / original.zoom,
+      top: original.top + (point.y - current.y) / original.zoom,
+    });
+  };
+
   const continueDrawing = (event) => {
-    const point = getGraphPoint(event);
+    if (pan.current) {
+      if (event.pointerId === pan.current.pointerId) setPreview(pannedView(event));
+      return;
+    }
+    const screen = getGraphPoint(event);
     if (work.drawMode && !readOnly) {
-      setCursorCoords(fromPoint(point.x, point.y));
+      setCursorCoords(fromPoint(screen.x, screen.y));
     }
     if (!isDrawing.current) return;
 
+    const point = drawingPoint(view, screen);
     const previousPoint = pointsRef.current[pointsRef.current.length - 1];
-    if (Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) < 2.5) return;
+    if (Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) < 2.5 / view.zoom) return;
     pointsRef.current.push(point);
     setDraftStroke(buildSmoothSvgPath(pointsRef.current));
   };
 
-  const finishDrawing = () => {
+  const finishDrawing = (event) => {
+    if (pan.current) {
+      if (event.pointerId !== pan.current.pointerId) return;
+      const { view: original } = pan.current;
+      const next = event.type === 'pointercancel' ? original : pannedView(event);
+      pan.current = null;
+      setPreview(null);
+      if (next.left !== original.left || next.top !== original.top) setView(next);
+      return;
+    }
     if (!isDrawing.current) return;
     isDrawing.current = false;
+    if (event.type === 'pointerup' && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      const end = drawingPoint(view, getGraphPoint(event));
+      const last = pointsRef.current.at(-1);
+      if (Math.hypot(end.x - last.x, end.y - last.y) * view.zoom >= 1) pointsRef.current.push(end);
+    }
     const completedStroke = buildSmoothSvgPath(pointsRef.current);
     pointsRef.current = [];
     setDraftStroke('');
@@ -160,6 +231,9 @@ export default function FunctionGraph({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [graphStrokes.length, readOnly, undoLastStroke, work.drawMode]);
 
+  const zoomIn = zoomAt(view, 1);
+  const zoomOut = zoomAt(view, -1);
+  const moveMode = view.zoom > 1 && !work.drawMode;
   return (
     <section
       className="renato-panel renato-graph-panel"
@@ -172,7 +246,7 @@ export default function FunctionGraph({
         <div className="renato-panel-heading">
           <div>
             <h2>שרטוט הפונקציה</h2>
-            <p>{work.drawMode ? 'גררו על הלוח כדי לצייר.' : 'כדי להמשיך, הפעילו שרטוט ביד חופשית.'}</p>
+            <p>{moveMode ? 'גררו כדי להזיז את התצוגה.' : work.drawMode ? 'גררו על הלוח כדי לצייר.' : 'כדי להמשיך, הפעילו שרטוט ביד חופשית.'}</p>
           </div>
           <div className="renato-graph-controls">
             <button
@@ -278,14 +352,18 @@ export default function FunctionGraph({
       </div>}
 
       <div className="renato-board-stage">
-        {!readOnly && work.drawMode && cursorCoords && (
-          <span className="renato-cursor-coords" dir="ltr" aria-hidden="true">
-            ({cursorCoords.x.toFixed(wide ? 2 : 1)}, {cursorCoords.y.toFixed(1)})
-          </span>
-        )}
         <svg
           ref={boardRef}
-          className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}`}
+          className={`renato-drawing-board${work.grid ? ' is-gridded' : ''}${work.drawMode && !readOnly ? ' is-drawing' : ''}${moveMode && !readOnly ? ' can-pan' : ''}${preview ? ' is-panning' : ''}`}
+          style={{ '--graph-zoom': view.zoom }}
+          tabIndex={readOnly ? undefined : 0}
+          onKeyDown={readOnly ? undefined : event => {
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if (['+', '=', '-', '0'].includes(event.key)) {
+              event.preventDefault();
+              setView(event.key === '0' ? FULL_VIEW : event.key === '-' ? zoomOut : zoomIn);
+            }
+          }}
           direction="ltr"
           viewBox={`0 0 ${GRAPH_WIDTH} ${GRAPH_HEIGHT}`}
           role="img"
@@ -298,55 +376,46 @@ export default function FunctionGraph({
           onPointerCancel={readOnly ? undefined : finishDrawing}
           onPointerLeave={readOnly ? undefined : () => setCursorCoords(null)}
         >
-          <defs>
-            <pattern id={smallGridId} width={wide ? dx / 2 : dx / 4} height={wide ? dy : dy / 2} patternUnits="userSpaceOnUse">
-              <path d={`M ${dx} 0 H 0 V ${dy}`} className="renato-grid-line" />
-            </pattern>
-            <pattern id={majorGridId} width={dx} height={gridHeight} patternUnits="userSpaceOnUse">
-              <rect width={dx} height={gridHeight} fill={`url(#${smallGridId})`} />
-              <path d={`M ${dx} 0 H 0 V ${gridHeight}`} className="renato-grid-major-line" />
-            </pattern>
-          </defs>
-          {work.grid && <rect width={GRAPH_WIDTH} height={GRAPH_HEIGHT} fill={`url(#${majorGridId})`} />}
-          <g transform={`translate(0 ${originY})`}>
-            <line x1="15" x2="685" y1="0" y2="0" className="renato-axis" />
-            <path d="M690 0l-10 -5v10z M10 0l10 -5v10z" className="renato-axis-arrow" />
-            <text x="675" y="-11" className="renato-axis-label">x</text>
-            {xTicks.map(value => (
-              <g key={value} transform={`translate(${x(value)} 0)`}>
-                <line y1="-4" y2="4" className="renato-tick" />
-                <text y="17" className="renato-tick-label" textAnchor="middle">{value}</text>
-              </g>
+          <GraphAxes scale={scale} grid={work.grid} />
+          <g transform={`scale(${view.zoom}) translate(${-view.left} ${-view.top})`}>
+            {graphStrokes.map((stroke, index) => (
+              <path
+                key={`student-stroke-${index}`}
+                d={stroke}
+                className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
+                style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
+              />
             ))}
+            {draftStroke && (
+              <path
+                d={draftStroke}
+                className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
+                style={{ stroke: getStrokeColor(activeStrokeColor) }}
+              />
+            )}
           </g>
-          <g transform={`translate(${originX} 0)`}>
-            <line y1="12" y2="408" x1="0" x2="0" className="renato-axis" />
-            <path d="M0 7l-5 10h10z M0 413l-5 -10h10z" className="renato-axis-arrow" />
-            <text x="11" y="22" className="renato-axis-label">y</text>
-            {yTicks.map(value => (
-              <g key={value} transform={`translate(0 ${y(value)})`}>
-                <line x1="-4" x2="4" className="renato-tick" />
-                <text x="-9" y="4" className="renato-tick-label" textAnchor="end">{value}</text>
-              </g>
-            ))}
-          </g>
-          {graphStrokes.map((stroke, index) => (
-            <path
-              key={`student-stroke-${index}`}
-              d={stroke}
-              className={`renato-student-stroke${graphStrokeStyles[index] === 'dashed' ? ' is-dashed' : ''}`}
-              style={{ stroke: getStrokeColor(graphStrokeColors[index]) }}
-            />
-          ))}
-          {draftStroke && (
-            <path
-              d={draftStroke}
-              className={`renato-student-stroke is-draft${activeStrokeStyle === 'dashed' ? ' is-dashed' : ''}`}
-              style={{ stroke: getStrokeColor(activeStrokeColor) }}
-            />
-          )}
         </svg>
       </div>
+      {!readOnly && <div className="graph-navigation">
+        {work.drawMode && cursorCoords
+          ? <span dir="ltr" className="renato-cursor-coords" aria-hidden="true">
+              ({cursorCoords.x.toFixed(view.zoom >= 4 ? 3 : wide || view.zoom > 1 ? 2 : 1)}, {cursorCoords.y.toFixed(view.zoom > 1 ? 2 : 1)})
+            </span>
+          : <span>גלילה לזום{view.zoom > 1 && work.drawMode && <> · <bdi>Shift</bdi> וגרירה להזזה</>}</span>}
+        <div role="group" dir="ltr" aria-label="תצוגת השרטוט">
+          <button type="button" aria-label="הקטנת תצוגה" title="הקטנת תצוגה (−)"
+            data-button-id="graph.zoom_out" data-button-label="הקטנת תצוגה" data-next-value={zoomOut.zoom}
+            disabled={zoomOut === view} onClick={() => setView(zoomOut)}>−</button>
+          <output aria-label="גודל התצוגה">{Math.round(view.zoom * 100)}%</output>
+          <button type="button" aria-label="הגדלת תצוגה" title="הגדלת תצוגה (+)"
+            data-button-id="graph.zoom_in" data-button-label="הגדלת תצוגה" data-next-value={zoomIn.zoom}
+            disabled={zoomIn === view} onClick={() => setView(zoomIn)}>+</button>
+          <button type="button" aria-label="איפוס תצוגה" title="איפוס תצוגה (0)"
+            data-button-id="graph.zoom_reset" data-next-value="1"
+            disabled={view.zoom === 1} onClick={() => setView(FULL_VIEW)}>איפוס תצוגה</button>
+        </div>
+      </div>}
+      {readOnly && replayView && view.zoom > 1 && <small>תצוגת התלמיד · {Math.round(view.zoom * 100)}%</small>}
       {!readOnly && showDrawingHint && (
         <p className="renato-drawing-hint">
           {work.drawMode

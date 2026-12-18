@@ -1014,16 +1014,28 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 .renato-plot-steps > * { min-width: 0; }
 .renato-drawing-board { direction: ltr; cursor: default; }
 .renato-drawing-board.is-drawing { cursor: crosshair; touch-action: none; }
+.graph-navigation, .graph-navigation [role="group"] { display: flex; align-items: center; gap: 5px; }
+.graph-navigation { justify-content: space-between; margin-top: 8px; color: #466354; font-size: .82rem; }
+.graph-navigation output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.graph-navigation button {
+    min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #bdcfc4;
+    border-radius: 8px; background: #fff; color: #214e3a; font: inherit; cursor: pointer;
+}
+.graph-navigation button:not(:last-child) { font: 500 1.25rem/1 Arial, sans-serif; }
+.graph-navigation button:enabled:hover { background: #e0efe6; border-color: #7ba68b; }
+.graph-navigation button:disabled { cursor: default; opacity: .45; }
+.renato-drawing-board.can-pan { cursor: grab; touch-action: none; }
+.renato-drawing-board.is-panning { cursor: grabbing; }
 .renato-student-stroke {
     fill: none;
     stroke: #b35d3d;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 4;
+    stroke-width: calc(4px / var(--graph-zoom, 1));
     pointer-events: none;
 }
-.renato-student-stroke.is-draft { stroke-width: 5; }
-.renato-student-stroke.is-dashed { stroke-dasharray: 8 6; }
+.renato-student-stroke.is-draft { stroke-width: calc(5px / var(--graph-zoom, 1)); }
+.renato-student-stroke.is-dashed { stroke-dasharray: calc(8px / var(--graph-zoom, 1)) calc(6px / var(--graph-zoom, 1)); }
 .renato-drawing-hint { margin: 8px 2px 0; color: var(--text2); font-size: 0.78rem; }
 
 @media (max-width: 560px) {
@@ -1544,10 +1556,6 @@ label { margin-bottom: 7px; color: #494840; font-size: 0.9rem; font-weight: 600;
 }
 .renato-board-stage { position: relative; }
 .renato-cursor-coords {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    z-index: 2;
     padding: 3px 8px;
     border: 1px solid #d5d0c4;
     border-radius: 99px;

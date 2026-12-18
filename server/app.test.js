@@ -252,6 +252,25 @@ describe('server API', () => {
     expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
   });
 
+  test('one table per notebook, preserving tables in older saved work', async () => {
+    const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
+    const { sessionId } = login.body;
+    const boxes = [{ id: 'a', tableColumns: 3 }, { id: 'b', tableColumns: 2 }];
+    const state = pages => ({ sessionId, renatoWork: { workspace: { boxes: pages } } });
+    const save = pages => student.put('/api/session').set(apiHeaders).send({ session: state(pages) });
+    const submit = () => student.post('/api/logs').set(apiHeaders).send({
+      id: 'submission', timestamp: Date.now(), actionType: 'pre_assessment_submit',
+      data: { sessionId, workspace: { boxes } },
+    });
+    expect((await save(boxes.slice(0,1))).status).toBe(204);
+    expect((await save(boxes)).status).toBe(400);
+    expect((await submit()).status).toBe(400);
+    await repository.saveParticipantSession(sessionId, state(boxes));
+    expect((await save(boxes)).status).toBe(204);
+    expect((await save([boxes[0], { id: 'new', tableColumns: 3 }])).status).toBe(400);
+    expect((await submit()).status).toBe(201);
+  });
+
   test('validates version chains at ingestion and keeps researcher reviews private', async () => {
     const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
     const { sessionId } = login.body;

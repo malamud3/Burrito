@@ -311,8 +311,8 @@
     .exam-brief, .sketch-submit-bar { flex-wrap: wrap; }
 }
 
-/* Browser chrome can leave less than 700px of usable height on laptops. */
-@media (min-width: 1160px) and (max-height: 700px) {
+/* Keep the graph controls and submit button on screen on short desktop displays. */
+@media (min-width: 1160px) and (max-height: 780px) {
     .exam-header { min-height: 44px; }
     .exam-brief { padding-block: 4px; }
     .exam-brief .function-fraction { font-size: 1.32rem; }

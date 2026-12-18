@@ -9,6 +9,7 @@ const labels = {
   select: 'בחירת דף', create: 'יצירת דף', rename: 'שינוי שם', collapse: 'קיפול דף',
   expand: 'פתיחת דף', delete: 'מחיקת דף', stroke: 'הוספת קו', remove_stroke: 'הסרת קווים',
   graph_setting: 'שינוי כלי שרטוט', submit: 'מצב בעת ניסיון הגשה',
+  graph_zoom: 'שינוי קנה מידה', graph_pan: 'הזזת התצוגה',
 };
 const sources = { direct: 'הקלדה', paste: 'הדבקה', shortcut: 'קיצור מקלדת',
   screen: 'כפתור', graph: 'לוח השרטוט', pointer: 'בחירה' };
@@ -29,7 +30,7 @@ export function WorkView({ frame }) {
     <article className={active === 'graph' ? 'current-work' : ''}>
       {graph && Array.isArray(graph.graphStrokes) && (revision || graph.graphStrokes.length)
         ? <>
-            <FunctionGraph readOnly work={graph} />
+            <FunctionGraph readOnly work={graph} replayView={Boolean(revision)} />
             <button type="button" aria-pressed={large} onClick={() => setLarge(!large)}>
               {large ? 'חזרה לתצוגה משותפת' : 'הגדלת השרטוט'}
             </button>

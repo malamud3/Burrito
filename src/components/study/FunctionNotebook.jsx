@@ -1430,6 +1430,7 @@ export default function FunctionNotebook({
 }) {
   const research = useResearch();
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
+  const hasTable = boxes.some(box => box.tableColumns);
   const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(
     workspace.selectedBoxId || boxes[0]?.id || null,
@@ -1483,6 +1484,7 @@ export default function FunctionNotebook({
   };
 
   const addBox = (table = false) => {
+    if (table && hasTable) return;
     const box = {
       id: generateId('notebook-box'),
       label: getNextBoxLabel(boxes),
@@ -1566,7 +1568,7 @@ export default function FunctionNotebook({
         >
           + דף חדש
         </button>
-        {paged && <button type="button" className="btn btn-secondary" data-button-id="table.add"
+        {paged && !hasTable && <button type="button" className="btn btn-secondary" data-button-id="table.add"
           aria-label="הוספת דף טבלה" onClick={() => addBox(true)}>+ טבלה</button>}
       </header>
 

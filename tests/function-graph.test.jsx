@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import FunctionGraph from '../src/components/math/FunctionGraph';
+import { drawingPoint, EXAM_WINDOW, FULL_VIEW, graphScale, zoomAt, ZOOM_LEVELS } from '../src/core/constants/graphWindow';
 
 function GraphHarness() {
   const [work, setWork] = useState({
@@ -63,6 +64,63 @@ function drawPoints(graph, points) {
     clientY: last.y,
   });
 }
+
+test('wheel zoom keeps the anchor fixed on both scales and reset preserves original stroke coordinates', () => {
+  const anchor = { x: 175, y: 120 };
+  for (const viewport of [null, EXAM_WINDOW]) {
+    const original = graphScale(viewport).fromPoint(anchor.x, anchor.y);
+    let view = FULL_VIEW;
+    for (const zoom of ZOOM_LEVELS.slice(1)) {
+      view = zoomAt(view, 1, anchor);
+      expect(view.zoom).toBe(zoom);
+      const result = graphScale(viewport, view).fromPoint(anchor.x, anchor.y);
+      expect(result.x).toBeCloseTo(original.x);
+      expect(result.y).toBeCloseTo(original.y);
+    }
+    expect(zoomAt(view, 1)).toEqual(view);
+    expect(drawingPoint(view, anchor).x).toBeCloseTo(anchor.x);
+  }
+  render(<GraphHarness />);
+  const board = screen.getByRole('img');
+  fireEvent.click(screen.getByRole('button', { name: /שרטוט ביד חופשית/ }));
+  drawPoints(board, [anchor, { x: 255, y: 160 }]);
+  fireEvent.wheel(board, { deltaY: -100, clientX: anchor.x, clientY: anchor.y });
+  expect(screen.getByText('125%')).toBeInTheDocument();
+  drawPoints(board, [anchor, { x: 275, y: 170 }]);
+  fireEvent.click(screen.getByRole('button', { name: 'איפוס תצוגה' }));
+  const strokes = [...board.querySelectorAll('.renato-student-stroke')];
+  expect(strokes.map(s => s.getAttribute('d'))).toEqual(Array(2).fill('M 175.0 120.0 L 255.0 160.0'));
+  expect(screen.getByRole('button', { name: 'הקטנת תצוגה' })).toBeDisabled();
+});
+
+test('panning is bounded, creates no stroke and cannot interrupt a drawing', () => {
+  render(<GraphHarness />);
+  const board = screen.getByRole('img');
+  fireEvent.click(screen.getByRole('button', { name: /שרטוט ביד חופשית/ }));
+  fireEvent.keyDown(board, { key: '+' });
+  const point = { button: 0, pointerId: 1, clientX: 600, clientY: 400 };
+  firePointerEvent(board, 'pointerdown', { ...point, shiftKey: true });
+  firePointerEvent(board, 'pointermove', { ...point, clientX: 20, clientY: 20 });
+  firePointerEvent(board, 'pointerup', { ...point, clientX: 20, clientY: 20 });
+  expect(board.querySelector('.renato-student-stroke')).toBeNull();
+  firePointerEvent(board, 'pointerdown', { ...point, clientX: 0, clientY: 0 });
+  fireEvent.wheel(board, { deltaY: -100 });
+  firePointerEvent(board, 'pointerup', { ...point, clientX: 10, clientY: 10 });
+  expect(screen.getByText('125%')).toBeInTheDocument();
+  expect(board.querySelector('.renato-student-stroke')).toHaveAttribute('d', 'M 140.0 84.0 L 148.0 92.0');
+  fireEvent.keyDown(board, { key: '0' });
+  expect(screen.getByText('100%')).toBeInTheDocument();
+});
+
+test('a submitted drawing shows the entire board while replay uses the saved view', () => {
+  const work = { graphView: zoomAt(FULL_VIEW, 1), viewport: EXAM_WINDOW, graphStrokes: ['M 0 0 L 1 1'] };
+  render(<><FunctionGraph work={work} readOnly /><FunctionGraph work={work} readOnly replayView /></>);
+  const [product, replay] = screen.getAllByRole('img');
+  const transform = board => board.querySelector('.renato-student-stroke').parentNode.getAttribute('transform');
+  expect(transform(product)).toBe('scale(1) translate(0 0)');
+  expect(transform(replay)).toBe('scale(1.25) translate(-70 -42)');
+  expect(screen.queryByRole('button')).toBeNull();
+});
 
 test('draws dashed strokes and undoes strokes one at a time', () => {
   render(<GraphHarness />);

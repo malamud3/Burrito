@@ -22,8 +22,12 @@ export const conditions = {
 
 export function validReview(data) {
   const text = value => typeof value === 'string' && value.length <= 4000;
-  return data.version === 1 && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
-    typeof data.condition === 'string' && Object.hasOwn(conditions, data.condition) && text(data.notes) && data.notes.trim().length > 0 &&
+  const classified = Object.keys(dimensions).filter(k => data.ratings?.[k] !== 'unknown');
+  const structured = data.version === 2 && data.reviewer !== 'student';
+  if (structured && !classified.every(k => text(data.evidence?.[k]) && data.evidence[k].trim())) return false;
+  return [1, 2].includes(data.version) && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
+    typeof data.condition === 'string' && Object.hasOwn(conditions, data.condition) && text(data.notes) &&
+    (data.notes.trim().length > 0 || (structured && classified.length > 0)) &&
     text(data.alternative) && text(data.revisionId) && text(data.reviewerCode) &&
     (data.startRevisionId == null || (text(data.startRevisionId) && data.revisionId.length > 0)) &&
     (['trace', 'process'].includes(data.condition) === Boolean(data.revisionId)) &&

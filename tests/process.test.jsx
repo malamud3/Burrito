@@ -7,7 +7,7 @@ import { REVIEW, validRevision, dimensions } from '../src/core/processEvidence';
 import { buildResearchReport } from '../src/services/ResearchReport';
 import { researchToCSV } from '../src/services/ExportService';
 import { createRecorder, processState } from '../src/services/ProcessRecorder';
-import { replay, processReport, agreement } from '../src/services/ProcessReplay';
+import { replay, processReport, agreement, referenceStatus } from '../src/services/ProcessReplay';
 import { getLatestAssessmentScores } from '../src/services/AssessmentScoringService';
 
 const api = globalThis.__burritoTestApi;
@@ -200,12 +200,16 @@ test('manual scoring and evidence conditions never expose other ratings in the r
     expect(dialog.queryByText('private-code')).toBeNull();
     if (condition === 'score') {
       change(dialog.getByLabelText(/קוד המעריך/), 'A');
+      expect(dialog.getByLabelText(dimensions.goals)).toHaveValue('');
+      for (const label of Object.values(dimensions)) change(dialog.getByLabelText(label), 'unknown');
       change(dialog.getByLabelText(dimensions.goals), 'partial');
-      change(dialog.getByLabelText(/ראיות לכל ממד/), 'private-code');
+      expect(dialog.getByRole('button', { name: 'שמירת תיעוד' })).toBeDisabled();
+      change(dialog.getByLabelText(/בסיס לדירוג/), 'private-code');
       click('שמירת תיעוד');
       await screen.findByText('התיעוד נשמר.');
       expect(session().process.reviews[0]).toMatchObject({
-        ratings: { goals: 'partial', dependencies: 'unknown' }, displayedScore: { total: 2, maximum: 20 },
+        ratings: { goals: 'partial', dependencies: 'unknown' }, evidence: { goals: 'private-code' },
+        displayedScore: { total: 2, maximum: 20 },
       });
     } else click('סגירה');
   }
@@ -217,9 +221,30 @@ test('agreement uses the first paired ratings, excluding unknown judgments and r
   const a = review('coder1','a','partial');
   const pair = (b, ...others) => ({ process: { reviews: [a, b, ...others] } });
   const sessions = [pair(review('coder2','b','partial'),review('coder2','b','contrary')),pair(review('coder2','a','partial'))];
-  expect(agreement(sessions,'trace')[0]).toEqual({ key: 'goals', known: 1, equal: 1, pairs: 1 });
+  expect(agreement(sessions,'trace')[0]).toMatchObject({ key: 'goals', known: 1, equal: 1, pairs: 1 });
   expect(agreement(sessions,'trace')[1].known).toBe(0);
   expect(agreement(sessions,'score')[0].pairs).toBe(0);
+});
+
+test('agreement on evidence availability differs from agreement on classification', () => {
+  const pair = (a, b, referenceStatus = 'complete') => ({ process: { reviews: [a,b].map((goals,i) => ({
+    reviewer: 'coder' + (i + 1), reviewerCode: String(i), ratings: { goals }, condition: 'trace', referenceStatus,
+  })) } });
+  const sessions = [pair('partial','partial'), pair('supported','supported'), pair('partial','unknown'),
+    pair('unknown','unknown'), pair('partial','contrary','partial'), pair('partial','partial','missing')];
+  expect(agreement(sessions, 'trace')[0]).toMatchObject({
+    availabilityEqual: 3, pairs: 4, equal: 2, known: 2, oneUnknown: 1, bothUnknown: 1, excluded: 2,
+  });
+});
+
+test('an internal gap invalidates only intervals spanning that gap', () => {
+  const frames = [1, 5, 6].map(index => ({ revision: { index, revisionId: String(index), previousId: String(index - 1) } }));
+  const status = (startRevisionId, revisionId, issues = []) => referenceStatus({ startRevisionId, revisionId }, frames, issues);
+  expect(status('1','5')).toBe('partial');
+  expect(status('5','6')).toBe('complete');
+  expect(status('5','6', [{ reason: 'state_changed', index: 6 }])).toBe('partial');
+  expect(status('2','6')).toBe('missing');
+  expect(status('6','5')).toBe('missing');
 });
 
 test('an unobservable legacy graph reduces the maximum separately from a missing answer', () => {

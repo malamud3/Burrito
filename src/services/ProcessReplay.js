@@ -59,6 +59,23 @@ export function replay(revisions) {
   return { frames, issues };
 }
 
+// Check the actual links inside the cited interval. Recovery at a later checkpoint
+// does not repair an earlier gap, or invalidate a subsequent continuous interval.
+export function referenceStatus(review, frames, issues) {
+  if (!review.revisionId) return null;
+  const end = frames.findIndex(f => f.revision.revisionId === review.revisionId);
+  const start = review.startRevisionId
+    ? frames.findIndex(f => f.revision.revisionId === review.startRevisionId) : end;
+  if (start < 0 || end < start) return 'missing';
+  for (let i = start + 1; i <= end; i++) {
+    const current = frames[i].revision;
+    const previous = frames[i - 1].revision;
+    if (current.previousId !== previous.revisionId || current.index !== previous.index + 1 ||
+        issues.some(issue => issue.reason === 'state_changed' && issue.index === current.index)) return 'partial';
+  }
+  return 'complete';
+}
+
 export function processReport(entries = []) {
   const revisions = [];
   const reviews = [];
@@ -87,9 +104,9 @@ export function processReport(entries = []) {
   revisions.sort((a,b) => a.index - b.index);
   const result = replay(revisions);
   issues.push(...result.issues);
-  const ids = new Set(result.frames.map(frame => frame.revision.revisionId));
   for (const review of reviews) {
-    if ([review.startRevisionId, review.revisionId].some(id => id && !ids.has(id))) {
+    review.referenceStatus = referenceStatus(review, result.frames, result.issues);
+    if (review.referenceStatus === 'missing') {
       issues.push({ reason: 'missing_reference', event_id: review.eventId });
     }
   }
@@ -106,13 +123,18 @@ export function processReport(entries = []) {
 
 // Compare only the first independent ratings for a given case and evidence condition.
 export function agreement(sessions, condition) {
-  const pairs = sessions.map(({ process }) => {
+  const candidates = sessions.map(({ process }) => {
     const first = role => process.reviews.find(r => r.condition === condition && r.reviewer === role);
     return [first('coder1'), first('coder2')];
   }).filter(([a,b]) => a && b && a.reviewerCode.trim() !== b.reviewerCode.trim());
+  const pairs = candidates.filter(pair => pair.every(r => !['partial','missing'].includes(r.referenceStatus)));
   return Object.keys(dimensions).map(key => {
     const known = pairs.filter(pair => pair.every(review => review.ratings[key] !== 'unknown'));
+    const bothUnknown = pairs.filter(pair => pair.every(r => r.ratings[key] === 'unknown')).length;
     return { key, pairs: pairs.length, known: known.length,
+      excluded: candidates.length - pairs.length, bothUnknown,
+      availabilityEqual: known.length + bothUnknown,
+      oneUnknown: pairs.length - known.length - bothUnknown,
       equal: known.filter(([a,b]) => a.ratings[key] === b.ratings[key]).length };
   });
 }

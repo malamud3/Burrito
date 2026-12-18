@@ -212,6 +212,9 @@ export function researchToCSV(report, table) {
           issues: process.issues.length + session.issues.length, submission_matched: process.matches,
           drawing: process.submission ? !!process.submission.graph?.graphStrokes?.length : null,
           reviewer: review?.reviewer, condition: review?.condition,
+          review_version: review?.version, reference_status: review?.referenceStatus,
+          start_revision: process.revisions.find(r => r.revisionId === review?.startRevisionId)?.index,
+          end_revision: process.revisions.find(r => r.revisionId === review?.revisionId)?.index,
           ...Object.fromEntries(Object.keys(dimensions).map(key => [key, review?.ratings?.[key]])),
         };
       });

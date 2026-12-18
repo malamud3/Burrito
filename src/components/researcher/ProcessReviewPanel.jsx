@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLogContext } from '../../context/LogContext';
 import { conditions, dimensions, judgments, reviewers, REVIEW, validReview } from '../../core/processEvidence';
-import { agreement, replay } from '../../services/ProcessReplay';
+import { agreement, replay, referenceStatus } from '../../services/ProcessReplay';
 import ProcessReplayView, { WorkView } from './ProcessReplayView';
 import ActionButton from '../ui/ActionButton';
 
@@ -23,9 +23,10 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
   const [playing, setPlaying] = useState(false);
   const [start, setStart] = useState(null);
   const [notes, setNotes] = useState('');
+  const [evidence, setEvidence] = useState({});
   const [alternative, setAlternative] = useState('');
   const [reviewerCode, setReviewerCode] = useState('');
-  const [ratings, setRatings] = useState(() => Object.fromEntries(Object.keys(dimensions).map(k => [k, 'unknown'])));
+  const [ratings, setRatings] = useState(() => Object.fromEntries(Object.keys(dimensions).map(k => [k, ''])));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const { process, scores } = session;
@@ -34,13 +35,16 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
   const interview = reviewer === 'student';
   const score = scores.preAssessment;
   const data = {
-    sessionId: session.session_id, version: 1, condition, reviewer, reviewerCode: reviewerCode.trim(),
+    sessionId: session.session_id, version: 2, condition, reviewer, reviewerCode: reviewerCode.trim(),
+    evidence: interview ? null : Object.fromEntries(Object.keys(dimensions)
+      .filter(k => ratings[k] && ratings[k] !== 'unknown').map(k => [k, evidence[k]?.trim() || ''])),
     notes: notes.trim(), alternative: alternative.trim(), ratings: interview ? null : ratings,
     revisionId: frames[position]?.revision.revisionId || '',
     startRevisionId: start == null ? null : frames[start].revision.revisionId,
     scoreVersion: condition === 'trace' ? null : score?.scoredAt,
     displayedScore: condition === 'trace' ? null : { total: score.total, maximum: score.maxScore },
   };
+  const status = referenceStatus(data, frames, process.issues);
   useEffect(() => {
     const node = dialog.current;
     if (node.showModal) node.showModal();
@@ -53,7 +57,7 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
     setSaving(true);
     try {
       const entry = await addLogAndSync(REVIEW, data);
-      onSave({ ...data, timestamp: entry.isoTime, eventId: entry.id });
+      onSave({ ...data, referenceStatus: status, timestamp: entry.isoTime, eventId: entry.id });
       close();
     } catch (err) {
       setError('שמירת ההערכה נכשלה. ' + err.message);
@@ -83,6 +87,7 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
           </button>
           {start != null && <span>מגרסה {frames[start].revision.index} עד לגרסה המוצגת</span>}
           {start != null && start > position && <span role="alert">יש לעבור לגרסה שאחרי תחילת הקטע.</span>}
+          {status === 'partial' && <span role="alert">רצף חלקי. התיעוד יישמר ויוחרג מחישוב ההסכמה.</span>}
         </div>}
       </div>
       {reviewer && <div className="review-fields" onFocus={() => setPlaying(false)}>
@@ -92,12 +97,19 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
           </label>
           {interview
             ? <p>מה ניסית לברר כאן? על מה הסתמכת? מה גרם לך לעבור מכאן? אפשר גם לומר שלא זוכרים.</p>
-            : Object.entries(dimensions).map(([key, label]) => <label key={key}>{label}
-              <select value={ratings[key]} onChange={e => setRatings({ ...ratings, [key]: e.target.value })}>
+            : Object.entries(dimensions).map(([key, label]) => <div key={key}>
+              <label>{label}
+              <select required value={ratings[key]} onChange={e => setRatings({ ...ratings, [key]: e.target.value })}>
+                <option value="">לבחירה</option>
                 {options(judgments)}
               </select>
-            </label>)}
-          <label>{interview ? 'דברי התלמיד' : 'ראיות לכל ממד שסומן'}
+              </label>
+              {ratings[key] && ratings[key] !== 'unknown' && <label>בסיס לדירוג — {label}
+                <textarea required rows={2} maxLength={4000} value={evidence[key] || ''}
+                  onChange={e => setEvidence({ ...evidence, [key]: e.target.value })} />
+              </label>}
+            </div>)}
+          <label>{interview ? 'דברי התלמיד' : Object.values(ratings).every(v => v === 'unknown') ? 'מדוע אין די ראיות לסיווג?' : 'הערות נוספות (רשות)'}
             <textarea rows={4} maxLength={4000} value={notes} onChange={e => setNotes(e.target.value)} />
           </label>
           {!interview && <label>הסבר חלופי או מגבלה
@@ -130,7 +142,11 @@ export function ProcessSummary({ process }) {
         <strong>{reviewers[review.reviewer]} · {review.reviewerCode} · {conditions[review.condition]}</strong>
         {review.startRevisionId && <span> · מגרסה {revisions.find(r => r.revisionId === review.startRevisionId)?.index ?? 'חסרה'} עד</span>}
         {review.revisionId && <span> · גרסה {revisions.find(r => r.revisionId === review.revisionId)?.index ?? 'חסרה'}</span>}
-        {review.ratings && <p>{Object.keys(dimensions).map(k => dimensions[k] + ' — ' + judgments[review.ratings[k]]).join(' · ')}</p>}
+        {review.referenceStatus === 'partial' && <p className="research-warning">רצף חלקי · הוחרג מחישוב ההסכמה</p>}
+        {review.ratings && Object.keys(dimensions).map(k => <p key={k}>
+          {dimensions[k]} — {judgments[review.ratings[k]]}
+          {review.version === 2 && review.ratings[k] !== 'unknown' && ' · ' + review.evidence[k]}
+        </p>)}
         <p>{review.notes}</p>
         {review.alternative && <p>הסבר חלופי או מגבלה — {review.alternative}</p>}
       </article>)}
@@ -140,17 +156,19 @@ export function ProcessSummary({ process }) {
 
 export function AgreementSummary({ sessions }) {
   const comparisons = Object.keys(conditions).map(key => ({ key, rows: agreement(sessions, key) }))
-    .filter(group => group.rows[0].pairs);
+    .filter(group => group.rows[0].pairs || group.rows[0].excluded);
   if (!comparisons.length) return null;
   return <details>
     <summary>הסכמה בין שני מקודדים לפי תנאי וממד</summary>
-    <p>נכללת ההערכה הראשונה מכל תפקיד בזוג בעל קודים שונים. ״אין די ראיות״ נספר בנפרד.</p>
-    <table><thead><tr><th>תנאי</th><th>ממד</th><th>הסכמות מתוך זוגות שסווגו</th><th>ללא די ראיות</th></tr></thead>
+    <p>משווים את ההערכה הראשונה מכל מקודד בקודים שונים. הסכמה על זמינות כוללת גם זוגות שבהם שניהם מצאו שאין די ראיות. הסכמה בדירוג מחושבת רק כששניהם סיווגו.</p>
+    <div className="research-scroll"><table><thead><tr><th>תנאי</th><th>ממד</th><th>הסכמה על זמינות</th><th>הסכמה בדירוג</th><th>רק אחד סיווג</th><th>שניהם נמנעו</th><th>הוחרגו עקב פער</th></tr></thead>
       <tbody>{comparisons.map(group => group.rows.map(r => <tr key={group.key + r.key}>
         <td>{conditions[group.key]}</td><td>{dimensions[r.key]}</td>
-        <td>{r.known ? <bdi>{r.equal}/{r.known}</bdi> : '—'}</td><td>{r.pairs - r.known}</td>
+        <td>{r.pairs ? <bdi>{r.availabilityEqual}/{r.pairs}</bdi> : '—'}</td>
+        <td>{r.known ? <bdi>{r.equal}/{r.known}</bdi> : '—'}</td>
+        <td>{r.oneUnknown}</td><td>{r.bothUnknown}</td><td>{r.excluded}</td>
       </tr>))}</tbody>
-    </table>
+    </table></div>
   </details>;
 }
 

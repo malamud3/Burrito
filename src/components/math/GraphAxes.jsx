@@ -36,6 +36,8 @@ export default function GraphAxes({ scale, grid }) {
       <text x={originX > W - 25 ? -24 : 11} y="22" className="renato-axis-label">y</text>
       {yTicks.map(v => <line key={v} x1="-4" x2="4" y1={y(v)} y2={y(v)} className="renato-tick" />)}
     </g>}
+    {originX > 24 && originX < W - 24 && originY > 24 && originY < H - 24 &&
+      <text x={originX - 9} y={originY + 17} textAnchor="end" className="renato-tick-label">0</text>}
     {xTicks.map(v => <text key={v} x={x(v)} y={xLabelY} textAnchor="middle" className="renato-tick-label">{v}</text>)}
     {yTicks.map(v => <text key={v} x={yLabelX} y={y(v) + 4} textAnchor={right ? 'start' : 'end'} className="renato-tick-label">{v}</text>)}
   </>;

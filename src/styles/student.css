@@ -320,7 +320,17 @@
 }
 .sketch-split-layout .renato-secondary-button:enabled:hover { border-color: #3b725a; background: #eef5ed; }
 .sketch-split-layout .renato-drawing-board { background: #fff; }
-.sketch-split-layout .renato-tick-label, .sketch-split-layout .renato-axis-label { font-size: 14px; }
+.sketch-split-layout .renato-grid-line { stroke: #dde8e5; }
+.sketch-split-layout .renato-grid-major-line { stroke: #bfd2ce; }
+.sketch-split-layout :is(.renato-tick-label, .renato-axis-label) {
+    fill: #263f3c;
+    font-size: 15px;
+    paint-order: stroke;
+    stroke: white;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.sketch-split-layout .renato-axis-label { font: italic 18px Georgia, serif; }
 .sketch-assessment-screen button:focus-visible { outline: 3px solid #368369; outline-offset: 2px; }
 .sketch-submit-bar { justify-content: space-between; padding-inline: 22px; }
 .sketch-submit-bar strong { font-size: .99rem; }

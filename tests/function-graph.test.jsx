@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import FunctionGraph from '../src/components/math/FunctionGraph';
-import { drawingPoint, EXAM_WINDOW, FULL_VIEW, graphScale, zoomAt, ZOOM_LEVELS } from '../src/core/constants/graphWindow';
+import { drawingPoint, EXAM_WINDOW, LEGACY_EXAM_WINDOW, FULL_VIEW, GRAPH_WIDTH, GRAPH_HEIGHT, graphScale, zoomAt, ZOOM_LEVELS } from '../src/core/constants/graphWindow';
 
 function GraphHarness() {
   const [work, setWork] = useState({
@@ -65,9 +65,28 @@ function drawPoints(graph, points) {
   });
 }
 
-test('wheel zoom keeps the anchor fixed on both scales and reset preserves original stroke coordinates', () => {
+const offsetWindow = { xMin: -4, xMax: 10, yMin: -6, yMax: 4 };
+
+test('the new board centres the origin and uses square units throughout centred zoom', () => {
+  for (const zoom of ZOOM_LEVELS) {
+    const scale = graphScale(EXAM_WINDOW, {
+      zoom, left: GRAPH_WIDTH / 2 * (1 - 1 / zoom), top: GRAPH_HEIGHT / 2 * (1 - 1 / zoom),
+    });
+    expect(scale.x(0)).toBeCloseTo(GRAPH_WIDTH / 2);
+    expect(scale.y(0)).toBeCloseTo(GRAPH_HEIGHT / 2);
+    expect(scale.gridWidth).toBe(scale.gridHeight);
+    expect(scale.minorWidth).toBe(scale.minorHeight);
+    expect(scale.x(1) - scale.x(0)).toBeCloseTo(scale.y(0) - scale.y(1));
+  }
+  const scale = graphScale(EXAM_WINDOW);
+  expect(scale.fromPoint(410, 330)).toEqual({ x: 1.5, y: -3 });
+  expect(scale.yTicks).toEqual([-4, -3, -2, -1, 1, 2, 3, 4]);
+  expect(graphScale(offsetWindow).fromPoint(200, 168)).toEqual({ x: 0, y: 0 });
+});
+
+test('wheel zoom keeps the anchor fixed on all saved scales and reset preserves original stroke coordinates', () => {
   const anchor = { x: 175, y: 120 };
-  for (const viewport of [null, EXAM_WINDOW]) {
+  for (const viewport of [null, LEGACY_EXAM_WINDOW, offsetWindow, EXAM_WINDOW]) {
     const original = graphScale(viewport).fromPoint(anchor.x, anchor.y);
     let view = FULL_VIEW;
     for (const zoom of ZOOM_LEVELS.slice(1)) {

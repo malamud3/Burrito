@@ -1,3 +1,4 @@
+import { drawExamLine } from './examDrawing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
@@ -37,7 +38,7 @@ test('one visit includes the toolbar, switches to graph and stops on submission'
   });
 
   tick += 50;
-  fireEvent.pointerDown(screen.getByRole('img', { name: /לוח שרטוט/ }));
+  drawExamLine();
   click('רקע משובץ');
   click(/סגנון קו/);
   click('בחירת צבע ירוק');
@@ -48,11 +49,12 @@ test('one visit includes the toolbar, switches to graph and stops on submission'
   ]);
   tick += 87;
   click('הגשת הבוחן');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
   expect(events('box_enter').map(e => e.box_type)).toEqual(['draft', 'graph']);
   expect(events('box_exit')).toMatchObject([
     { box_type: 'draft', duration_ms: 160, metadata: { reason: 'switch' } },
-    { box_type: 'graph', duration_ms: 87, metadata: { reason: 'submit' } },
+    { box_type: 'graph', duration_ms: 87, metadata: { reason: 'submission_review' } },
   ]);
   expect(events('button_click').at(-1)).toMatchObject({ button_id: 'submit', box_id: null });
   const logs = api.state.logs.filter(entry => entry.data.event_type);
@@ -64,8 +66,47 @@ test('one visit includes the toolbar, switches to graph and stops on submission'
     expect(entry.isoTime).toBe(entry.data.timestamp);
   }
   expect(buildResearchReport(api.state.logs).sessions[0]).toMatchObject({
-    pre_assessment_submitted: true, clicks: 5, duration_ms: 247, issues: [],
+    pre_assessment_submitted: true, clicks: 6, duration_ms: 247, issues: [],
   });
+});
+
+test('focus on the graph during planning is counted once and marked with the visible workspace', async () => {
+  await openExam();
+  let tick = 100;
+  vi.spyOn(performance, 'now').mockImplementation(() => tick);
+  click('חלוקה לחלקים');
+  act(() => screen.getByLabelText('שם או שאלה לדף 1').focus());
+  tick += 40;
+  click('הגדלת תצוגה');
+  tick += 60;
+  click('חזרה למחברת');
+  tick += 30;
+  fireEvent.pointerDown(document.body);
+  const report = buildResearchReport(api.state.logs);
+  const [session] = report.sessions;
+  expect(session.focus_ms).toEqual({ plan: 40, graph: 60, notebook: 30, unknown: 0 });
+  expect(session.duration_ms).toBe(130);
+  expect(session.events.find(e => e.button_id === 'graph.zoom_in').metadata.workspace_view).toBe('plan');
+  expect(researchToCSV(report, 'coded')).toContain('plan_focus_ms');
+});
+
+test('compact keyboard keeps the selection, direction signs and page history', async () => {
+  const draft = await openExam();
+  act(() => draft.focus());
+  fireEvent.change(draft, { target: { value: 'x+3' } });
+  draft.setSelectionRange(1, 1);
+  fireEvent.select(draft);
+  click('צמצום המקלדת');
+  click(/הוספת סימן חזקה שנייה/);
+  expect(draft).toHaveValue('x²+3');
+  click('הוספת דף כתיבה');
+  expect(screen.getByRole('button', { name: 'הרחבת המקלדת' })).toBeInTheDocument();
+  click('1 טיוטה');
+  click('הרחבת המקלדת');
+  click(/ביטול פעולה אחרונה/);
+  expect(draft).toHaveValue('x+3');
+  expect(events('button_click').filter(e => e.button_id === 'keyboard.compact')
+    .map(e => e.metadata.new_value)).toEqual([true, false]);
 });
 
 test('custom box keeps its ID through a committed rename, collapse, reopen and confirmed deletion', async () => {
@@ -218,14 +259,14 @@ test('same-millisecond events retain their sequence and button totals use separa
   const draft = await openExam();
   vi.spyOn(Date, 'now').mockReturnValue(1700000000100);
   act(() => draft.focus());
-  click(/הוספת סימן שואף ל/);
+  click(/הוספת סימן עלייה/);
   click(/ביטול פעולה אחרונה/);
   click(/שחזור פעולה/);
   fireEvent.pointerDown(document.body);
   const session = buildResearchReport([...api.state.logs].reverse()).sessions[0];
   expect(session.issues).toEqual([]);
   expect(session.buttons).toMatchObject([
-    { button_label: '→', button_group: 'notation' },
+    { button_label: '↗', button_group: 'notation' },
     { button_id: 'fraction.undo', button_label: '↶', button_group: 'fraction' },
     { button_id: 'fraction.redo', button_label: '↷', button_group: 'fraction' },
   ]);
@@ -314,7 +355,7 @@ test('exam keys are unique and can write intervals, coordinates and limits in a 
   const keys = [...new Set([...withNumbers, ...visible()])];
   const expected = [
     'x', 'y', 'h(x)', 'h′(x)', 'פונקציית המקור', 'שבר', '□²', '□³', '□⁴', '√', '±',
-    '<', '>', '≤', '≥', '≠', '∈', 'ℝ', 'lim', '→', '∞', '□⁻', '□⁺', '∪', '[ ]',
+    '<', '>', '≤', '≥', '≠', 'lim', '→', '∞', '↘', '↗', '□⁻', '□⁺', '∪', '[ ]',
     ...'0123456789.,×÷+−()=', '␣', '↶', '↷', '⌫', '‹', '›', '↵',
   ];
   expect(keys.map(button => button.dataset.buttonLabel).sort()).toEqual(expected.sort());
@@ -328,12 +369,12 @@ test('exam keys are unique and can write intervals, coordinates and limits in a 
     { button_id: 'keyboard.more', metadata: { new_value: 'more' } },
   ]);
   const sequence = [
-    'נפוצים', 'h′(x)', '>', '0', '↵', '(', '−', '∞', ',', '2', ')', 'עוד סימנים', '∪', 'נפוצים',
-    '(', '2', ',', '∞', ')', '↵', 'עוד סימנים', 'lim', 'נפוצים', 'x', '→', '2', 'עוד סימנים',
-    '□⁻', '␣', 'נפוצים', 'h(x)', '↵', '(', '0', '.', '5', ',', '−', '3', ')',
+    'נפוצים', 'h′(x)', '>', '0', '↵', '(', '−', 'עוד סימנים', '∞', ',', '2', ')', '∪',
+    '(', '2', ',', '∞', ')', '↵', 'lim', 'נפוצים', 'x', 'עוד סימנים', '→', '2',
+    '□⁻', '␣', 'נפוצים', 'h(x)', '↵', '(', '0', '.', '5', ',', '−', '3', ')', '↘', '↗',
   ];
   pressExamKeys(...sequence);
-  expect(draft).toHaveValue("h'(x)>0\n(−∞,2)∪(2,∞)\nlim x→2⁻ h(x)\n(0.5,−3)");
+  expect(draft).toHaveValue("h'(x)>0\n(−∞,2)∪(2,∞)\nlim x→2⁻ h(x)\n(0.5,−3)↘↗");
   expect(events('box_enter')).toHaveLength(1);
   expect(events('box_exit')).toHaveLength(0);
   expect(events('button_click').slice(2).map(e => e.button_label)).toEqual(sequence);

@@ -285,6 +285,25 @@ describe('server API', () => {
     expect((await student.get('/api/logs')).body.logs).toHaveLength(1);
   });
 
+  test('a submitted exam requires a visible line, including for clients without a schema version', async () => {
+    const { body: { sessionId } } = await student.post('/api/auth/login').set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+    const submit = (path, style, schemaVersion = 3) => student.post('/api/logs').set(apiHeaders).send({
+      id: 'graph-required', timestamp: 1000, actionType: 'pre_assessment_submit',
+      data: { sessionId, schemaVersion,
+        workspace: { selectedBoxId: 'a', boxes: [{ id: 'a', label: 'טיוטה', name: '', text: 'x' }] },
+        graph: { graphStrokes: [path], graphStrokeColors: ['rust'], graphStrokeStyles: [style] } },
+    });
+    for (const path of ['', 'M 70 70', 'M 1 1 L 1 1', 'M 20 30 L 80 900', 'not a path']) {
+      await submit(path, 'solid').expect(400);
+    }
+    await submit('M 30 40', 'point', null).expect(400);
+    await submit('M 30 40 L 50 60', 'point').expect(400);
+    expect(repository.events.size).toBe(0);
+    expect(repository.sessions.get(sessionId).state.preAssessmentSubmittedAt).toBeUndefined();
+    await submit('M 30 40 L 50 60', 'segment-dashed').expect(201);
+  });
+
   test('the server owns completion times and confirms only retries with unchanged answers', async () => {
     const login = await student.post('/api/auth/login').set(apiHeaders).send({ role: 'student', code: 'R01' });
     const { sessionId } = login.body;
@@ -315,7 +334,7 @@ describe('server API', () => {
     const save = pages => student.put('/api/session').set(apiHeaders).send({ session: state(pages) });
     const submit = () => student.post('/api/logs').set(apiHeaders).send({
       id: 'submission', timestamp: Date.now(), actionType: 'pre_assessment_submit',
-      data: { sessionId, workspace: { boxes } },
+      data: { sessionId, workspace: { boxes }, graph: { graphStrokes: ['M 10 10 L 30 50'] } },
     });
     expect((await save(boxes.slice(0,1))).status).toBe(204);
     expect((await save(boxes)).status).toBe(400);

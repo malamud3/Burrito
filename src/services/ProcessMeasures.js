@@ -3,7 +3,7 @@ import { Phase } from '../core/types/enums';
 
 const examScreens = new Set([PHASE_PATHS[Phase.PRE_ASSESSMENT], FIRST_EXAM_ONLY_PATHS.EXAM]);
 const edits = new Set(['write', 'line', 'erase', 'revise', 'undo', 'redo', 'fraction', 'remove_fraction',
-  'stroke', 'remove_stroke']);
+  'stroke', 'remove_stroke', 'graph_point', 'graph_segment']);
 const gapThreshold = 30_000;
 
 const elapsed = (a, b) => Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : null;

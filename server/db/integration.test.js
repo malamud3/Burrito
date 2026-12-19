@@ -56,11 +56,12 @@ describe.skipIf(!connectionString)('API with PostgreSQL', () => {
     const { body: { sessionId } } = await login(student, 'SUBMIT').expect(201);
     const save = workspace => student.put('/api/session').set(headers)
       .send({ session: { sessionId, renatoWork: { workspace }, preAssessmentSubmittedAt: null } });
+    const path = id => id === 'first' ? 'M 1 1 L 20 50' : 'M 5 5 L 40 80';
     const submit = id => student.post('/api/logs').set(headers).send({
       id, actionType: 'pre_assessment_submit', timestamp: 1000,
       data: { sessionId, schemaVersion: 3, submittedAt: 999, assessment: { draft: id },
         workspace: { boxes: [{ id: 'draft', text: id, label: 'טיוטה', name: '' }], selectedBoxId: 'draft', text: id },
-        graph: { graphStrokes: [id], graphStrokeColors: ['rust'], graphStrokeStyles: ['solid'] } },
+        graph: { graphStrokes: [path(id)], graphStrokeColors: ['rust'], graphStrokeStyles: ['solid'] } },
     });
     await save({ boxes: [] }).expect(204);
     const ids = ['first', 'second'];
@@ -74,7 +75,7 @@ describe.skipIf(!connectionString)('API with PostgreSQL', () => {
     await save({ boxes: [] }).expect(204);
     const restored = (await student.get('/api/auth/me').expect(200)).body.session;
     expect(restored).toMatchObject({
-      preAssessmentSubmittedAt: 999, graphWork: { graphStrokes: [winner] },
+      preAssessmentSubmittedAt: 999, graphWork: { graphStrokes: [path(winner)] },
       renatoWork: { workspace: { text: winner } },
     });
     expect((await student.get('/api/logs').expect(200)).body.logs.map(e => e.id)).toEqual([winner]);

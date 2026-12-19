@@ -1,3 +1,4 @@
+import { drawExamLine } from './examDrawing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
 import App from '../src/app/App';
@@ -30,7 +31,9 @@ async function student() {
 }
 
 async function submit() {
+  drawExamLine();
   click('הגשת הבוחן');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
   const { process } = session();
   expect(process.issues).toEqual([]);
@@ -50,8 +53,8 @@ test.each([
   const { draft } = await student();
   steps.forEach(value => change(draft, value));
   const frames = await submit();
-  expect(frames.map(f => f.boxes[0].text)).toEqual(['', ...steps, finalText]);
-  expect(frames.slice(1, -1).every(f => f.revision.source === 'direct')).toBe(true);
+  expect(frames.map(f => f.boxes[0].text)).toEqual(['', ...steps, finalText, finalText]);
+  expect(frames.slice(1, -2).every(f => f.revision.source === 'direct')).toBe(true);
   expect(frames.at(-1).graph.viewport).toEqual(EXAM_WINDOW);
 });
 
@@ -122,7 +125,7 @@ test('zoom is a graph action in the same visit and the recorded view survives su
   expect(views[0]).toEqual({ zoom: 1.25, left: 40, top: 20 });
   expect(views.map(v => v.zoom)).toEqual([1.25, 1.5, 1.25, 1, 1.25]);
   expect(frames.at(-1).graph.graphView).toEqual(views.at(-1));
-  expect(session().process.submission.graph.graphStrokes).toEqual([]);
+  expect(session().process.submission.graph.graphStrokes).toHaveLength(1);
   const graphEvents = session().events.filter(e => e.box_type === 'graph');
   expect(graphEvents.filter(e => e.event_type === 'box_enter')).toHaveLength(1);
   expect(graphEvents.filter(e => e.event_type === 'button_click').map(e => e.metadata.new_value))
@@ -199,12 +202,16 @@ test('manual scoring and evidence conditions never expose other ratings in the r
   const { app, draft } = await student();
   change(draft, 'initial-answer');
   change(draft, 'final-answer');
+  click('חלוקה לחלקים');
+  change(screen.getByLabelText('תוצאת ביניים לדף 1'), 'final-plan-result');
+  click('חזרה למחברת');
   await submit();
   app.unmount();
   api.state.auth = { role: 'researcher', username: 'researcher', auditId: 'audit1' };
   window.history.replaceState({}, '', '/researcher');
   render(<App />);
   fireEvent.click(await screen.findByRole('tab', { name: 'ניקוד בוחנים' }));
+  expect(screen.queryByText('final-plan-result')).toBeNull();
   for (const select of screen.getAllByRole('combobox', { name: /^ציון / })) change(select, 'missing');
   change(screen.getByLabelText('ציון תחום ההגדרה'), '2');
   click('שמירת ניקוד');
@@ -220,6 +227,7 @@ test('manual scoring and evidence conditions never expose other ratings in the r
     const dialog = within(screen.getByRole('dialog'));
     expect(!!dialog.queryByText('2/20')).toBe(condition !== 'trace');
     expect(!!dialog.queryByText('final-answer')).toBe(['product','process'].includes(condition));
+    expect(!!dialog.queryByText('final-plan-result')).toBe(['product','process'].includes(condition));
     expect(!!dialog.queryByRole('slider')).toBe(['trace','process'].includes(condition));
     expect(dialog.queryByText('private-code')).toBeNull();
     if (condition === 'score') {

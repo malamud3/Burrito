@@ -37,12 +37,14 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
   const [saving, setSaving] = useState(false);
   const { process, scores } = session;
   const hasTrace = condition === 'trace' || condition === 'process';
+  const hasProduct = ['work','product','process'].includes(condition);
   const frames = useMemo(() => hasTrace ? replay(process.revisions).frames : [], [process, hasTrace]);
   const interview = reviewer === 'student';
   const score = scores.preAssessment;
   const showScore = ['score', 'product', 'process'].includes(condition);
   const data = {
     sessionId: session.session_id, version: 3, condition, reviewer, reviewerCode: reviewerCode.trim(),
+    ...(hasProduct ? { presentationVersion: 2 } : {}),
     ...(interview ? { account } : { connections, correction }),
     evidence: interview ? null : Object.fromEntries(Object.keys(dimensions)
       .filter(k => ratings[k] && ratings[k] !== 'unknown').map(k => [k, evidence[k]?.trim() || ''])),
@@ -83,8 +85,10 @@ function ReviewDialog({ session, reviewer, condition, close, onSave }) {
     <div className={reviewer ? 'review-split' : ''}>
       <div className="review-evidence">
         {showScore && <h3>ניקוד מתמטי <bdi>{score.total}/{score.maxScore}</bdi></h3>}
-        {['work','product','process'].includes(condition) && <details open={condition !== 'process'}>
-          <summary>העבודה שהוגשה</summary><WorkView frame={process.submission} />
+        {hasProduct && <details open>
+          <summary>העבודה שהוגשה</summary>
+          <small>כולל כותרות ותוצאות ביניים כפי שנשמרו בהגשה. הניקוד המתמטי נפרד.</small>
+          <WorkView frame={process.submission} />
         </details>}
         {hasTrace && process.issues.length > 0 && <p className="research-warning">יש ממצאים לבדיקת שלמות השחזור.</p>}
         {hasTrace && <ProcessReplayView frames={frames} position={position} move={move} interview={interview}

@@ -1,6 +1,7 @@
 import { useSessionContext } from '../../context/SessionContext';
 import { LogActionType } from '../../core/types/enums';
 import { RENATO_FUNCTION } from '../../core/constants/renato';
+import { hasDrawnLine } from '../../core/graphGeometry';
 import { STUDY_DURATION_MINUTES } from '../../core/constants/study';
 import { useLogger } from '../../hooks/useLogger';
 import { usePhaseNavigation } from '../../hooks/usePhaseNavigation';
@@ -49,7 +50,7 @@ export default function RenatoScreen() {
   };
 
   const handleFinish = () => {
-    if (!graphWork.graphStrokes?.length) {
+    if (!hasDrawnLine(graphWork)) {
       show('לפני הסיום, יש לשרטט את הפונקציה על מערכת הצירים.', '⚠️');
       return;
     }

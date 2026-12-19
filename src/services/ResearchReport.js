@@ -82,6 +82,7 @@ function summarize(sessionId, logs, scores) {
     } else pairs.push(visit);
   }
   pairs.sort((a, b) => compareEvents(a.box_enter, b.box_enter));
+  const focus = { plan: 0, notebook: 0, graph: 0, unknown: 0 };
   for (const { box_enter: start, box_exit: end, row, visit_id } of pairs) {
     const duration = end.data.duration_ms;
     if (end.timestamp < start.timestamp || end.data.metadata.sequence <= start.data.metadata.sequence ||
@@ -96,12 +97,17 @@ function summarize(sessionId, logs, scores) {
     }
     row.completed_visits++;
     row.duration_ms += duration - overlap;
+    const view = start.data.metadata.workspace_view;
+    const area = start.data.box_type === 'graph' ? 'graph'
+      : view === 'plan' || view === 'notebook' ? view : 'unknown';
+    focus[area] += duration - overlap;
     coveredUntil = Math.max(coveredUntil, end.timestamp);
   }
 
   const boxes = [...rows.values()];
   return {
     session_id: sessionId,
+    focus_ms: focus,
     user_id: logs[0]?.data.user_id,
     first_event: events[0]?.timestamp,
     last_event: events.at(-1)?.timestamp,

@@ -1,5 +1,6 @@
 import { FINDING_LIMIT, hasValidNotebookSegments } from '../processEvidence';
 import { EXAM_WINDOW } from '../constants/graphWindow';
+import { strokeStyle } from '../graphGeometry';
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
 import {
@@ -133,7 +134,7 @@ export function normalizeSessionState(parsed) {
     ? parsedGraphWork.graphStrokeStyles
     : parsed.renatoWork?.graphStrokeStyles;
   const graphStrokeStyles = graphStrokes.map((_, index) => (
-    savedGraphStrokeStyles?.[index] === 'dashed' ? 'dashed' : 'solid'
+    strokeStyle(savedGraphStrokeStyles?.[index])
   ));
   const savedGraphStrokeColors = Array.isArray(parsedGraphWork.graphStrokeColors)
     ? parsedGraphWork.graphStrokeColors
@@ -153,7 +154,7 @@ export function normalizeSessionState(parsed) {
     ? parsed.renatoWork.graphStrokes
     : initial.renatoWork.graphStrokes;
   const renatoGraphStrokeStyles = renatoGraphStrokes.map((_, index) => (
-    parsed.renatoWork?.graphStrokeStyles?.[index] === 'dashed' ? 'dashed' : 'solid'
+    strokeStyle(parsed.renatoWork?.graphStrokeStyles?.[index])
   ));
   const renatoGraphStrokeColors = renatoGraphStrokes.map((_, index) => (
     parsed.renatoWork?.graphStrokeColors?.[index] || 'rust'

@@ -197,8 +197,9 @@
     display: flex;
     gap: 5px;
 }
-.exam-keyboard-menu { align-items: center; margin-bottom: 7px; gap: 10px; }
+.exam-keyboard-menu { align-items: center; margin-bottom: 7px; gap: 8px; flex-wrap: wrap; }
 .exam-keyboard-menu button {
+    white-space: nowrap;
     height: 32px;
     padding: 0 11px;
     font: 600 .88rem/1.1 Heebo, Arial, sans-serif;
@@ -206,6 +207,25 @@
 .exam-keyboard-choice { padding: 2px; border-radius: 11px; background: #d8e5e4; gap: 0; }
 .exam-keyboard-choice button { border-color: transparent; background: none; box-shadow: none; height: 28px; }
 .exam-keyboard-menu button[aria-pressed="true"] { background: var(--action); color: white; box-shadow: 0 1px 3px #124c4040; }
+.exam-keyboard.compact {
+    display: grid;
+    grid-template-columns: auto repeat(7, minmax(0, 1fr));
+    gap: 5px;
+}
+.exam-keyboard.compact button { height: var(--key-height); }
+.exam-keyboard.compact .exam-exponent { direction: ltr; }
+.exam-keyboard button.keyboard-size {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-inline: 8px;
+    color: #235343;
+    background: #f7fbf9;
+    font: 600 .84rem Heebo, Arial, sans-serif;
+}
+.exam-keyboard-menu .keyboard-size { flex: 0 0 32px; padding: 0; }
+.exam-keyboard.compact button[data-button-id="fraction.insert"] { font-size: .87rem; }
 .exam-fraction-keys { margin-inline-start: auto; }
 .exam-fraction-keys button { background: #fff; color: #1b573d; border-color: #b3d1bd; }
 .exam-exponent {
@@ -247,6 +267,40 @@
     background: none;
 }
 .sketch-split-layout .renato-graph-controls { justify-content: end; }
+.sketch-split-layout .graph-tools.renato-plot-steps {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    padding-inline: 7px;
+}
+.graph-tools .renato-graph-drawing-actions, .graph-tools .renato-graph-color-picker {
+    flex-wrap: nowrap;
+    justify-content: center;
+}
+.sketch-split-layout .graph-tools .renato-graph-drawing-actions { flex: 1 0 255px; gap: 4px; }
+.sketch-split-layout .graph-tools .renato-graph-color-picker { flex: 1 0 202px; gap: 4px; }
+.graph-tools .graph-tool, .graph-tools .graph-icon {
+    display: inline-flex;
+    gap: 4px;
+    justify-content: center;
+    align-items: center;
+    white-space: nowrap;
+}
+.sketch-split-layout .graph-tools .renato-secondary-button { padding-inline: 6px; font-size: .83rem; }
+.sketch-split-layout .graph-tools .graph-icon,
+.sketch-split-layout .graph-tools .renato-graph-color-button { flex: 1 0 31px; padding: 2px; }
+.sketch-split-layout .graph-tools .graph-finish { flex: 1 0 auto; white-space: nowrap; }
+.sketch-split-layout .graph-tools .graph-tool[aria-pressed="true"] {
+    background: var(--action);
+    color: white;
+    border-color: var(--action);
+}
+.graph-tools .renato-graph-color-swatch { width: 18px; height: 18px; }
+.sketch-split-layout .graph-tools .renato-clear-confirmation { flex: 1 0 255px; }
+.renato-graph-panel { container-type: inline-size; }
+@container (max-width: 600px) {
+    .graph-tools .graph-tool svg { display: none; }
+}
 .sketch-split-layout .renato-graph-drawing-actions > button { flex: 1 1 auto; }
 .sketch-split-layout :is(.renato-secondary-button, .renato-graph-color-button) {
     background: #fff;
@@ -275,6 +329,23 @@
 .sketch-submit-bar .btn:enabled { background: var(--action); }
 .sketch-submit-bar .btn:enabled:hover { background: #164634; }
 .sketch-submit-bar .btn:disabled { opacity: 1; color: #516460; background: #e1ebe9; }
+.submission-review {
+    width: min(440px, 90vw);
+    max-height: 90vh;
+    margin: auto;
+    padding: 24px;
+    border: 1px solid var(--exam-line);
+    border-radius: 20px;
+    background: #fff;
+    color: var(--exam-ink);
+    box-shadow: 0 18px 70px #132f3833;
+    line-height: 1.55;
+}
+.submission-review::backdrop { background: #132f385e; }
+.submission-review h2 { font-size: 1.28rem; margin: 0 0 12px; }
+.submission-review ul { max-height: 22vh; overflow: auto; padding-inline-start: 22px; overflow-wrap: anywhere; }
+.submission-review p { margin-block: 10px; }
+.submission-review .review-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; }
 
 .exam-receipt {
     width: min(100%, 480px);
@@ -332,6 +403,7 @@
     .sketch-split-layout .renato-plot-steps { padding-block: 6px; margin-bottom: 8px; }
 }
 @media (max-width: 1120px) {
+    .exam-keyboard-menu button:not(.keyboard-size) { padding-inline: 4px; }
     .sketch-split-layout .casio-editor-hints { font-size: .72rem; padding-inline: 4px; column-gap: 5px; }
 }
 @media (max-width: 940px) {
@@ -370,13 +442,12 @@
 
 .sketch-split-layout .function-notebook-heading h2 { flex-shrink: 0; }
 .notebook-pages {
+    container-type: inline-size;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    justify-content: safe center;
     gap: 5px;
     padding: 4px;
-    max-height: 84px;
-    overflow-y: auto;
+    overflow-x: auto;
     scrollbar-width: thin;
 }
 .notebook-pages button {
@@ -396,7 +467,14 @@
     cursor: pointer;
 }
 .notebook-pages button[aria-current] { color: #174d36; background: #e0efe6; border-color: #82ab95; font-weight: 700; }
-.notebook-pages:has(button:nth-child(4)) button { width: 102px; }
+.notebook-pages button { min-width: 32px; justify-content: center; }
+.notebook-pages:has(button:nth-child(4)) button:not([aria-current]) { flex: 0 0 32px; padding: 0; }
+.notebook-pages:has(button:nth-child(4)) button:not([aria-current]) bdi { display: none; }
+@container (max-width: 220px) {
+    .notebook-pages:has(button:nth-child(4)) button { min-width: 27px; padding-inline: 2px; }
+    .notebook-pages:has(button:nth-child(4)) button:not([aria-current]) { flex-basis: 27px; }
+    .notebook-pages:has(button:nth-child(4)) button bdi { display: none; }
+}
 .notebook-pages bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .notebook-pages button span { font-size: .78rem; color: #567568; }
 .sketch-split-layout .casio-editor-shell {
@@ -416,7 +494,7 @@
 .sketch-split-layout .casio-notebook-surface.has-fractions { background: #fff; gap: 2px; }
 .sketch-split-layout .casio-text-segment.is-full { font-size: 1.15rem; line-height: 34px; field-sizing: content; }
 .sketch-split-layout .casio-editor-hints { background: var(--surface2); }
-@media (max-width: 1220px) {
+@media (max-width: 1299px), (max-height: 699px) {
     .exam-keyboard { padding: 5px; }
     .exam-keyboard-menu, .exam-key-layout { gap: 5px; }
     .exam-keyboard-menu button { font-size: .78rem; padding-inline: 6px; }
@@ -508,12 +586,7 @@
 .plan-reference > bdi { overflow-wrap: anywhere; }
 .plan-reference .plan-pin { margin-inline-start: auto; }
 @media (max-height: 800px) {
-    .sketch-split-layout .notebook-pages {
-        flex-wrap: nowrap;
-        justify-content: safe center;
-        overflow-x: auto;
-    }
-    .sketch-split-layout .notebook-pages button { min-width: 44px; padding-inline: 5px; gap: 3px; }
+    .sketch-split-layout .notebook-pages button { padding-inline: 5px; gap: 3px; }
     .sketch-split-layout .notebook-pages bdi { min-width: 0; }
     .function-notebook-boxes:has(.plan-reference) .casio-editor-hints { display: none; }
     .plan-reference { padding-block: 0; border-radius: 10px; }

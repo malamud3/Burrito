@@ -12,6 +12,7 @@ const editIcons = {
 
 // Math is entered left to right, including on the Hebrew notebook page.
 export default function ExamKeyboard({
+  compact, onToggleCompact,
   displayName, source, onInsert, onFraction, onEdit, onUndo, onRedo, canUndo, canRedo,
 }) {
   const [more, setMore] = useState(false);
@@ -67,6 +68,32 @@ export default function ExamKeyboard({
     );
   }
 
+  const historyKeys = <>
+    {key('fraction', 'undo', '↶', 'ביטול פעולה אחרונה', onUndo, { disabled: !canUndo })}
+    {key('fraction', 'redo', '↷', 'שחזור פעולה', onRedo, { disabled: !canRedo })}
+  </>;
+  const sizeLabel = compact ? 'הרחבת המקלדת' : 'צמצום המקלדת';
+  const sizeButton = <button type="button" className="keyboard-size" aria-label={sizeLabel} title={sizeLabel}
+    data-button-group="keyboard" data-button-id="keyboard.compact"
+    data-next-value={JSON.stringify(!compact)} aria-expanded={!compact}
+    onMouseDown={event => event.preventDefault()} onClick={onToggleCompact}>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+      strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
+      <path d={compact ? 'M4 5h12M5 10l5 5 5-5' : 'M4 5h12M5 15l5-5 5 5'} />
+    </svg>
+    {compact && 'מקלדת מלאה'}
+  </button>;
+
+  if (compact) return <div className="exam-keyboard compact" role="group" aria-label={`סימנים מתמטיים לתיבה ${displayName}`}>
+    {sizeButton}
+    {key('fraction', 'insert', 'שבר', 'הוספת שבר', () => onFraction())}
+    {symbol('x', 'משתנה x')}
+    {symbol('y', 'משתנה y')}
+    {superscript('²', 'חזקה שנייה', '2')}
+    {symbol('=', 'שווה', 'operations')}
+    {historyKeys}
+  </div>;
+
   return (
     <div className="exam-keyboard" role="group" aria-label={`סימנים מתמטיים לתיבה ${displayName}`}>
       <div className="exam-keyboard-menu">
@@ -89,6 +116,7 @@ export default function ExamKeyboard({
           {key('fraction', 'source', 'פונקציית המקור', 'הוספת פונקציית המקור',
             () => onFraction({ useSourceOnly: true }))}
         </div>
+        {sizeButton}
       </div>
       <div className="exam-key-layout" dir="ltr">
         <div className="exam-math-keys">
@@ -99,8 +127,8 @@ export default function ExamKeyboard({
             {symbol('[]', 'סוגריים מרובעים', 'operations', '[ ]', { wrap: ['[', ']'] })}
             {symbol('≤', 'קטן או שווה')}
             {symbol('≥', 'גדול או שווה')}
-            {symbol('∈', 'שייך ל')}
-            {symbol('ℝ', 'ממשיים')}
+            {symbol('∞', 'אינסוף')}
+            {symbol('→', 'שואף ל')}
             {key('notation', 'lim', 'lim', 'הוספת סימן גבול', () => onInsert('lim '), { span: 2 })}
             {superscript('⁻', 'מינוס עילי', '−')}
             {superscript('⁺', 'פלוס עילי', '+')}
@@ -111,8 +139,8 @@ export default function ExamKeyboard({
             {symbol(derivative, 'נגזרת', 'expressions', derivative.replace("'", '′'), { functionCall: true })}
             {superscript('²', 'חזקה שנייה', '2')}
             {symbol('√', 'שורש ריבועי', 'operations', '√', { wrap: ['√(', ')'] })}
-            {symbol('∞', 'אינסוף')}
-            {symbol('→', 'שואף ל')}
+            {symbol('↘', 'ירידה')}
+            {symbol('↗', 'עלייה')}
             {symbol('<', 'קטן מ')}
             {symbol('>', 'גדול מ')}
             {symbol('≠', 'שונה מ')}
@@ -127,8 +155,7 @@ export default function ExamKeyboard({
           {symbol(')', 'סיום סוגריים', 'operations')}
           {symbol('÷', 'חילוק', 'operations')}
           {symbol('=', 'שווה', 'operations')}
-          {key('fraction', 'undo', '↶', 'ביטול פעולה אחרונה', onUndo, { disabled: !canUndo })}
-          {key('fraction', 'redo', '↷', 'שחזור פעולה', onRedo, { disabled: !canRedo })}
+          {historyKeys}
         </div>
         {numbers && (
           <div className="exam-number-keys">

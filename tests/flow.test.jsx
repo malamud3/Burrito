@@ -1,3 +1,4 @@
+import { drawExamLine } from './examDrawing';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
@@ -57,7 +58,9 @@ test('pre-assessment collects one draft and the graph, then ends without startin
   fireEvent.change(screen.getByRole('textbox', { name: 'טיוטה' }), {
     target: { value: 'טיוטת פתרון לבדיקה' },
   });
+  drawExamLine();
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
 
   expect(await screen.findByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/pre-test/complete');
@@ -98,7 +101,9 @@ test('failed pre-assessment submission stays on the form and can be retried idem
   });
 
   globalThis.__burritoTestApi.state.failedSubmissionRequests = 1;
+  drawExamLine();
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
 
   expect(await screen.findByText(/לא ניתן לשמור את ההגשה בשרת/)).toBeInTheDocument();
   expect(window.location.pathname).toBe('/pre-test');
@@ -108,6 +113,7 @@ test('failed pre-assessment submission stays on the form and can be retried idem
   expect(globalThis.__burritoTestApi.state.session.preAssessmentSubmittedAt).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
   expect(await screen.findByRole('heading', { name: 'הבוחן הוגש' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/pre-test/complete');
   expect(globalThis.__burritoTestApi.state.submissionAttempts).toHaveLength(2);
@@ -221,7 +227,9 @@ test('first-exam-only route submits the first assessment and ends without learni
   fireEvent.change(screen.getByRole('textbox', { name: 'טיוטה' }), {
     target: { value: 'טיוטת בחינה' },
   });
+  drawExamLine();
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבחינה' }));
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
 
   expect(await screen.findByRole('heading', { name: 'הבחינה הוגשה' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/first-exam/complete');
@@ -237,7 +245,7 @@ test('first-exam-only route submits the first assessment and ends without learni
   expect(submission.data.graph).toMatchObject({
     grid: false,
     drawMode: true,
-    graphStrokes: [],
+    graphStrokes: ['M 35.0 50.0 L 175.0 120.0'],
   });
   expect(submission.data.assessment.draft).toBe('טיוטת בחינה');
   expect(globalThis.__burritoTestApi.state.logs.some(
@@ -639,13 +647,16 @@ test('student workspace keeps writing across graph changes and reports what was 
   const submit = screen.getByRole('button', { name: 'הגשת הבוחן' });
   expect(submit).toBeDisabled();
   fireEvent.change(draft, { target: { value: 'דרך הפתרון שלי' } });
-  expect(submit).toBeEnabled();
+  expect(submit).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'רקע משובץ' }));
   expect(screen.getByRole('button', { name: 'רקע חלק' })).toHaveAttribute('aria-pressed', 'false');
   expect(draft).toHaveValue('דרך הפתרון שלי');
-  expect(screen.getByText('לוח השרטוט עדיין ריק.')).toBeInTheDocument();
+  expect(screen.getByText(/כדי להגיש, שרטטו קו/)).toBeInTheDocument();
+  drawExamLine();
+  expect(submit).toBeEnabled();
   fireEvent.click(submit);
-  expect(await screen.findByText('המחברת התקבלה ללא שרטוט.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
+  expect(await screen.findByText('המחברת והשרטוט התקבלו.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'סיום והתנתקות' }));
   expect(await screen.findByRole('heading', { name: 'מתחילים כאן' })).toBeInTheDocument();
 });
@@ -743,7 +754,9 @@ test('exam pages have independent selection, blank fractions and undo history an
   expect(denominator).toHaveValue('(x+1)(x+2)');
   fireEvent.keyDown(denominator, { key: 'y', ctrlKey: true });
   expect(denominator).toHaveValue('((x+1)(x+2))²');
+  drawExamLine();
   fireEvent.click(screen.getByRole('button', { name: 'הגשת הבוחן' }));
+  fireEvent.click(screen.getByRole('button', { name: 'אישור והגשה' }));
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
   const submission = api.state.logs.find(entry => entry.actionType === 'pre_assessment_submit');
   expect(submission.data.workspace.boxes).toMatchObject([

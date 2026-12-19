@@ -1,5 +1,6 @@
 import { generateId } from '../core/utils/idGenerator';
 import { REVISION } from '../core/processEvidence';
+import { isSegment } from '../core/graphGeometry';
 
 export const processState = (workspace, graph) => ({
   boxes: workspace.boxes, selectedBoxId: workspace.selectedBoxId, graph,
@@ -127,6 +128,11 @@ export function createRecorder({ sessionId, screen, getLogs, addLog }) {
       const count = graph.graphStrokes.length;
       const old = current.graph.graphStrokes.length;
       let kind = count > old ? 'stroke' : count < old ? 'remove_stroke' : 'graph_setting';
+      if (count > old) {
+        const style = graph.graphStrokeStyles.at(-1);
+        if (style === 'point') kind = 'graph_point';
+        if (isSegment(style)) kind = 'graph_segment';
+      }
       if (patch.graphView) {
         kind = patch.graphView.zoom === (current.graph.graphView?.zoom ?? 1) ? 'graph_pan' : 'graph_zoom';
       }

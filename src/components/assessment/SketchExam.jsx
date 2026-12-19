@@ -8,6 +8,7 @@ import { useProcessRecorder } from '../../hooks/useProcessRecorder';
 import { LogActionType } from '../../core/types/enums';
 import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import { generateLogId } from '../../core/utils/idGenerator';
+import { hasDrawnLine } from '../../core/graphGeometry';
 import FunctionSketchAssessmentView from './FunctionSketchAssessmentView';
 
 const planningVersion = 1;
@@ -59,8 +60,9 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
   }, [recordGraph, updateGraphWork, log, field]);
 
   const hasWriting = workspace.boxes.some(box => box.text.trim());
+  const hasDrawing = hasDrawnLine(graph);
   async function submit() {
-    if (inFlight.current || !hasWriting || session.preAssessmentSubmittedAt) return;
+    if (inFlight.current || !hasWriting || !hasDrawing || session.preAssessmentSubmittedAt) return;
     inFlight.current = true;
     setSaving(true);
     submissionId.current ??= generateLogId();
@@ -83,7 +85,7 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
 
   return <FunctionSketchAssessmentView
     title="בוחן מקדים" assessmentFunction={PRE_ASSESSMENT_FUNCTION}
-    workspace={workspace} graphWork={graph} capture={capture} hasWriting={hasWriting}
+    workspace={workspace} graphWork={graph} capture={capture} hasWriting={hasWriting} hasDrawing={hasDrawing}
     onWorkspaceChange={changeWorkspace} onWorkspaceBlur={blurWorkspace} onGraphUpdate={changeGraph}
     onSubmit={submit} submitDisabled={saving}
     submitLabel={saving ? 'שומר ומגיש...' : submitLabel}

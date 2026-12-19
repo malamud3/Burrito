@@ -1,3 +1,4 @@
+import { drawExamLine, pressPoint } from './examDrawing';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import App from '../src/app/App';
@@ -48,7 +49,9 @@ test('students define their own parts, work out of order and pin a live result w
   expect(screen.getByLabelText('תוצאה מוצמדת')).toHaveTextContent('ניסוח חדש');
   expect(screen.getByLabelText('תוצאה מוצמדת')).toHaveTextContent('תוצאה מתוקנת');
   expect(screen.getByRole('textbox', { name: 'שאלה שלי' })).toHaveValue('x+1');
+  drawExamLine();
   click('הגשת הבוחן');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
 
   const report = buildResearchReport(api.state.logs);
@@ -56,7 +59,7 @@ test('students define their own parts, work out of order and pin a live result w
   expect(process.matches).toBe(true);
   expect(process.issues).toEqual([]);
   expect(process.activity).toMatchObject({
-    pages_created: 2, edits: 1, transitions: 0,
+    pages_created: 2, edits: 2, transitions: 1,
     planning: { availability: 'from_start', openings: 2, titled_pages: 2, finding_pages: 1, pins: 1 },
   });
   const { boxes } = process.submission;
@@ -72,7 +75,8 @@ test('students define their own parts, work out of order and pin a live result w
   const scores = { preAssessment: { total: 12, rubricVersion: 3, maxScore: 20 } };
   expect(sameScoreGroups([{ process, scores }, { process: earlier, scores }])).toEqual([]);
   const view = render(<WorkView frame={process.submission} />);
-  expect(screen.queryByText('תוצאה מתוקנת')).toBeNull();
+  expect(screen.getByText('תוצאה מתוקנת')).toBeInTheDocument();
+  expect(screen.getByText('ניסוח חדש')).toBeInTheDocument();
   view.rerender(<WorkView frame={replay(process.revisions).frames.at(-1)} />);
   expect(screen.getByText('תוצאה מתוקנת')).toBeInTheDocument();
 });
@@ -94,7 +98,9 @@ test('the first question can be written on the fixed draft and survives a return
   click('חלוקה לחלקים');
   click('לדף 1 · שאלה ראשונה');
   expect(screen.getByRole('textbox', { name: 'שאלה ראשונה' })).toHaveValue('x+1=3');
+  drawExamLine();
   click('הגשת הבוחן');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
   const events = api.state.logs.filter(e => researchTypes.has(e.actionType));
   expect(events.filter(e => !validResearchEvent(e))).toEqual([]);
@@ -132,7 +138,9 @@ test('changing the pin, clearing a result and deleting a part leave no stale ref
   click('מחיקה');
   expect(screen.queryByLabelText('תוצאה מוצמדת')).toBeNull();
   expect(screen.getByRole('textbox', { name: 'טיוטה' })).toHaveValue('abc');
+  drawExamLine();
   click('הגשת הבוחן');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבוחן הוגש' });
   const { process } = buildResearchReport(api.state.logs).sessions[0];
   const { frames } = replay(process.revisions);
@@ -154,14 +162,64 @@ test('opening the plan alongside the graph in the standalone exam does not imply
   click('הגדלת תצוגה');
   click('חזרה למחברת');
   edit('טיוטה', 'x');
+  drawExamLine();
   click('הגשת הבחינה');
+  click('אישור והגשה');
   await screen.findByRole('heading', { name: 'הבחינה הוגשה' });
   const { process } = buildResearchReport(api.state.logs).sessions[0];
   expect(process.activity).toMatchObject({
-    edits: 1, pages_created: 0, first_component: 'draft',
+    edits: 2, pages_created: 0, first_component: 'draft',
     planning: { availability: 'from_start', openings: 1, titled_pages: 0, finding_pages: 0, pins: 0 },
   });
   expect(process.revisions.map(r => r.kind)).toContain('graph_zoom');
+});
+
+test('point and segment tools snap, survive zoom and resume, and cannot submit a cleared graph', async () => {
+  const { api, app } = await start();
+  edit('טיוטה', 'x');
+  const submit = () => screen.getByRole('button', { name: 'הגשת הבוחן' });
+  click('נקודה');
+  pressPoint(176, 121);
+  pressPoint(351, 61);
+  expect(submit()).toBeDisabled();
+  click('קטע');
+  pressPoint(177, 122);
+  pressPoint(175, 120);
+  expect(submit()).toBeDisabled();
+  click('הגדלת תצוגה');
+  pressPoint(352, 25);
+  const line = () => document.querySelector('[data-kind="segment"]');
+  expect(line()).toHaveAttribute('d', 'M 175 120 L 350 60');
+  expect(submit()).toBeEnabled();
+  click('ביטול השרטוט האחרון');
+  expect(submit()).toBeDisabled();
+  click('איפוס תצוגה');
+  click(/סגנון קו/);
+  pressPoint(175, 120);
+  pressPoint(350, 60);
+  await waitFor(() => expect(api.state.session.graphWork.graphStrokeStyles).toEqual(['point','point','segment-dashed']));
+  app.unmount();
+  render(<App />);
+  await screen.findByRole('textbox', { name: 'טיוטה' });
+  expect(line()).toHaveClass('is-dashed');
+  click('ניקוי השרטוט');
+  click('ניקוי');
+  expect(submit()).toBeDisabled();
+  expect(document.querySelector('[data-kind="point"]')).toBeNull();
+  click('יד חופשית');
+  drawExamLine();
+  click('הגשת הבוחן');
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  click('חזרה לעבודה');
+  expect(api.state.logs.some(e => e.actionType === 'pre_assessment_submit')).toBe(false);
+  click('הגשת הבוחן');
+  click('אישור והגשה');
+  await screen.findByRole('heading', { name: 'הבוחן הוגש' });
+  const { process } = buildResearchReport(api.state.logs).sessions[0];
+  expect(process.matches).toBe(true);
+  expect(process.issues).toEqual([]);
+  expect(process.activity.steps.filter(s => s.action === 'graph_point')).toHaveLength(2);
+  expect(process.activity.steps.filter(s => s.action === 'graph_segment')).toHaveLength(2);
 });
 
 test('page validation accepts older pages and limits pinned notes in snapshots', () => {

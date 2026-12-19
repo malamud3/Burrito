@@ -39,6 +39,11 @@ function SessionReport({ session, expanded }) {
       <small dir="ltr">{session.session_id}</small>
       <p>שהייה בתיבות {(session.duration_ms / 1000).toFixed(3)} שניות · {session.clicks} לחיצות</p>
       <ActivitySummary process={session.process} expanded={expanded} />
+      {session.focus_ms && <p>זמן מיקוד בשניות · תכנון {(session.focus_ms.plan / 1000).toFixed(3)}
+        {' · '}מחברת {(session.focus_ms.notebook / 1000).toFixed(3)}
+        {' · '}שרטוט {(session.focus_ms.graph / 1000).toFixed(3)}
+        {session.focus_ms.unknown > 0 && <> · ללא סיווג {(session.focus_ms.unknown / 1000).toFixed(3)}</>}
+      </p>}
       <ProcessSummary process={session.process} />
       {scores.preAssessment && <p>ציון ידני בבוחן המקדים <bdi>{scores.preAssessment.total}/{scores.preAssessment.maxScore}</bdi>
         {' · '}מחוון v{scores.preAssessment.rubricVersion}

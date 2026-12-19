@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { FUNCTION_ASSESSMENT_QUESTIONS } from '../src/core/constants/functionAssessments.js';
 import { validPages, validDrawing } from '../src/core/processEvidence.js';
+import { hasDrawnLine } from '../src/core/graphGeometry.js';
 import { LogActionType } from '../src/core/types/enums.js';
 import { HttpError } from './httpError.js';
 
@@ -66,6 +67,9 @@ function validateSubmission({ actionType, data }) {
     return;
   }
   const boxes = workspace?.boxes;
+  if (!hasDrawnLine(graph)) {
+    throw new HttpError(400, 'כדי להגיש, שרטטו קו ביד חופשית או חברו שתי נקודות לקטע.');
+  }
   if (!Array.isArray(boxes) || !boxes.length ||
       (data.schemaVersion === 3 && (
         !validPages(boxes) || !validDrawing(graph) || !boxes.some(box => box.text.trim()) ||

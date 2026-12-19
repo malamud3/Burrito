@@ -34,6 +34,7 @@ export const conditions = {
 };
 
 export function validReview(data) {
+  if (data.presentationVersion !== undefined && ![1, 2].includes(data.presentationVersion)) return false;
   const text = value => typeof value === 'string' && value.length <= 4000;
   if (data.version === 3 ? !validCoding(data) : data.condition === 'work') return false;
   const keys = Object.keys(reviewDimensions(data.version));

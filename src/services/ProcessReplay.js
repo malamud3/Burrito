@@ -149,8 +149,8 @@ export function agreement(sessions, condition, version = 3) {
     return [first('coder1'), first('coder2')];
   }).filter(([a,b]) => a && b && a.reviewerCode.trim() !== b.reviewerCode.trim());
   return Object.keys(reviewDimensions(version)).map(key => {
-    const pairs = candidates.filter(pair => pair.every(r =>
-      !['partial','missing'].includes(r.referenceStatus) && r.ratings?.[key] != null));
+    const pairs = candidates.filter(pair => (pair[0].presentationVersion ?? 1) === (pair[1].presentationVersion ?? 1)
+      && pair.every(r => !['partial','missing'].includes(r.referenceStatus) && r.ratings?.[key] != null));
     const known = pairs.filter(pair => pair.every(review => review.ratings[key] !== 'unknown'));
     const bothUnknown = pairs.filter(pair => pair.every(r => r.ratings[key] === 'unknown')).length;
     return { key, pairs: pairs.length, known: known.length,

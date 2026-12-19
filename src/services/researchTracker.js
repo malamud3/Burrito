@@ -17,6 +17,10 @@ function readBox(target) {
   return { box_id: boxId, box_type: boxType, box_title: boxTitle };
 }
 
+function workspaceView() {
+  return document.getElementById('function-notebook')?.dataset.workspaceView;
+}
+
 function buttonFields(button) {
   const { buttonId, buttonLabel } = button.dataset;
   const label = buttonLabel || button.textContent?.trim() || button.getAttribute('aria-label') ||
@@ -66,28 +70,29 @@ export function createResearchTracker(actor, screen, addLog) {
   function exit(reason, time = Date.now(), tick = Math.round(performance.now())) {
     commitName(time);
     if (!active) return;
-    const { box, started, visit } = active;
+    const { box, started, visit, view } = active;
     active = null;
     record('box_exit', { ...box, duration_ms: Math.max(0, tick - started) },
-      { visit_id: visit, reason }, time);
+      { visit_id: visit, reason, workspace_view: view }, time);
   }
 
   function activate(target, reason, time = Date.now()) {
     if (suspended || document.hidden) return;
     const box = readBox(target);
-    if (active?.box.box_id === box?.box_id) return;
+    const view = workspaceView();
+    if (active?.box.box_id === box?.box_id && active?.view === view) return;
     const tick = Math.round(performance.now());
     exit(box ? 'switch' : reason, time, tick);
     if (box) {
       const visit = generateId('visit');
-      active = { box, started: tick, visit };
-      record('box_enter', box, { visit_id: visit, reason }, time);
+      active = { box, started: tick, visit, view };
+      record('box_enter', box, { visit_id: visit, reason, workspace_view: view }, time);
     }
   }
 
   function onPointer({ target }) {
     pointerBox = readBox(target)?.box_id;
-    activate(target, target.closest?.('[data-button-id="submit"]') ? 'submit' : 'pointer');
+    activate(target, target.closest?.('[data-button-id="submit.review"]') ? 'submission_review' : 'pointer');
   }
   function clearPointer() { pointerBox = null; }
   function onFocusOut({ target, relatedTarget }) {
@@ -102,10 +107,10 @@ export function createResearchTracker(actor, screen, addLog) {
     const button = target.closest?.('button, [role="button"], input[type="submit"], input[type="button"]');
     clearPointer();
     if (button?.disabled || button?.getAttribute('aria-disabled') === 'true' || button?.dataset.login) return;
-    activate(target, button?.dataset.buttonId === 'submit' ? 'submit' : 'click', time);
+    activate(target, button?.dataset.buttonId === 'submit.review' ? 'submission_review' : 'click', time);
     if (!button) return;
     commitName(time);
-    const meta = {};
+    const meta = { workspace_view: workspaceView() };
     if (button.dataset.nextValue !== undefined) meta.new_value = JSON.parse(button.dataset.nextValue);
     if (active) meta.visit_id = active.visit;
     record('button_click', { ...readBox(button), ...buttonFields(button) }, meta, time);

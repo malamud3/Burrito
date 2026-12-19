@@ -248,6 +248,8 @@ function AutoGrowInlineTextarea({ inputRef, value, ...props }) {
 
 function AccordionMathBox({
   box,
+  compactKeyboard,
+  onToggleKeyboard,
   isSelected,
   autoFocusOnMount,
   paged,
@@ -1238,6 +1240,8 @@ function AccordionMathBox({
       >
         {paged ? (
           <ExamKeyboard
+            compact={compactKeyboard}
+            onToggleCompact={onToggleKeyboard}
             displayName={displayName}
             source={defaultFraction}
             onInsert={handleInsertText}
@@ -1436,6 +1440,7 @@ function FunctionNotebook({
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const hasTable = boxes.some(box => box.tableColumns);
   const [planning, setPlanning] = useState(false);
+  const [compactKeyboard, setCompactKeyboard] = useState(false);
   const pinned = paged && boxes.find(box => box.pinned);
   const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(
@@ -1548,12 +1553,20 @@ function FunctionNotebook({
   const lastFraction = paged ? null : getLastFraction();
   const currentTab = useRef(null);
   useLayoutEffect(() => {
-    currentTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const tab = currentTab.current;
+    if (!tab) return;
+    const reveal = () => tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(tab.parentElement);
+    return () => observer.disconnect();
   }, [activeBox?.id, activeBox?.name, planning]);
 
   return (
     <section
       id="function-notebook"
+      data-workspace-view={paged ? (planning ? 'plan' : 'notebook') : undefined}
       className="function-notebook"
       aria-label="סביבת הכתיבה"
     >
@@ -1575,12 +1588,14 @@ function FunctionNotebook({
             {boxes.map((page, index) => {
               const current = page.id === activeBox?.id;
               const { box_title: title, box_type: type } = notebookBox(page);
+              const pageTitle = page.tableColumns && !page.name.trim() ? 'טבלה' : title;
               return (
                 <button
                   type="button"
                   key={page.id}
                   ref={current ? currentTab : null}
                   aria-current={current ? 'page' : undefined}
+                  aria-label={`${index + 1} ${pageTitle}`}
                   aria-controls={`notebook-page-${page.id}`}
                   data-box-id={current ? page.id : undefined}
                   data-box-type={current ? type : undefined}
@@ -1588,12 +1603,12 @@ function FunctionNotebook({
                   data-button-id="page.open"
                   data-button-label={title}
                   data-next-value={JSON.stringify(page.id)}
-                  title={title}
+                  title={pageTitle}
                   onMouseDown={event => { if (current) event.preventDefault(); }}
                   onClick={() => selectBox(page.id)}
                 >
                   <span>{index + 1}</span>
-                  <bdi>{page.tableColumns && !page.name.trim() ? 'טבלה' : title}</bdi>
+                  <bdi>{pageTitle}</bdi>
                 </button>
               );
             })}
@@ -1622,6 +1637,8 @@ function FunctionNotebook({
               key={box.id}
               box={box}
               isSelected={!planning && activeBox?.id === box.id}
+              compactKeyboard={compactKeyboard}
+              onToggleKeyboard={() => setCompactKeyboard(value => !value)}
               paged={paged}
               autoFocusOnMount={!planning && box.id === newlyAddedBoxId}
               defaultFraction={defaultFraction}

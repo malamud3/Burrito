@@ -6,7 +6,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useLogger } from '../../hooks/useLogger';
 import { useProcessRecorder } from '../../hooks/useProcessRecorder';
 import { LogActionType } from '../../core/types/enums';
-import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
+import { LEGACY_PRE_ASSESSMENT_FUNCTION, PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import { generateLogId } from '../../core/utils/idGenerator';
 import { hasDrawnLine } from '../../core/graphGeometry';
 import FunctionSketchAssessmentView from './FunctionSketchAssessmentView';
@@ -20,6 +20,8 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
   const { log, logAndSync } = useLogger();
   const { show } = useNotification();
   const navigate = useNavigate();
+  const assessmentFunction = session.preAssessmentExpression === LEGACY_PRE_ASSESSMENT_FUNCTION.expression
+    ? LEGACY_PRE_ASSESSMENT_FUNCTION : PRE_ASSESSMENT_FUNCTION;
   const graph = session.graphWork;
   const workspace = session.renatoWork.workspace;
   const { recordPage, recordGraph, capture, finish } = useProcessRecorder(workspace, graph);
@@ -35,14 +37,14 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
     const started = store.getPhaseLogs().some(entry =>
       entry.actionType === LogActionType.PRE_ASSESSMENT_START && entry.data?.sessionId === session.sessionId);
     if (!started) log(LogActionType.PRE_ASSESSMENT_START, {
-      functionExpression: PRE_ASSESSMENT_FUNCTION.expression, activityVariant, planningVersion,
+      functionExpression: assessmentFunction.expression, activityVariant, planningVersion,
     });
     if (!graph.drawMode && !graph.graphStrokes.length) {
       updateGraphWork({ drawMode: true });
       log(LogActionType.EDIT, { field: field + '.graph', changed: ['drawMode'] });
     }
   }, [store, session.isActive, session.sessionId, session.preAssessmentSubmittedAt, log,
-    graph.drawMode, graph.graphStrokes.length, updateGraphWork, field, activityVariant]);
+    graph.drawMode, graph.graphStrokes.length, updateGraphWork, field, activityVariant, assessmentFunction]);
 
   const changeWorkspace = useCallback((patch, command) => {
     recordPage(patch, command);
@@ -70,7 +72,7 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
       const submittedAt = Date.now();
       const confirmed = await logAndSync(LogActionType.PRE_ASSESSMENT_SUBMIT, {
         schemaVersion: 3, revisionId: finish(), submittedAt, activityVariant, planningVersion,
-        functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
+        functionExpression: assessmentFunction.expression,
         assessment: { draft: workspace.text }, graph, workspace,
       }, null, submissionId.current);
       markPreAssessmentSubmitted(confirmed.data.submittedAt ?? confirmed.timestamp);
@@ -84,7 +86,7 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
   }
 
   return <FunctionSketchAssessmentView
-    title="בוחן מקדים" assessmentFunction={PRE_ASSESSMENT_FUNCTION}
+    title="בוחן מקדים" assessmentFunction={assessmentFunction}
     workspace={workspace} graphWork={graph} capture={capture} hasWriting={hasWriting} hasDrawing={hasDrawing}
     onWorkspaceChange={changeWorkspace} onWorkspaceBlur={blurWorkspace} onGraphUpdate={changeGraph}
     onSubmit={submit} submitDisabled={saving}

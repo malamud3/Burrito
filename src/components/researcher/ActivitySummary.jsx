@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { conditions, dimensions, judgments, reviewers } from '../../core/processEvidence';
+import { conditions, reviewDimensions, judgments, reviewers } from '../../core/processEvidence';
 import { background } from '../../core/studyCoding';
 import { sameScoreGroups } from '../../services/ProcessMeasures';
 
@@ -80,12 +80,12 @@ export function ScoreComparison({ sessions }) {
           return <tr key={number}><td>{number}{(issues.length || process.issues.length) ? ' · לבדיקה' : ''}</td>
             <td>{componentName(a.first_component)}</td><td>{a.edits}</td><td>{a.transitions}</td><td>{a.returns}</td>
             <td>{seconds(a.elapsed_ms)}</td><td>{process.reviews.map(r => {
-              const key = JSON.stringify([r.reviewer, r.reviewerCode, r.condition]);
-              if (r.version !== 3 || !r.ratings || seen.has(key) ||
+              const key = JSON.stringify([r.reviewer, r.reviewerCode, r.condition, r.version]);
+              if (r.version < 3 || !r.ratings || seen.has(key) ||
                   ['partial','missing'].includes(r.referenceStatus)) return null;
               seen.add(key);
-              return <details key={key}><summary>{reviewers[r.reviewer]} · {conditions[r.condition]}</summary>
-                {Object.entries(dimensions).map(([k, label]) => <p key={k}>{label} — {judgments[r.ratings[k]]}</p>)}
+              return <details key={key}><summary>{reviewers[r.reviewer]} · {conditions[r.condition]} · גרסה {r.version}</summary>
+                {Object.entries(reviewDimensions(r.version)).map(([k, label]) => <p key={k}>{label} — {judgments[r.ratings[k]]}</p>)}
               </details>;
             })}</td></tr>;
         })}</tbody></table></div>

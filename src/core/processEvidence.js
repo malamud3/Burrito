@@ -10,7 +10,7 @@ const originalDimensions = {
   monitoring: 'גמישות, בדיקה ותיקון',
   integration: 'שילוב חלקי הפתרון והייצוגים',
 };
-export const dimensions = {
+const expandedDimensions = {
   ...originalDimensions,
   monitoring: 'בקרה, זיהוי סתירות ותיקון',
   autonomy: 'עצמאות בבניית תתי־מטרות',
@@ -18,7 +18,16 @@ export const dimensions = {
   flexibility: 'שינוי אסטרטגיה בעקבות מידע חדש',
 };
 
-export const reviewDimensions = version => version === 3 ? dimensions : originalDimensions;
+export const REVIEW_VERSION = 4;
+export const dimensions = {
+  goals: originalDimensions.goals,
+  dependencies: originalDimensions.dependencies,
+};
+
+export function reviewDimensions(version) {
+  if (version === REVIEW_VERSION) return dimensions;
+  return version === 3 ? expandedDimensions : originalDimensions;
+}
 
 export const judgments = {
   unknown: 'אין די ראיות', supported: 'נתמך', partial: 'נתמך חלקית', contrary: 'ראיה סותרת',
@@ -27,21 +36,38 @@ export const reviewers = {
   student: 'הסבר תלמיד', teacher: 'הערכת מורה', coder1: 'מקודד א׳', coder2: 'מקודד ב׳',
   researcher: 'הכרעת חוקר',
 };
+export const pilotConditions = {
+  product: 'ניקוד ותוצר',
+  process: 'ניקוד, תוצר ושחזור',
+};
 export const conditions = {
-  score: 'א · ניקוד בלבד', product: 'ב · ניקוד ותוצר', process: 'ג · ניקוד, תוצר ותהליך',
+  ...pilotConditions,
   trace: 'רצף העבודה בלבד',
+  score: 'ניקוד בלבד',
   work: 'תוצר בלבד, בלי ציון',
 };
+
+function validPilotReview(data) {
+  if (data.connections != null || data.correction != null) return false;
+  if (data.reviewer === 'student') return data.condition === 'trace' && data.displayedScore == null;
+  const score = data.displayedScore;
+  return Object.hasOwn(pilotConditions, data.condition) && data.presentationVersion === 2 &&
+    Number.isSafeInteger(data.scoreVersion) && Number.isSafeInteger(score?.total) &&
+    Number.isSafeInteger(score.maximum) && score.total >= 0 && score.maximum > 0 && score.total <= score.maximum &&
+    Object.keys(data.ratings ?? {}).length === Object.keys(dimensions).length &&
+    Object.keys(data.evidence ?? {}).every(key => Object.hasOwn(dimensions, key));
+}
 
 export function validReview(data) {
   if (data.presentationVersion !== undefined && ![1, 2].includes(data.presentationVersion)) return false;
   const text = value => typeof value === 'string' && value.length <= 4000;
-  if (data.version === 3 ? !validCoding(data) : data.condition === 'work') return false;
+  if (data.version === REVIEW_VERSION && !validPilotReview(data)) return false;
+  if (data.version >= 3 ? !validCoding(data) : data.condition === 'work') return false;
   const keys = Object.keys(reviewDimensions(data.version));
   const classified = keys.filter(k => data.ratings?.[k] !== 'unknown');
   const structured = data.version >= 2 && data.reviewer !== 'student';
   if (structured && !classified.every(k => text(data.evidence?.[k]) && data.evidence[k].trim())) return false;
-  return [1, 2, 3].includes(data.version) && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
+  return [1, 2, 3, REVIEW_VERSION].includes(data.version) && typeof data.reviewer === 'string' && Object.hasOwn(reviewers, data.reviewer) &&
     typeof data.condition === 'string' && Object.hasOwn(conditions, data.condition) && text(data.notes) &&
     (data.notes.trim().length > 0 || (structured && classified.length > 0)) &&
     text(data.alternative) && text(data.revisionId) && text(data.reviewerCode) &&

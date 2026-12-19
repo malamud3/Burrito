@@ -1,3 +1,5 @@
+export { RENATO_TASK as PRE_ASSESSMENT_FUNCTION } from './renato.js';
+
 export const FUNCTION_ASSESSMENT_QUESTIONS = Object.freeze([
   { key: 'domain', label: 'א. מצאו את תחום ההגדרה.', rows: 2 },
   { key: 'derivative', label: 'ב. מצאו את הנגזרת.', rows: 3 },
@@ -11,7 +13,7 @@ export const FUNCTION_ASSESSMENT_QUESTIONS = Object.freeze([
   { key: 'graph', label: 'י. שרטטו סקיצה של הגרף וציינו את המאפיינים שסימנתם.', rows: 4 },
 ]);
 
-export const PRE_ASSESSMENT_FUNCTION = Object.freeze({
+export const LEGACY_PRE_ASSESSMENT_FUNCTION = Object.freeze({
   name: 'h(x)',
   numerator: 'x²',
   denominator: 'x² − 8x + 15',

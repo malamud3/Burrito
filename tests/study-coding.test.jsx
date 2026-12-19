@@ -31,7 +31,7 @@ const logs = [
   frame(4, 3500, 'stroke', state('x', true), 'graph'),
   frame(5, 38500, 'revise', final, 'page-id'),
   frame(6, 39000, 'submit', final),
-  event('pre_assessment_submit', 39001, { schemaVersion: 3, functionExpression: 'h(x)', revisionId: 'r6',
+  event('pre_assessment_submit', 39001, { schemaVersion: 3, assessment: { draft: 'private-answer' }, functionExpression: 'h(x)', revisionId: 'r6',
     workspace: { boxes: final.boxes, selectedBoxId: 'page-id' }, graph: final.graph }),
 ];
 
@@ -67,7 +67,7 @@ test('measures first activity, batched edits, gaps and revisits without counting
 
 const unknown = keys => Object.fromEntries(Object.keys(keys).map(k => [k, 'unknown']));
 const review = { version: 3, condition: 'trace', reviewer: 'coder1', reviewerCode: 'secret-rater',
-  notes: 'private-note', alternative: '', ratings: unknown(dimensions), revisionId: 'r5', startRevisionId: 'r2',
+  notes: 'private-note', alternative: '', ratings: unknown(reviewDimensions(3)), revisionId: 'r5', startRevisionId: 'r2',
   connections: { states: { ...unknown(links), factors_domain: 'used', points_graph: 'conflict' }, evidence: 'secret-link' },
   correction: { scope: 'linked', source: 'unknown', evidence: 'private-correction' } };
 
@@ -104,10 +104,12 @@ test('same-score cases must share task, route, rubric version and maximum', () =
     example({}, { expression: 'g(x)' }), example({ total: 11 }), example()])[0].map(x => x.number)).toEqual([1, 6]);
 });
 
-test('researcher records optional context and can code a product without seeing the grade or prior reviews', async () => {
+test('researcher records optional context and codes only the two pilot dimensions after scoring', async () => {
   const api = globalThis.__burritoTestApi;
   api.state.auth = { role: 'researcher', username: 'researcher', auditId: 'audit' };
-  api.state.logs = [...logs, event('process_review', 50000, review)];
+  api.state.logs = [...logs, event('process_review', 50000, review), event('assessment_score', 51000, {
+    assessmentType: 'preAssessment', scores: { domain: 2 }, rubricVersion: 3,
+  })];
   window.history.replaceState({}, '', '/researcher');
   render(<App />);
   const change = (element, value) => fireEvent.change(element, { target: { value } });
@@ -120,23 +122,23 @@ test('researcher records optional context and can code a product without seeing 
   fireEvent.click(screen.getByText('שמירת נתוני רקע'));
   await screen.findByText('נתוני הרקע נשמרו.');
   change(screen.getByLabelText('מקור ההערכה'), 'teacher');
-  change(screen.getByLabelText('מידע שיוצג'), 'work');
+  change(screen.getByLabelText('מידע שיוצג'), 'product');
   fireEvent.click(screen.getByText('פתיחת תיעוד'));
   const dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByText('private-answer')).toBeVisible();
   expect(dialog.queryByText('private-note')).toBeNull();
   expect(dialog.queryByRole('slider')).toBeNull();
-  expect(dialog.queryByText(/ניקוד מתמטי/)).toBeNull();
+  expect(dialog.getByText('2/20')).toBeVisible();
   change(dialog.getByLabelText(/קוד המעריך/), 'A');
   for (const label of Object.values(dimensions)) change(dialog.getByLabelText(label), 'unknown');
   change(dialog.getByLabelText(/מדוע אין די/), 'unavailable');
-  fireEvent.click(dialog.getByLabelText('תיעוד קשרים מתמטיים'));
-  change(dialog.getByLabelText(links.domain_extrema), 'used');
-  expect(dialog.getByText('שמירת תיעוד')).toBeDisabled();
-  change(dialog.getByLabelText('בסיס לקידוד הקשרים'), 'evidence');
+  fireEvent.click(dialog.getByText('דוגמאות לקשרים מתמטיים'));
+  expect(dialog.getByText(links.domain_extrema)).toBeVisible();
+  expect(dialog.getAllByRole('combobox')).toHaveLength(2);
   fireEvent.click(dialog.getByText('שמירת תיעוד'));
   await screen.findByText('התיעוד נשמר.');
   const saved = api.state.logs.filter(e => e.actionType === 'process_review').at(-1);
-  expect(saved.data).toMatchObject({ version: 3, condition: 'work', displayedScore: null,
-    connections: { states: { domain_extrema: 'used' } } });
+  expect(saved.data).toMatchObject({ version: 4, condition: 'product', displayedScore: { total: 2 } });
+  expect(saved.data.ratings).toEqual({ goals: 'unknown', dependencies: 'unknown' });
+  expect(saved.data).not.toHaveProperty('connections');
 });

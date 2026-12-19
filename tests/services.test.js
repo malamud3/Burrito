@@ -198,14 +198,17 @@ test('assessment scoring records preserve free-form drafts, workspaces, and grap
   });
 });
 
-test('both form-specific answer keys cover all scored items', () => {
+test('current and historical answer keys cover all scored items', () => {
   const questionKeys = FUNCTION_ASSESSMENT_QUESTIONS.map(({ key }) => key).sort();
 
   expect(Object.keys(ASSESSMENT_ANSWER_KEYS.preAssessment).sort()).toEqual(questionKeys);
   expect(Object.keys(ASSESSMENT_ANSWER_KEYS.transferAssessment).sort()).toEqual(questionKeys);
-  expect(ASSESSMENT_ANSWER_KEYS.preAssessment.domain.expected).toContain('3, 5');
+  expect(ASSESSMENT_ANSWER_KEYS.legacyPreAssessment.domain.expected).toContain('3, 5');
+  expect(ASSESSMENT_ANSWER_KEYS.preAssessment.domain.expected).toContain('1, 3');
+  expect(ASSESSMENT_ANSWER_KEYS.preAssessment.derivative.expected).toContain('2x(3 − 2x)');
+  expect(ASSESSMENT_ANSWER_KEYS.preAssessment.extremaPoints.expected).toContain('(3/2, −3)');
   expect(ASSESSMENT_ANSWER_KEYS.transferAssessment.domain.expected).toContain('2, 4');
-  expect(ASSESSMENT_ANSWER_KEYS.preAssessment.extremaPoints.expected).toContain('−15');
+  expect(ASSESSMENT_ANSWER_KEYS.legacyPreAssessment.extremaPoints.expected).toContain('−15');
   expect(ASSESSMENT_ANSWER_KEYS.transferAssessment.extremaPoints.expected).toContain('−8');
 });
 

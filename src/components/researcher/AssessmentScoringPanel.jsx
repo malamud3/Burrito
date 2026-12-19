@@ -1,7 +1,7 @@
 import SubmittedPage from './SubmittedPage';
 import { graphScale } from '../../core/constants/graphWindow';
 import { useEffect, useMemo, useState } from 'react';
-import { FUNCTION_ASSESSMENT_QUESTIONS } from '../../core/constants/functionAssessments';
+import { FUNCTION_ASSESSMENT_QUESTIONS, PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessments';
 import {
   ASSESSMENT_RUBRIC_VERSION,
   ASSESSMENT_RUBRIC_CRITERIA,
@@ -67,7 +67,9 @@ export default function AssessmentScoringPanel({ logs }) {
 
   const free = selected?.isFreeFormDraft && selected.assessmentType === 'preAssessment';
   const rubric = free ? ASSESSMENT_RUBRIC_VERSION : 2;
-  const legacyGraph = free && !graphScale(selected.graph?.viewport).wide;
+  const legacyGraph = free && graphScale(selected.graph?.viewport).legacy;
+  const answerKey = selected?.assessmentType === 'preAssessment' && selected.functionExpression !== PRE_ASSESSMENT_FUNCTION.expression
+    ? answerKeys?.legacyPreAssessment : answerKeys?.[selected?.assessmentType];
   const maxScore = ASSESSMENT_SCORE_MAX - (draftScores.graph === 'unobservable' ? 2 : 0);
   const complete = FUNCTION_ASSESSMENT_QUESTIONS.every(
     ({ key }) => draftScores[key] !== '',
@@ -191,12 +193,12 @@ export default function AssessmentScoringPanel({ logs }) {
                 {(!selected.isFreeFormDraft || selected.answers[key]) && (
                   <blockquote>{selected.answers[key] || 'לא נמסרה תשובה.'}</blockquote>
                 )}
-                {answerKeys?.[selected.assessmentType]?.[key] && (
+                {answerKey?.[key] && (
                   <details className="assessment-answer-key">
                     <summary>מפתח תשובה ומדיניות ניקוד</summary>
-                    <p><strong>תשובה צפויה:</strong> {answerKeys[selected.assessmentType][key].expected}</p>
-                    <p><strong>2 נקודות:</strong> {answerKeys[selected.assessmentType][key].fullCredit}</p>
-                    <p><strong>1 נקודה:</strong> {answerKeys[selected.assessmentType][key].partialCredit}</p>
+                    <p><strong>תשובה צפויה:</strong> {answerKey[key].expected}</p>
+                    <p><strong>2 נקודות:</strong> {answerKey[key].fullCredit}</p>
+                    <p><strong>1 נקודה:</strong> {answerKey[key].partialCredit}</p>
                   </details>
                 )}
               </div>

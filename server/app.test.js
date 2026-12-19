@@ -398,6 +398,16 @@ describe('server API', () => {
     expect(repository.events.get(review.id).data.raterId).toBe('researcher');
     expect((await student.get('/api/logs')).body.logs.map(l => l.id)).toEqual(['revision-1']);
     expect((await researcher.get('/api/logs')).body.logs).toHaveLength(2);
+
+    const data = { ...review.data, reviewer: 'coder1', version: 4, condition: 'product', revisionId: '',
+      presentationVersion: 2, scoreVersion: 1500, displayedScore: { total: 12, maximum: 20 },
+      ratings: { goals: 'partial', dependencies: 'unknown' }, evidence: { goals: 'seen in draft' } };
+    const pilot = patch => post(researcher, { ...review, id: 'pilot', data: { ...data, ...patch } });
+    await pilot({ condition: 'work' }).expect(400);
+    await pilot({ ratings: { ...data.ratings, reuse: 'unknown' } }).expect(400);
+    await pilot({ evidence: {} }).expect(400);
+    await pilot({ displayedScore: null }).expect(400);
+    await pilot({}).expect(201);
   });
 
   test('protects researcher login and makes local-data import idempotent', async () => {

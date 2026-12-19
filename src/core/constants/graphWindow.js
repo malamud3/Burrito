@@ -1,5 +1,6 @@
 // Older paths are stored in SVG pixels. An unversioned drawing must keep its original scale.
-export const EXAM_WINDOW = Object.freeze({ xMin: -5, xMax: 15, yMin: -25, yMax: 10 });
+export const EXAM_WINDOW = Object.freeze({ xMin: -4, xMax: 10, yMin: -6, yMax: 4 });
+export const LEGACY_EXAM_WINDOW = Object.freeze({ xMin: -5, xMax: 15, yMin: -25, yMax: 10 });
 const ORIGINAL_WINDOW = { xMin: -3.5, xMax: 6.5, yMin: -5.5, yMax: 4.5 };
 export const GRAPH_WIDTH = 700;
 export const GRAPH_HEIGHT = 420;
@@ -26,8 +27,9 @@ export function zoomAt(view, step, anchor = { x: GRAPH_WIDTH / 2, y: GRAPH_HEIGH
 }
 
 export function graphScale(viewport, view = FULL_VIEW) {
-  const wide = viewport && Object.keys(EXAM_WINDOW).every(key => viewport[key] === EXAM_WINDOW[key]);
-  const { xMin, xMax, yMin, yMax } = wide ? EXAM_WINDOW : ORIGINAL_WINDOW;
+  const bounds = [EXAM_WINDOW, LEGACY_EXAM_WINDOW].find(window =>
+    Object.keys(window).every(key => viewport?.[key] === window[key]));
+  const { xMin, xMax, yMin, yMax } = bounds || ORIGINAL_WINDOW;
   const { zoom, left, top } = view;
   const dx = GRAPH_WIDTH / (xMax - xMin) * zoom;
   const dy = GRAPH_HEIGHT / (yMax - yMin) * zoom;
@@ -47,7 +49,7 @@ export function graphScale(viewport, view = FULL_VIEW) {
   const start = fromPoint(23, 18);
   const end = fromPoint(GRAPH_WIDTH - 23, GRAPH_HEIGHT - 18);
   return {
-    x, y, fromPoint, wide, gridWidth: xStep * dx, gridHeight: yStep * dy,
+    x, y, fromPoint, legacy: !bounds, gridWidth: xStep * dx, gridHeight: yStep * dy,
     minorWidth: xStep * dx / (xStep === 1 && dx >= 65 ? 4 : 2),
     minorHeight: yStep * dy / (yStep === 5 ? 5 : yStep === 2 ? 4 : 2),
     xTicks: ticks(start.x, end.x, xStep),

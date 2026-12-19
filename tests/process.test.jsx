@@ -2,10 +2,11 @@ import { drawExamLine } from './examDrawing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
 import App from '../src/app/App';
-import { EXAM_WINDOW, graphScale } from '../src/core/constants/graphWindow';
+import { EXAM_WINDOW, LEGACY_EXAM_WINDOW, graphScale } from '../src/core/constants/graphWindow';
 import { createInitialSessionState, normalizeSessionState } from '../src/core/session/sessionState';
 import { REVIEW, validRevision, dimensions } from '../src/core/processEvidence';
 import { buildResearchReport } from '../src/services/ResearchReport';
+import { pilotRows } from '../src/services/PilotReport';
 import { researchToCSV } from '../src/services/ExportService';
 import { createRecorder, processState } from '../src/services/ProcessRecorder';
 import { replay, processReport, agreement, referenceStatus } from '../src/services/ProcessReplay';
@@ -41,8 +42,29 @@ async function submit() {
   return replay(process.revisions).frames;
 }
 
-const restriction = 'x≠3,5';
-const lines = 'x=3, x=5';
+test('a draft from before the switch retains h, its keyboard, axes, and scoring key', async () => {
+  const { preAssessmentExpression, ...legacy } = createInitialSessionState();
+  api.authenticateStudent('R01', { ...legacy, graphWork: { ...legacy.graphWork, viewport: LEGACY_EXAM_WINDOW } });
+  const app = render(<App />);
+  const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
+  expect(screen.getByLabelText('h(x) = x² / (x² − 8x + 15)')).toBeInTheDocument();
+  click('הרחבת המקלדת');
+  expect(document.querySelector('[data-button-label="h′(x)"]')).not.toBeNull();
+  change(draft, 'x≠3,5');
+  const frames = await submit();
+  expect(session().process.task.expression).toBe('x² / (x² − 8x + 15)');
+  expect(frames.at(-1).graph.viewport).toEqual(LEGACY_EXAM_WINDOW);
+  app.unmount();
+  api.state.auth = { role: 'researcher', username: 'researcher', auditId: 'audit1' };
+  window.history.replaceState({}, '', '/researcher');
+  render(<App />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'ניקוד בוחנים' }));
+  expect(await screen.findByText(/15\/4, −15/)).toBeInTheDocument();
+  expect(screen.queryByText(/3\/2, −3/)).toBeNull();
+});
+
+const restriction = 'x≠1,3';
+const lines = 'x=1, x=3';
 const finalText = restriction + '\n' + lines;
 test.each([
   ['restriction first', [restriction, finalText]],
@@ -60,7 +82,8 @@ test.each([
 
 test('screen input, undo, redo, table geometry and deletion remain inspectable', async () => {
   await student();
-  for (const label of ['מספרים ועריכה','x','≠','3',',','5']) {
+  click('הרחבת המקלדת');
+  for (const label of ['מספרים ועריכה','x','≠','1',',','3']) {
     fireEvent.click([...document.querySelectorAll('.exam-keyboard button')]
       .find(b => (b.dataset.buttonLabel || b.textContent) === label));
   }
@@ -137,8 +160,12 @@ test('new axes include all branches and old coordinates are preserved', () => {
   const old = graphScale(previous.graphWork.viewport);
   expect(old.fromPoint(0, 0)).toEqual({ x: -3.5, y: 4.5 });
   const scale = graphScale(createInitialSessionState().graphWork.viewport);
-  for (const x of [0, 3.75, 6.5]) {
-    const y = x*x/(x*x - 8*x + 15);
+  const previousWide = normalizeSessionState({ graphWork: { viewport: LEGACY_EXAM_WINDOW } });
+  expect(previousWide.preAssessmentExpression).toContain('8x + 15');
+  expect(graphScale(previousWide.graphWork.viewport).fromPoint(0, 0)).toEqual({ x: -5, y: 10 });
+  expect(scale.y(0) - scale.y(1)).toBeGreaterThanOrEqual(40);
+  for (const x of [0, 1.5, 6.5]) {
+    const y = x*x/(x*x - 4*x + 3);
     expect(scale.y(y)).toBeGreaterThan(0);
     expect(scale.y(y)).toBeLessThan(420);
     expect(scale.fromPoint(scale.x(x),scale.y(y)).y).toBeCloseTo(y);
@@ -211,6 +238,8 @@ test('manual scoring and evidence conditions never expose other ratings in the r
   window.history.replaceState({}, '', '/researcher');
   render(<App />);
   fireEvent.click(await screen.findByRole('tab', { name: 'ניקוד בוחנים' }));
+  expect(await screen.findByText(/3\/2, −3/)).toBeInTheDocument();
+  expect(screen.queryByText(/15\/4, −15/)).toBeNull();
   expect(screen.queryByText('final-plan-result')).toBeNull();
   for (const select of screen.getAllByRole('combobox', { name: /^ציון / })) change(select, 'missing');
   change(screen.getByLabelText('ציון תחום ההגדרה'), '2');
@@ -221,16 +250,18 @@ test('manual scoring and evidence conditions never expose other ratings in the r
   fireEvent.click(screen.getByRole('tab', { name: 'דוח מחקר' }));
   change(await screen.findByRole('combobox', { name: /בחירת מפגש/ }), 'session-R01');
   change(screen.getByLabelText('מקור ההערכה'), 'coder1');
-  for (const condition of ['score','product','process','trace']) {
+  expect([...screen.getByLabelText('מידע שיוצג').options].map(item => item.value)).toEqual(['product', 'process']);
+  for (const condition of ['product', 'process']) {
     change(screen.getByLabelText('מידע שיוצג'), condition);
     click('פתיחת תיעוד');
     const dialog = within(screen.getByRole('dialog'));
-    expect(!!dialog.queryByText('2/20')).toBe(condition !== 'trace');
-    expect(!!dialog.queryByText('final-answer')).toBe(['product','process'].includes(condition));
-    expect(!!dialog.queryByText('final-plan-result')).toBe(['product','process'].includes(condition));
-    expect(!!dialog.queryByRole('slider')).toBe(['trace','process'].includes(condition));
+    expect(dialog.getByText('2/20')).toBeInTheDocument();
+    expect(dialog.getByText('final-answer')).toBeInTheDocument();
+    expect(dialog.getByText('final-plan-result')).toBeInTheDocument();
+    expect(!!dialog.queryByRole('slider')).toBe(condition === 'process');
+    expect(dialog.getAllByRole('combobox')).toHaveLength(2);
     expect(dialog.queryByText('private-code')).toBeNull();
-    if (condition === 'score') {
+    if (condition === 'product') {
       change(dialog.getByLabelText(/קוד המעריך/), 'A');
       expect(dialog.getByLabelText(dimensions.goals)).toHaveValue('');
       for (const label of Object.values(dimensions)) change(dialog.getByLabelText(label), 'unknown');
@@ -243,8 +274,21 @@ test('manual scoring and evidence conditions never expose other ratings in the r
         ratings: { goals: 'partial', dependencies: 'unknown' }, evidence: { goals: 'private-code' },
         displayedScore: { total: 2, maximum: 20 },
       });
-    } else click('סגירה');
+    } else {
+      change(dialog.getByLabelText(/קוד המעריך/), 'B');
+      change(dialog.getByLabelText(dimensions.goals), 'partial');
+      change(dialog.getByLabelText(dimensions.dependencies), 'supported');
+      change(dialog.getByLabelText(/בסיס לדירוג — זיהוי/), 'example');
+      change(dialog.getByLabelText(/בסיס לדירוג — שימוש/), 'intermediate finding');
+      click('שמירת תיעוד');
+      await screen.findByText('התיעוד נשמר.');
+    }
   }
+  expect(screen.getByText(/מתוך 1 עבודות, 1 מאפשרות/)).toBeVisible();
+  const csv = researchToCSV({ sessions: [session()] }, 'pilot');
+  expect(csv.split('\r\n')).toHaveLength(2);
+  expect(csv).toContain('"paired","partial","partial","same","unknown","supported","possible_gain"');
+  expect(csv).not.toContain('private-code');
 });
 
 test('agreement uses the first paired ratings, excluding unknown judgments and repeated raters', () => {
@@ -289,4 +333,29 @@ test('an unobservable legacy graph reduces the maximum separately from a missing
   expect(getLatestAssessmentScores(logs).get('s').preAssessment).toMatchObject({
     total: 2, maxScore:18, evidence: { graph:'unobservable', domain:'missing' },
   });
+});
+
+test('the pilot counts only the first pair per submitted Renato case with the same grade and an intact replay', () => {
+  const product = { version: 4, reviewer: 'coder1', reviewerCode: 'A', condition: 'product',
+    ratings: { goals: 'unknown', dependencies: 'supported' }, scoreVersion: 120, displayedScore: { total: 8, maximum: 20 } };
+  const trace = { ...product, reviewerCode: 'B', reviewer: 'teacher', condition: 'process', referenceStatus: 'complete',
+    ratings: { goals: 'unknown', dependencies: 'partial' } };
+  const submitted = { task: { expression: createInitialSessionState().preAssessmentExpression },
+    submission: {}, matches: true, issues: [], reviews: [product, trace] };
+  const example = patch => ({ process: { ...submitted, ...patch } });
+  const rows = pilotRows([
+    example({ task: { expression: 'h(x)' } }),
+    example({ submission: null }),
+    example({ reviews: [product, trace, { ...trace, ratings: product.ratings }] }),
+    example({ reviews: [product, { ...trace, reviewerCode: 'A' }] }),
+    example({ reviews: [product, { ...trace, scoreVersion: 121 }] }),
+    example({ reviews: [product, { ...trace, reviewer: 'researcher' }] }),
+    example({ issues: [{ reason: 'revision_gap' }] }),
+    example({ matches: false }),
+  ]);
+  expect(rows[0]).toMatchObject({ case_number: 3, goals_comparison: 'both_unknown', dependencies_comparison: 'changed' });
+  expect(rows.map(row => row.status)).toEqual([
+    'paired', 'same_reviewer', 'score_mismatch', 'missing_review', 'incomplete_trace', 'incomplete_trace',
+  ]);
+  expect(rows.slice(1).every(row => row.goals_comparison === null)).toBe(true);
 });

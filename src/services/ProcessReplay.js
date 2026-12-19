@@ -1,4 +1,4 @@
-import { REVIEW, REVISION, validRevision, validReview, reviewDimensions } from '../core/processEvidence';
+import { REVIEW, REVIEW_VERSION, REVISION, validRevision, validReview, reviewDimensions } from '../core/processEvidence';
 import { CONTEXT, validContext } from '../core/studyCoding';
 import { processMeasures } from './ProcessMeasures';
 
@@ -142,14 +142,17 @@ export function processReport(entries = [], events = []) {
 }
 
 // Compare only the first independent ratings for a given case and evidence condition.
-export function agreement(sessions, condition, version = 3) {
+export function agreement(sessions, condition, version = REVIEW_VERSION) {
   const candidates = sessions.map(({ process }) => {
     const first = role => process.reviews.find(r => r.condition === condition && r.reviewer === role
-      && (r.version ?? 3) === version);
+      && (r.version ?? REVIEW_VERSION) === version);
     return [first('coder1'), first('coder2')];
   }).filter(([a,b]) => a && b && a.reviewerCode.trim() !== b.reviewerCode.trim());
   return Object.keys(reviewDimensions(version)).map(key => {
     const pairs = candidates.filter(pair => (pair[0].presentationVersion ?? 1) === (pair[1].presentationVersion ?? 1)
+      && (version !== REVIEW_VERSION || (pair[0].scoreVersion === pair[1].scoreVersion &&
+        pair[0].displayedScore?.total === pair[1].displayedScore?.total &&
+        pair[0].displayedScore?.maximum === pair[1].displayedScore?.maximum))
       && pair.every(r => !['partial','missing'].includes(r.referenceStatus) && r.ratings?.[key] != null));
     const known = pairs.filter(pair => pair.every(review => review.ratings[key] !== 'unknown'));
     const bothUnknown = pairs.filter(pair => pair.every(r => r.ratings[key] === 'unknown')).length;

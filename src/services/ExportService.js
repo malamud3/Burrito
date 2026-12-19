@@ -1,4 +1,5 @@
-import { dimensions, reviewDimensions } from '../core/processEvidence';
+import { pilotRows } from './PilotReport';
+import { reviewDimensions } from '../core/processEvidence';
 import { background, links, connectionCounts } from '../core/studyCoding';
 import { correctionDuration } from './ProcessMeasures';
 // ============================================================
@@ -11,7 +12,7 @@ import {
   getAssessmentScoringRecords,
   getLatestAssessmentScores,
 } from './AssessmentScoringService';
-import { FUNCTION_ASSESSMENT_QUESTIONS } from '../core/constants/functionAssessments';
+import { FUNCTION_ASSESSMENT_QUESTIONS, PRE_ASSESSMENT_FUNCTION, LEGACY_PRE_ASSESSMENT_FUNCTION } from '../core/constants/functionAssessments';
 import { LogActionType } from '../core/types/enums';
 
 function triggerDownload(content, filename, mime) {
@@ -195,6 +196,7 @@ function researchCSV(rows) {
 }
 
 export function researchToCSV(report, table) {
+  if (table === 'pilot') return researchCSV(pilotRows(report.sessions));
   const codes = new Map();
   return researchCSV(report.sessions.flatMap((session, i) => {
     if (table === 'steps') return session.process.activity.steps.map(step => ({ case_number: i + 1, ...step }));
@@ -204,10 +206,11 @@ export function researchToCSV(report, table) {
       const context = process.contexts.at(-1)?.fields;
       const reviews = process.reviews.length ? process.reviews : [null];
       return reviews.map((review, index) => {
-        const coding = review?.version === 3 ? review : null;
+        const coding = review?.version >= 3 ? review : null;
         const counts = connectionCounts(coding);
         if (review && !codes.has(review.reviewerCode)) codes.set(review.reviewerCode, codes.size + 1);
         return {
+          task: [PRE_ASSESSMENT_FUNCTION, LEGACY_PRE_ASSESSMENT_FUNCTION].find(fn => fn.expression === process.task?.expression)?.name,
           case_number: i + 1, review_number: review ? index + 1 : null,
           reviewer_number: review ? codes.get(review.reviewerCode) : null,
           submitted: session.pre_assessment_submitted, score: scores.preAssessment?.total,
@@ -223,7 +226,7 @@ export function researchToCSV(report, table) {
           presentation_version: review ? (review.presentationVersion === 2 ? 2 : 1) : null,
           start_revision: process.revisions.find(r => r.revisionId === review?.startRevisionId)?.index,
           end_revision: process.revisions.find(r => r.revisionId === review?.revisionId)?.index,
-          ...Object.fromEntries(Object.keys(dimensions).map(key => [key,
+          ...Object.fromEntries(Object.keys(reviewDimensions(3)).map(key => [key,
             Object.hasOwn(reviewDimensions(review?.version), key) ? review?.ratings?.[key] : null])),
           first_action_ms: a.first_action_ms, first_edit_ms: a.first_edit_ms, elapsed_ms: a.elapsed_ms,
           first_component: a.first_component, edits: a.edits, pages_created: a.pages_created,

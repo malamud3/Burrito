@@ -25,6 +25,8 @@ test('student login starts the shared pre-assessment without path selection', as
   fireEvent.click(screen.getByRole('button', { name: /התחל\/י בוחן מקדים/ }));
 
   expect(await screen.findByRole('heading', { name: 'בוחן מקדים' })).toBeInTheDocument();
+  expect(screen.getByLabelText('f(x) = x² / (x² − 4x + 3)')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'טיוטה' })).toHaveAttribute('placeholder', 'כתבו כאן את דרך הפתרון…');
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   expect(globalThis.__burritoTestApi.state.session.activityPath).toBe('renato');
   expect(globalThis.__burritoTestApi.state.session.studentId).toBe('R01');
@@ -334,10 +336,10 @@ test('Renato writing notebook keeps fixed width and adjusts by text rows', async
     .toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'הוספת סימן y שווה (y=) לתיבה תיבה 1' }))
     .toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'הוספת סימן h של x שווה (h(x)=) לתיבה תיבה 1' }))
+  expect(screen.getByRole('button', { name: 'הוספת סימן f של x שווה (f(x)=) לתיבה תיבה 1' }))
     .toBeInTheDocument();
   expect(screen.getByRole('button', {
-    name: "הוספת סימן נגזרת h של x שווה (h'(x)=) לתיבה תיבה 1",
+    name: "הוספת סימן נגזרת f של x שווה (f'(x)=) לתיבה תיבה 1",
   })).toBeInTheDocument();
   const firstBoxCard = firstNumberedBox.closest('.function-notebook-box');
   expect(firstBoxCard).toHaveStyle({
@@ -364,25 +366,25 @@ test('Renato writing notebook keeps fixed width and adjusts by text rows', async
   expect(firstNumberedBox).toHaveValue('x+2');
   firstNumberedBox.setSelectionRange(2, 2);
   fireEvent.click(screen.getByRole('button', {
-    name: "הוספת סימן נגזרת h של x שווה (h'(x)=) לתיבה תיבה 1",
+    name: "הוספת סימן נגזרת f של x שווה (f'(x)=) לתיבה תיבה 1",
   }));
-  expect(firstNumberedBox).toHaveValue("x+h'(x)=2");
+  expect(firstNumberedBox).toHaveValue("x+f'(x)=2");
 
   act(() => firstNumberedBox.focus());
   firstNumberedBox.setSelectionRange(0, 1);
   fireEvent.click(screen.getByRole('button', {
     name: 'הוספת סימן סוגריים (()) לתיבה תיבה 1',
   }));
-  expect(firstNumberedBox).toHaveValue("(x)+h'(x)=2");
+  expect(firstNumberedBox).toHaveValue("(x)+f'(x)=2");
 
   act(() => firstNumberedBox.focus());
   firstNumberedBox.setSelectionRange(0, 0);
   fireEvent.click(screen.getByRole('button', {
     name: 'הוספת סימן סוגריים (()) לתיבה תיבה 1',
   }));
-  expect(firstNumberedBox).toHaveValue("()(x)+h'(x)=2");
+  expect(firstNumberedBox).toHaveValue("()(x)+f'(x)=2");
   await waitFor(() => expect(firstNumberedBox.selectionStart).toBe(1));
-  fireEvent.change(firstNumberedBox, { target: { value: "x+h'(x)=2" } });
+  fireEvent.change(firstNumberedBox, { target: { value: "x+f'(x)=2" } });
   act(() => firstNumberedBox.focus());
   firstNumberedBox.setSelectionRange(firstNumberedBox.value.length, firstNumberedBox.value.length);
   fireEvent.select(firstNumberedBox);
@@ -691,16 +693,17 @@ test('exam notebook keeps the given expression inline and continues on the corre
   render(<App />);
   const draft = await screen.findByRole('textbox', { name: 'טיוטה' });
   act(() => draft.focus());
-  fireEvent.change(draft, { target: { value: 'הפונקציה הנתונה\nh(x)=' } });
+  fireEvent.change(draft, { target: { value: 'הפונקציה הנתונה\nf(x)=' } });
   draft.setSelectionRange(draft.value.length, draft.value.length);
+  fireEvent.click(screen.getByRole('button', { name: 'הרחבת המקלדת' }));
   fireEvent.click(screen.getByRole('button', { name: 'הוספת פונקציית המקור לתיבה טיוטה' }));
 
   const numerator = screen.getByLabelText('מונה לתיבה טיוטה');
   const denominator = screen.getByLabelText('מכנה לתיבה טיוטה');
   expect(numerator).toHaveValue('x²');
-  expect(denominator).toHaveValue('x² − 8x + 15');
+  expect(denominator).toHaveValue('x² − 4x + 3');
   const row = numerator.closest('.notebook-line');
-  expect(row.querySelector('textarea')).toHaveValue('h(x)=');
+  expect(row.querySelector('textarea')).toHaveValue('f(x)=');
   expect(row.previousElementSibling.querySelector('textarea')).toHaveValue('הפונקציה הנתונה');
   const after = row.querySelectorAll('textarea')[1];
   expect(after).toHaveFocus();
@@ -714,7 +717,7 @@ test('exam notebook keeps the given expression inline and continues on the corre
   fireEvent.keyDown(after, { key: 'z', ctrlKey: true });
   expect(screen.getByDisplayValue('הסבר נוסף')).toBeInTheDocument();
   await waitFor(() => expect(api.state.session.renatoWork.workspace.text)
-    .toBe('הפונקציה הנתונה\nh(x)=(x²)/(x² − 8x + 15) + 1\nהסבר נוסף'));
+    .toBe('הפונקציה הנתונה\nf(x)=(x²)/(x² − 4x + 3) + 1\nהסבר נוסף'));
 });
 
 test('exam pages have independent selection, blank fractions and undo history and submit together', async () => {

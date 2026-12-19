@@ -43,6 +43,7 @@ export async function saveDraft(repository, auth, input) {
     next.preAssessmentSubmittedAt = state.preAssessmentSubmittedAt ?? null;
     next.transferSubmittedAt = state.transferSubmittedAt ?? null;
     if (next.preAssessmentSubmittedAt != null) {
+      next.preAssessmentExpression = state.preAssessmentExpression;
       next.graphWork = state.graphWork;
       next.renatoWork = { ...next.renatoWork, workspace: state.renatoWork?.workspace };
     } else {
@@ -87,7 +88,7 @@ export async function submitAssessment(repository, auth, event) {
     const previous = await tx.findSubmission(actionType);
     if (previous) {
       // A retry can have a fresh timestamp and checkpoint, but never different answers.
-      if (previous.id === event.id && ['assessment', 'workspace', 'graph'].every(
+      if (previous.id === event.id && ['assessment', 'workspace', 'graph', 'functionExpression'].every(
         key => isDeepStrictEqual(previous.data[key], data[key]),
       )) return { inserted: false, saved: previous };
       throw new HttpError(409, 'הבוחן כבר הוגש. יש לרענן את הדף כדי לראות את אישור ההגשה.');
@@ -96,6 +97,10 @@ export async function submitAssessment(repository, auth, event) {
     const state = studentState(auth, tx.state);
     const time = data.submittedAt ?? event.timestamp;
     if (actionType === PRE_ASSESSMENT_SUBMIT) {
+      if (state.preAssessmentExpression && data.functionExpression !== state.preAssessmentExpression) {
+        throw new HttpError(409, 'הפונקציה בהגשה שונה מזו של הבוחן שנשמר. יש לרענן את הדף.');
+      }
+      if (data.functionExpression) state.preAssessmentExpression = data.functionExpression;
       checkTableLimit(state, data.workspace);
       state.preAssessmentSubmittedAt = time;
       state.renatoWork = { ...state.renatoWork, workspace: data.workspace };

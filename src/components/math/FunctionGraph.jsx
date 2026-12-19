@@ -43,7 +43,7 @@ function FunctionGraph({
   const [preview, setPreview] = useState(null);
   const view = preview || (readOnly && !replayView ? FULL_VIEW : graphView(work.graphView));
   const scale = graphScale(work.viewport, view);
-  const { wide, fromPoint } = scale;
+  const { legacy, fromPoint } = scale;
   const pan = useRef(null);
   const wheel = useRef({ delta: 0, time: 0 });
   const [draftStroke, setDraftStroke] = useState('');
@@ -440,7 +440,7 @@ function FunctionGraph({
       {!readOnly && <div className="graph-navigation">
       {work.drawMode && cursorCoords
           ? <span dir="ltr" className="renato-cursor-coords" aria-hidden="true">
-              ({cursorCoords.x.toFixed(view.zoom >= 4 ? 3 : wide || view.zoom > 1 ? 2 : 1)}, {cursorCoords.y.toFixed(view.zoom > 1 ? 2 : 1)})
+              ({cursorCoords.x.toFixed(view.zoom >= 4 ? 3 : !legacy || view.zoom > 1 ? 2 : 1)}, {cursorCoords.y.toFixed(view.zoom > 1 ? 2 : 1)})
             </span>
           : <span>גלילה לזום{view.zoom > 1 && work.drawMode && <> · <bdi>Shift</bdi> וגרירה להזזה</>}</span>}
         <div role="group" dir="ltr" aria-label="תצוגת השרטוט">

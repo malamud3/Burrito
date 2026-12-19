@@ -44,8 +44,8 @@ const MATH_SYMBOL_GROUPS = [
       { value: 'x=', display: 'x =', name: 'x שווה' },
       { value: 'x≠', display: 'x ≠', name: 'x שונה מ' },
       { value: 'y=', display: 'y =', name: 'y שווה' },
-      { value: 'h(x)=', display: 'h(x) =', name: 'h של x שווה' },
-      { value: "h'(x)=", display: "h'(x) =", name: "נגזרת h של x שווה" },
+      { value: 'f(x)=', display: 'f(x) =', name: 'f של x שווה' },
+      { value: "f'(x)=", display: "f'(x) =", name: "נגזרת f של x שווה" },
     ],
   },
 ];
@@ -968,7 +968,7 @@ function AccordionMathBox({
           aria-label={displayName}
           dir={text ? 'auto' : 'rtl'}
           rows={Math.max(4, text.split('\n').length + 1)}
-          placeholder={paged && isDraftBox ? 'כתבו כאן, או התחילו בחלוקה לשאלות קטנות…' : 'כתבו כאן את דרך הפתרון…'}
+          placeholder="כתבו כאן את דרך הפתרון…"
           {...field}
         />
       );
@@ -1440,7 +1440,7 @@ function FunctionNotebook({
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const hasTable = boxes.some(box => box.tableColumns);
   const [planning, setPlanning] = useState(false);
-  const [compactKeyboard, setCompactKeyboard] = useState(false);
+  const [compactKeyboard, setCompactKeyboard] = useState(true);
   const pinned = paged && boxes.find(box => box.pinned);
   const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(

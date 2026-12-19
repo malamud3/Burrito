@@ -1,10 +1,12 @@
 import { FINDING_LIMIT, hasValidNotebookSegments } from '../processEvidence';
-import { EXAM_WINDOW } from '../constants/graphWindow';
+import { EXAM_WINDOW, LEGACY_EXAM_WINDOW } from '../constants/graphWindow';
 import { strokeStyle } from '../graphGeometry';
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
 import {
   createEmptyFunctionAssessment,
+  LEGACY_PRE_ASSESSMENT_FUNCTION,
+  PRE_ASSESSMENT_FUNCTION,
   FUNCTION_ASSESSMENT_QUESTIONS,
 } from '../constants/functionAssessments';
 
@@ -18,6 +20,7 @@ export const createInitialSessionState = () => ({
   isActive: false,
   startTime: null,
   learningStartedAt: null,
+  preAssessmentExpression: PRE_ASSESSMENT_FUNCTION.expression,
   preAssessmentSubmittedAt: null,
   learningEndedAt: null,
   graphWork: {
@@ -119,6 +122,9 @@ export function normalizeSessionState(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
 
   const initial = createInitialSessionState();
+  // Sessions saved before the task switch used h(x), even if no stroke was saved yet.
+  const legacyExam = parsed.preAssessmentExpression === LEGACY_PRE_ASSESSMENT_FUNCTION.expression ||
+    (!parsed.preAssessmentExpression && (parsed.graphWork || parsed.preAssessment || parsed.renatoWork));
   const savedWorkspace = parsed.renatoWork?.workspace || {};
   const parsedGraphWork = parsed.graphWork || {};
   const {
@@ -295,13 +301,14 @@ export function normalizeSessionState(parsed) {
   return {
     ...initial,
     ...parsed,
+    preAssessmentExpression: legacyExam ? LEGACY_PRE_ASSESSMENT_FUNCTION.expression : PRE_ASSESSMENT_FUNCTION.expression,
     assessmentOnly: parsed.assessmentOnly === true,
     sessionId: parsed.sessionId || `session_${parsed.startTime || Date.now()}`,
     activityPath: ActivityPath.RENATO,
     graphWork: {
       ...initial.graphWork,
       ...savedGraphWork,
-      viewport: parsedGraphWork.viewport || (graphStrokes.length ? null : EXAM_WINDOW),
+      viewport: parsedGraphWork.viewport || (graphStrokes.length ? null : legacyExam ? LEGACY_EXAM_WINDOW : EXAM_WINDOW),
       graphStrokeStyle,
       graphStrokeStyles,
       graphStrokeColor,

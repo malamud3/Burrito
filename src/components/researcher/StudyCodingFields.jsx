@@ -56,39 +56,8 @@ export function ContextPanel({ session, onSave }) {
   </details>;
 }
 
-const emptyLinks = Object.fromEntries(Object.keys(links).map(k => [k, 'unknown']));
-export function CodingFields({ hasTrace, connections, setConnections, correction, setCorrection, range }) {
-  return <div className="study-coding">
-    <label><input type="checkbox" checked={!!connections} onChange={e => setConnections(e.target.checked
-      ? { states: emptyLinks, evidence: '' } : null)} />תיעוד קשרים מתמטיים</label>
-    {connections && <>
-      <small>סמנו רק מה שאפשר לבסס בראיות המוצגות. סדר הפעולות לבדו אינו מעיד על שימוש בתוצאה.</small>
-      {Object.entries(links).map(([key, label]) =>
-        <Choice key={key} label={label} options={linkStates} value={connections.states[key]}
-          onChange={v => setConnections({ ...connections, states: { ...connections.states, [key]: v } })} />)}
-      <label>בסיס לקידוד הקשרים
-        <textarea rows={3} maxLength={4000} required value={connections.evidence}
-          onChange={e => setConnections({ ...connections, evidence: e.target.value })} />
-      </label>
-    </>}
-    {hasTrace && <label><input type="checkbox" checked={!!correction} onChange={e => setCorrection(e.target.checked
-      ? { scope: '', source: 'unknown', evidence: '' } : null)} />תיעוד תיקון בקטע מסומן</label>}
-    {correction && <>
-      {!range && <small>סמנו את גרסת ההתחלה ועברו לגרסה מאוחרת יותר שבה נצפה התיקון.</small>}
-      <Choice label="היקף התיקון" options={correctionScopes} placeholder="לבחירה" value={correction.scope}
-        onChange={scope => setCorrection({ ...correction, scope })} />
-      <Choice label="מקור התיקון" options={correctionSources} value={correction.source}
-        onChange={source => setCorrection({ ...correction, source })} />
-      <label>מה השתנה ומה מעיד על מקור התיקון?
-        <textarea rows={3} required maxLength={4000} value={correction.evidence}
-          onChange={e => setCorrection({ ...correction, evidence: e.target.value })} />
-      </label>
-    </>}
-  </div>;
-}
-
 export function CodingSummary({ review }) {
-  if (review.version !== 3) return null;
+  if (review.version < 3) return null;
   const counts = connectionCounts(review);
   const { correction, connections } = review;
   return <>

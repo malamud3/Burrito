@@ -1,6 +1,6 @@
 import { useSessionContext } from '../../context/SessionContext';
 import { LogActionType } from '../../core/types/enums';
-import { RENATO_FUNCTION } from '../../core/constants/renato';
+import { RENATO_TASK } from '../../core/constants/renato';
 import { hasDrawnLine } from '../../core/graphGeometry';
 import { STUDY_DURATION_MINUTES } from '../../core/constants/study';
 import { useLogger } from '../../hooks/useLogger';
@@ -32,10 +32,7 @@ export default function RenatoScreen() {
   });
   const notebook = {
     workspace,
-    defaultFraction: {
-      numerator: 'x²',
-      denominator: 'x² − 4x + 3',
-    },
+    defaultFraction: RENATO_TASK,
     onWorkspaceChange: updateWorkspace,
     onBlur: logWorkspace,
   };
@@ -99,9 +96,9 @@ export default function RenatoScreen() {
       <section className="renato-function" aria-label="הפונקציה הנחקרת">
         <span className="renato-function-label">הפונקציה הנחקרת</span>
         <FunctionFraction
-          numerator="x²"
-          denominator="x² − 4x + 3"
-          ariaLabel={`f(x) = ${RENATO_FUNCTION}`}
+          numerator={RENATO_TASK.numerator}
+          denominator={RENATO_TASK.denominator}
+          ariaLabel={`${RENATO_TASK.name} = ${RENATO_TASK.expression}`}
           className="renato-function-expression"
         />
       </section>

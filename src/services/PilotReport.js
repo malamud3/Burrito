@@ -1,5 +1,5 @@
 import { PRE_ASSESSMENT_FUNCTION } from '../core/constants/functionAssessments';
-import { dimensions, REVIEW_VERSION } from '../core/processEvidence';
+import { dimensions, REVIEW_VERSION, sameDisplayedScore } from '../core/processEvidence';
 
 const traceIssues = new Set(['invalid_revision', 'revision_gap', 'revision_conflict',
   'state_changed', 'submission_mismatch', 'after_submission']);
@@ -9,8 +9,7 @@ function pairStatus(process, product, trace) {
       (trace && trace.referenceStatus !== 'complete')) return 'incomplete_trace';
   if (!product || !trace) return 'missing_review';
   if (product.reviewerCode.trim() === trace.reviewerCode.trim()) return 'same_reviewer';
-  if (product.scoreVersion !== trace.scoreVersion || product.displayedScore.total !== trace.displayedScore.total ||
-      product.displayedScore.maximum !== trace.displayedScore.maximum) return 'score_mismatch';
+  if (!sameDisplayedScore(product, trace)) return 'score_mismatch';
   return 'paired';
 }
 

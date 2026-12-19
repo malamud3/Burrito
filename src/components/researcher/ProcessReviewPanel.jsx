@@ -189,16 +189,24 @@ export function ProcessSummary({ process }) {
 }
 
 export function AgreementSummary({ sessions }) {
-  const comparisons = [REVIEW_VERSION, 3, 2, 1].flatMap(version => Object.keys(conditions)
-    .map(key => ({ key, version, rows: agreement(sessions, key, version) })))
+  const byTask = new Map();
+  for (const session of sessions) {
+    if (!session.process.reviews.length) continue;
+    const task = session.process.task?.expression || 'פונקציה חסרה';
+    if (!byTask.has(task)) byTask.set(task, []);
+    byTask.get(task).push(session);
+  }
+  const comparisons = [...byTask].flatMap(([task, cases]) =>
+    [REVIEW_VERSION, 3, 2, 1].flatMap(version => Object.keys(conditions)
+      .map(key => ({ task, key, version, rows: agreement(cases, key, version) }))))
     .filter(group => group.rows[0].pairs || group.rows[0].excluded);
   if (!comparisons.length) return null;
   return <details>
     <summary>הסכמה בין שני מקודדים לפי תנאי וממד</summary>
     <p>משווים את ההערכה הראשונה מכל מקודד בקודים שונים ובאותו מחוון. הסכמה על זמינות כוללת גם זוגות שבהם שניהם מצאו שאין די ראיות. הסכמה בדירוג מחושבת רק כששניהם סיווגו.</p>
     <div className="research-scroll"><table><thead><tr><th>תנאי</th><th>ממד</th><th>הסכמה על זמינות</th><th>הסכמה בדירוג</th><th>רק אחד סיווג</th><th>שניהם נמנעו</th><th>הוחרגו</th></tr></thead>
-      <tbody>{comparisons.map(group => group.rows.map(r => <tr key={group.key + group.version + r.key}>
-        <td>{conditions[group.key]} · גרסה {group.version}</td><td>{reviewDimensions(group.version)[r.key]}</td>
+      <tbody>{comparisons.map(group => group.rows.map(r => <tr key={group.task + group.key + group.version + r.key}>
+        <td><bdi>{group.task}</bdi> · {conditions[group.key]} · גרסה {group.version}</td><td>{reviewDimensions(group.version)[r.key]}</td>
         <td>{r.pairs ? <bdi>{r.availabilityEqual}/{r.pairs}</bdi> : '—'}</td>
         <td>{r.known ? <bdi>{r.equal}/{r.known}</bdi> : '—'}</td>
         <td>{r.oneUnknown}</td><td>{r.bothUnknown}</td><td>{r.excluded}</td>

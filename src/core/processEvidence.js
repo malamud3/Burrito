@@ -47,6 +47,11 @@ export const conditions = {
   work: 'תוצר בלבד, בלי ציון',
 };
 
+export function sameDisplayedScore(a, b) {
+  return a.scoreVersion === b.scoreVersion && a.displayedScore?.total === b.displayedScore?.total &&
+    a.displayedScore?.maximum === b.displayedScore?.maximum;
+}
+
 function validPilotReview(data) {
   if (data.connections != null || data.correction != null) return false;
   if (data.reviewer === 'student') return data.condition === 'trace' && data.displayedScore == null;

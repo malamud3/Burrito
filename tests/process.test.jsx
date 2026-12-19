@@ -284,7 +284,7 @@ test('manual scoring and evidence conditions never expose other ratings in the r
       await screen.findByText('התיעוד נשמר.');
     }
   }
-  expect(screen.getByText(/מתוך 1 עבודות, 1 מאפשרות/)).toBeVisible();
+  expect(screen.getByText(/עבודות שהוגשו 1 · זוגות הערכות להשוואה 1/)).toBeVisible();
   const csv = researchToCSV({ sessions: [session()] }, 'pilot');
   expect(csv.split('\r\n')).toHaveLength(2);
   expect(csv).toContain('"paired","partial","partial","same","unknown","supported","possible_gain"');

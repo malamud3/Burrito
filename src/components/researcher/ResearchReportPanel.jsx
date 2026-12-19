@@ -38,7 +38,7 @@ function PilotSummary({ rows }) {
   const count = status => rows.filter(row => row.status === status).length;
   return <section>
     <h3>פירוק הבעיה · <bdi>f(x)</bdi></h3>
-    <p>מתוך {rows.length} עבודות, {paired.length} מאפשרות השוואה בין תוצר וניקוד לבין אותו מידע עם שחזור.</p>
+    <p>עבודות שהוגשו {rows.length} · זוגות הערכות להשוואה {paired.length}</p>
     {paired.length < rows.length && <small>חסרה הערכה {count('missing_review')} · שחזור לא תקין {count('incomplete_trace')}
       {' · '}אותו מעריך {count('same_reviewer')} · ניקוד שונה {count('score_mismatch')}</small>}
     {!!paired.length && <>

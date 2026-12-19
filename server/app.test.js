@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createApp } from './app.js';
-import { FUNCTION_ASSESSMENT_QUESTIONS } from '../src/core/constants/functionAssessments.js';
+import { FUNCTION_ASSESSMENT_QUESTIONS, PRE_ASSESSMENT_FUNCTION, LEGACY_PRE_ASSESSMENT_FUNCTION } from '../src/core/constants/functionAssessments.js';
 import { ASSESSMENT_ANSWER_KEYS } from './constants/assessmentAnswerKeys.js';
 
 const makeRepository = () => {
@@ -324,6 +324,24 @@ describe('server API', () => {
     expect(repository.sessions.get(sessionId).state).toMatchObject({
       transferAssessment: assessment, transferSubmittedAt: 1000,
     });
+  });
+
+  test('a saved task cannot be switched on submission, retry or a late draft', async () => {
+    const { body: { sessionId } } = await student.post('/api/auth/login').set(apiHeaders)
+      .send({ role: 'student', code: 'R01' });
+    const save = task => student.put('/api/session').set(apiHeaders)
+      .send({ session: { sessionId, preAssessmentExpression: task.expression } });
+    const submit = task => student.post('/api/logs').set(apiHeaders).send({
+      id: 'fixed-task', timestamp: 1000, actionType: 'pre_assessment_submit',
+      data: { sessionId, functionExpression: task.expression, workspace: { boxes: [{ text: 'x' }] },
+        graph: { graphStrokes: ['M 30 40 L 50 60'] } },
+    });
+    await save(PRE_ASSESSMENT_FUNCTION).expect(204);
+    await submit(LEGACY_PRE_ASSESSMENT_FUNCTION).expect(409);
+    await submit(PRE_ASSESSMENT_FUNCTION).expect(201);
+    await submit(LEGACY_PRE_ASSESSMENT_FUNCTION).expect(409);
+    await save(LEGACY_PRE_ASSESSMENT_FUNCTION).expect(204);
+    expect(repository.sessions.get(sessionId).state.preAssessmentExpression).toEqual(PRE_ASSESSMENT_FUNCTION.expression);
   });
 
   test('one table per notebook, preserving tables in older saved work', async () => {

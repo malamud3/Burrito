@@ -10,6 +10,8 @@ import { PRE_ASSESSMENT_FUNCTION } from '../../core/constants/functionAssessment
 import { generateLogId } from '../../core/utils/idGenerator';
 import FunctionSketchAssessmentView from './FunctionSketchAssessmentView';
 
+const planningVersion = 1;
+
 // Routing and variant-specific labels stay in the two entry screens.
 export default function SketchExam({ completionPath, submitLabel, field, activityVariant }) {
   const { session, updateGraphWork, updateRenatoWork, markPreAssessmentSubmitted } = useSessionContext();
@@ -32,7 +34,7 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
     const started = store.getPhaseLogs().some(entry =>
       entry.actionType === LogActionType.PRE_ASSESSMENT_START && entry.data?.sessionId === session.sessionId);
     if (!started) log(LogActionType.PRE_ASSESSMENT_START, {
-      functionExpression: PRE_ASSESSMENT_FUNCTION.expression, activityVariant,
+      functionExpression: PRE_ASSESSMENT_FUNCTION.expression, activityVariant, planningVersion,
     });
     if (!graph.drawMode && !graph.graphStrokes.length) {
       updateGraphWork({ drawMode: true });
@@ -65,7 +67,7 @@ export default function SketchExam({ completionPath, submitLabel, field, activit
     try {
       const submittedAt = Date.now();
       const confirmed = await logAndSync(LogActionType.PRE_ASSESSMENT_SUBMIT, {
-        schemaVersion: 3, revisionId: finish(), submittedAt, activityVariant,
+        schemaVersion: 3, revisionId: finish(), submittedAt, activityVariant, planningVersion,
         functionExpression: PRE_ASSESSMENT_FUNCTION.expression,
         assessment: { draft: workspace.text }, graph, workspace,
       }, null, submissionId.current);

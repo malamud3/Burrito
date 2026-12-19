@@ -42,7 +42,7 @@ export function validResearchEvent({ actionType, timestamp, data }) {
         Number.isSafeInteger(data.duration_ms) && data.duration_ms >= 0;
     case 'box_enter': return nonempty(meta.visit_id);
     case 'box_toggle': return typeof meta.collapsed === 'boolean' && data.box_type !== 'graph';
-    case 'box_rename': return data.box_type === 'custom' && nonempty(meta.previous_title) &&
+    case 'box_rename': return data.box_type !== 'graph' && nonempty(meta.previous_title) &&
       meta.new_title === data.box_title;
     case 'box_create':
     case 'box_delete': return data.box_type === 'custom';

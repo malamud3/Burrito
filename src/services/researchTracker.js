@@ -6,7 +6,7 @@ export function notebookBox(box) {
   return {
     box_id: box.id,
     box_type: draft ? 'draft' : 'custom',
-    box_title: draft ? 'טיוטה' : box.name?.trim() || 'ללא שם',
+    box_title: box.name?.trim() || (draft ? 'טיוטה' : 'ללא שם'),
   };
 }
 

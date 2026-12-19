@@ -18,7 +18,7 @@ const screenNames = {
 };
 const groupNames = {
   table: 'טבלה', operations: 'פעולות', notation: 'חקירה', expressions: 'תבניות', fraction: 'שבר',
-  graph: 'שרטוט', box: 'תיבה', general: 'כללי',
+  graph: 'שרטוט', box: 'תיבה', plan: 'חלוקה לחלקים', general: 'כללי',
 };
 const issueLabels = {
   missing_interactions: 'אין אירועי שהייה או לחיצות',

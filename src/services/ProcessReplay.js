@@ -84,6 +84,8 @@ export function processReport(entries = [], events = []) {
   const issues = [];
   let submission = null;
   let start = null;
+  let planningFromStart = false;
+  let planningAtSubmit = false;
   let task = null;
   const contexts = [];
   let submittedAt = Infinity;
@@ -95,7 +97,10 @@ export function processReport(entries = [], events = []) {
       if (validContext(data)) contexts.push(record);
       else issues.push({ reason: 'invalid_context', event_id: id });
     } else if (actionType === 'pre_assessment_start') {
-      start = start == null ? timestamp : Math.min(start, timestamp);
+      if (start == null || timestamp < start) {
+        start = timestamp;
+        planningFromStart = data.planningVersion === 1;
+      }
     } else if (actionType === REVISION) {
       if (validRevision(data) && !(data.startedAt > timestamp)) revisions.push(record);
       else issues.push({ reason: 'invalid_revision', event_id: id });
@@ -104,6 +109,7 @@ export function processReport(entries = [], events = []) {
       else issues.push({ reason: 'invalid_review', event_id: id });
     } else if (actionType === 'pre_assessment_submit' && timestamp < submittedAt) {
       submittedAt = timestamp;
+      planningAtSubmit = data.planningVersion === 1;
       task = { expression: data.functionExpression ?? null, variant: data.activityVariant ?? 'pre-assessment' };
       const { workspace, graph, revisionId, assessment } = data;
       const boxes = workspace?.boxes || (assessment?.draft ? [{ text: assessment.draft, label: 'טיוטה' }] : []);
@@ -130,7 +136,7 @@ export function processReport(entries = [], events = []) {
     if (!matches) issues.push({ reason: 'submission_mismatch', event_id: revisionId });
     else if (frame !== result.frames.at(-1)) issues.push({ reason: 'after_submission', event_id: revisionId });
   }
-  const activity = processMeasures({ frames: result.frames, events, issues, start,
+  const activity = processMeasures({ frames: result.frames, events, issues, start, planningFromStart, planningAtSubmit,
     end: submission ? submittedAt : null, submission });
   return { revisions, reviews, issues, submission, matches, recovered: result.frames.length, activity, task, contexts };
 }

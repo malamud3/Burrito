@@ -71,13 +71,17 @@ export function hasValidNotebookSegments(segments) {
     ));
 }
 
+export const FINDING_LIMIT = 120;
 const strings = values => Array.isArray(values) && values.every(item => typeof item === 'string');
 export const validPages = boxes => Array.isArray(boxes) && boxes.every(box =>
   typeof box?.id === 'string' && typeof box.text === 'string' &&
   typeof box.name === 'string' && typeof box.label === 'string' &&
+  (box.finding === undefined || (typeof box.finding === 'string' && box.finding.length <= FINDING_LIMIT)) &&
+  (box.pinned === undefined || box.pinned === false || (box.pinned === true && !!box.finding?.trim())) &&
   (!box.segments || hasValidNotebookSegments(box.segments)) &&
   (!box.tableColumns || (Number.isSafeInteger(box.tableColumns) && box.tableColumns > 0 &&
-    box.segments?.length % box.tableColumns === 0 && box.segments.every(cell => cell.type === 'text'))));
+    box.segments?.length % box.tableColumns === 0 && box.segments.every(cell => cell.type === 'text'))))
+  && boxes.filter(box => box.pinned).length <= 1;
 export const validDrawing = graph => strings(graph?.graphStrokes) &&
   strings(graph.graphStrokeColors) && strings(graph.graphStrokeStyles) &&
   graph.graphStrokes.length === graph.graphStrokeColors.length &&

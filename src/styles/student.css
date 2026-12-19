@@ -430,6 +430,107 @@
 
 .sketch-split-layout .function-notebook-heading > button { flex: none; padding-inline: 12px; }
 .sketch-split-layout .function-notebook-heading .notebook-pages { flex: 1; min-width: 0; }
+.function-notebook-boxes[hidden] { display: none; }
+.function-notebook:has(.solution-plan) { align-self: stretch; }
+.function-notebook .plan-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f2f6ff;
+    border: 1px solid #c8d8f0;
+    color: #334f7a;
+}
+.function-notebook .plan-toggle:hover, .plan-pin:enabled:hover { background: #e3edff; }
+.solution-plan {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 10px;
+    --part-columns: 24px minmax(0, 1fr) minmax(0, 1.1fr) 34px 56px;
+}
+.plan-intro, .plan-reference {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid #cfddf3;
+    border-radius: 14px;
+    background: linear-gradient(115deg, #edf8f8, #f1f5ff);
+    color: #284564;
+}
+.plan-intro { padding: 14px; }
+.plan-intro .btn { flex: none; padding-inline: 12px; }
+.plan-intro h3 { margin: 0; font-size: 1.05rem; }
+.plan-intro p, .plan-note { margin: 4px 0 0; font-size: .9rem; color: #466065; line-height: 1.5; }
+.plan-labels, .plan-parts li {
+    display: grid;
+    grid-template-columns: var(--part-columns);
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid transparent;
+}
+.plan-labels { padding-block: 6px 0; font-size: .88rem; font-weight: 650; }
+.plan-labels span:first-child { grid-column: 2; }
+.plan-parts { margin: 0; padding: 0; list-style: none; }
+.plan-parts li { background: #ffffffd9; border-color: var(--exam-line); border-radius: 12px; }
+.plan-parts li + li { margin-top: 8px; }
+.plan-parts li:focus-within { border-color: #7baba1; }
+.plan-number { text-align: center; line-height: 24px; border-radius: 50%; background: #ebf2fb; color: #345482; font-size: .86rem; }
+.plan-parts textarea {
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+    max-height: 8em;
+    resize: none;
+    field-sizing: content;
+    padding: 8px;
+    font-size: .94rem;
+    line-height: 1.45;
+}
+.plan-parts textarea::placeholder { color: #637271; }
+.plan-pin, .plan-page {
+    border: 0;
+    border-radius: 8px;
+    height: 34px;
+    cursor: pointer;
+    color: #185f4c;
+    background: #e6f4ef;
+    font-weight: 650;
+}
+.plan-page:hover { background: #d4eee4; }
+.plan-pin { flex: none; width: 34px; display: grid; place-items: center; background: #edf3fe; color: #355588; }
+.plan-pin:disabled { color: #97a6ad; background: transparent; cursor: default; }
+.plan-note { padding-inline: 8px; }
+.function-notebook-boxes:has(.plan-reference) { grid-template-rows: auto 1fr; gap: 6px; }
+.plan-reference { width: 100%; min-width: 0; font-size: .95rem; padding: 3px 10px; }
+.plan-reference > strong { flex: none; max-width: 43%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.plan-reference > bdi { overflow-wrap: anywhere; }
+.plan-reference .plan-pin { margin-inline-start: auto; }
+@media (max-height: 800px) {
+    .sketch-split-layout .notebook-pages {
+        flex-wrap: nowrap;
+        justify-content: safe center;
+        overflow-x: auto;
+    }
+    .sketch-split-layout .notebook-pages button { min-width: 44px; padding-inline: 5px; gap: 3px; }
+    .sketch-split-layout .notebook-pages bdi { min-width: 0; }
+    .function-notebook-boxes:has(.plan-reference) .casio-editor-hints { display: none; }
+    .plan-reference { padding-block: 0; border-radius: 10px; }
+    .plan-intro { padding: 10px; }
+    .plan-parts li { padding-block: 6px; }
+    .solution-plan { gap: 7px; }
+}
+@media (max-height: 699px) {
+    .sketch-split-layout .function-notebook-heading { min-height: 40px; }
+    .sketch-split-layout .function-notebook-heading > button { min-height: 40px; padding-block: 5px; }
+    .plan-reference .plan-pin { height: 28px; }
+}
+@media (max-width: 1159px) {
+    .sketch-split-layout .function-notebook-heading { gap: 5px; }
+    .sketch-split-layout .function-notebook-heading > button { padding-inline: 8px; }
+    .plan-parts li, .plan-labels { padding-inline: 5px; gap: 4px; }
+}
 .sketch-split-layout .casio-notebook-surface.has-table { display: block; overflow: auto; background: white; }
 .table-tools { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 4px; border-top: 1px solid #d2ded6; background: #f6f8f5; }
 .table-tools button { font-size: .88rem; padding: 4px 10px; border: 1px solid #bfcfc5; background: #f6f8f5; border-radius: 7px; color: #174d36; cursor: pointer; }

@@ -8,12 +8,14 @@ export const processState = (workspace, graph) => ({
 // The unit of capture is a change to the solution. Never record physical key presses.
 function describePage(before, after, command) {
   const removed = before.boxes.find(b => !after.boxes.some(next => next.id === b.id));
-  const box = after.boxes.find(b => !before.boxes.includes(b));
+  const box = command === 'pin' ? after.boxes.find(b => b.pinned)
+    : after.boxes.find(b => !before.boxes.includes(b));
   if (removed) return { kind: 'delete', boxId: removed.id };
   if (!box) return { kind: 'select', boxId: after.selectedBoxId };
   const boxId = box.id;
   const old = before.boxes.find(b => b.id === boxId);
-  if (!old) return { kind: box.tableColumns ? 'table' : 'create', boxId };
+  if (!old) return { kind: command || (box.tableColumns ? 'table' : 'create'), boxId };
+  if (command === 'plan_title' || command === 'finding') return { kind: command, boxId, batch: true };
   if (command) return { kind: command, boxId };
   if (!!old.collapsed !== !!box.collapsed) return { kind: box.collapsed ? 'collapse' : 'expand', boxId };
   if (old.name !== box.name) return { kind: 'rename', boxId, batch: true };

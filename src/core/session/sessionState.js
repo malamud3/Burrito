@@ -1,4 +1,4 @@
-import { hasValidNotebookSegments } from '../processEvidence';
+import { FINDING_LIMIT, hasValidNotebookSegments } from '../processEvidence';
 import { EXAM_WINDOW } from '../constants/graphWindow';
 import { ActivityPath, Mode } from '../types/enums';
 import { RENATO_FUNCTION } from '../constants/renato';
@@ -246,6 +246,7 @@ export function normalizeSessionState(parsed) {
       : `notebook-box-${index + 1}`;
     while (usedBoxIds.has(id)) id = `${id}-${index + 1}`;
     usedBoxIds.add(id);
+    const finding = typeof box.finding === 'string' ? box.finding.slice(0, FINDING_LIMIT) : undefined;
     notebookBoxes.push({
       id,
       label: box.id === 'student-answer' || box.label === 'תשובת התלמיד'
@@ -255,6 +256,9 @@ export function normalizeSessionState(parsed) {
           : (notebookBoxes.length === 0 ? 'טיוטה' : `תיבה ${notebookBoxes.length + 1}`)),
       name: typeof box.name === 'string' ? box.name : '',
       text: box.text,
+      ...(finding !== undefined ? { finding } : {}),
+      ...(typeof box.pinned === 'boolean'
+        ? { pinned: box.pinned && !!finding?.trim() && !notebookBoxes.some(page => page.pinned) } : {}),
       ...(typeof box.collapsed === 'boolean' ? { collapsed: box.collapsed } : {}),
       ...(Number.isInteger(box.tableColumns) && box.tableColumns > 0 &&
         hasValidNotebookSegments(box.segments) && box.segments.length % box.tableColumns === 0 &&

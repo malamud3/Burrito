@@ -10,6 +10,8 @@ const labels = {
   expand: 'פתיחת דף', delete: 'מחיקת דף', stroke: 'הוספת קו', remove_stroke: 'הסרת קווים',
   graph_setting: 'שינוי כלי שרטוט', submit: 'מצב בעת ניסיון הגשה',
   graph_zoom: 'שינוי קנה מידה', graph_pan: 'הזזת התצוגה',
+  plan_part: 'הוספת חלק בתכנון', plan_title: 'עריכת כותרת בתכנון', finding: 'עריכת תוצאת ביניים',
+  pin: 'הצמדת תוצאה', unpin: 'הסרת הצמדה',
 };
 const sources = { direct: 'הקלדה', paste: 'הדבקה', shortcut: 'קיצור מקלדת',
   screen: 'כפתור', graph: 'לוח השרטוט', pointer: 'בחירה' };
@@ -17,12 +19,14 @@ const sources = { direct: 'הקלדה', paste: 'הדבקה', shortcut: 'קיצו
 export function WorkView({ frame }) {
   const [large, setLarge] = useState(false);
   const { boxes, graph, revision, selectedBoxId } = frame;
-  const active = revision?.boxId === 'graph' ? 'graph' : selectedBoxId;
+  const active = revision?.boxId === 'graph' || boxes.some(box => box.id === revision?.boxId)
+    ? revision?.boxId : selectedBoxId;
   const pages = revision ? boxes : boxes.filter(b => b.text?.trim());
   return <div className={`work-view${large ? ' expanded-graph' : ''}`}>
     <div>
       {pages.map((box, i) => <article key={box.id || i} className={revision && box.id === active ? 'current-work' : ''}>
         <strong><bdi>{box.name?.trim() || (box.tableColumns ? 'טבלה' : box.label)}</bdi></strong>
+        {revision && box.finding?.trim() && <p>תוצאת ביניים{box.pinned ? ' מוצמדת' : ''} · <bdi>{box.finding}</bdi></p>}
         {revision && box.collapsed ? ' · מקופל' : <SubmittedPage box={box} highlight={revision?.segmentId} />}
       </article>)}
       {!pages.length && <p>אין כתיבה להצגה</p>}

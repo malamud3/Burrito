@@ -30,6 +30,12 @@ export default function ActivitySummary({ process, expanded }) {
     {context && <p>{Object.entries(background).filter(([k]) => context[k]).map(([k, [label, options]]) =>
       label + ' · ' + options[context[k]]).join(' / ')}</p>}
     {a.first_component && <p>עריכה ראשונה ב{componentName(a.first_component)} · מספר הדפים שנוספו בבוחן {a.pages_created}</p>}
+    {a.planning && <p>
+      כלי החלוקה {a.planning.availability === 'from_start' ? 'היה זמין מתחילת הבוחן' : 'תועד בחלק מהבוחן'}
+      {' · '}פתיחות {a.planning.openings} · דפים שנוסחה בהם כותרת בכלי {a.planning.titled_pages}
+      {' · '}דפים עם תוצאת ביניים {a.planning.finding_pages} · הצמדות {a.planning.pins}
+      <br /><small>הספירה כוללת דפים שנמחקו. יש לבדוק בשחזור מה התלמיד כתב ואיך השתמש בתוצאות.</small>
+    </p>}
     {(a.interrupted || process.issues.length > 0) && <small>יש לבדוק את הרצף. מעברים וחזרות נספרים רק בתוך קטעים רציפים.</small>}
     {!!a.gaps.length && <details>
       <summary>פערים של {a.gap_threshold_ms / 1000} שניות ומעלה בין אירועים ({a.gaps.length})</summary>
@@ -59,10 +65,12 @@ export function ScoreComparison({ sessions }) {
     <p>כל קבוצה שייכת לאותה משימה, מסלול וגרסת מחוון. מספר המקרה תואם לייצוא המקודד הנוכחי.
       ההערכה הראשונה של כל מעריך בכל תנאי מוצגת בנפרד. השוו רק תנאים זהים.</p>
     {groups.map(group => {
-      const { scores: { preAssessment: score }, process: { task } } = group[0].session;
+      const { scores: { preAssessment: score }, process: { task, activity } } = group[0].session;
       return <div key={group[0].number}>
         <h4><bdi>{score.total}/{score.maxScore}</bdi> · מחוון {score.rubricVersion} · <bdi>{task.expression}</bdi>
-          {' · '}{task.variant === 'first-exam-only' ? 'בחינה בלבד' : 'בוחן מקדים'}</h4>
+          {' · '}{task.variant === 'first-exam-only' ? 'בחינה בלבד' : 'בוחן מקדים'}
+          {' · '}{!activity.planning ? 'ללא תיעוד כלי החלוקה' : activity.planning.availability === 'from_start'
+            ? 'כלי החלוקה זמין מההתחלה' : 'תיעוד חלקי של כלי החלוקה'}</h4>
         <div className="research-scroll"><table><thead><tr><th>מקרה</th><th>עריכה ראשונה</th>
           <th>שינויים</th><th>מעברים</th><th>חזרות</th><th>שניות עד ההגשה</th><th>הערכות נפרדות</th>
         </tr></thead><tbody>{group.map(({ number, session }) => {

@@ -4,6 +4,7 @@ import { notebookBox } from '../../services/researchTracker';
 import { generateId } from '../../core/utils/idGenerator';
 import { notebookRows, raiseExpression, tableRows, tableText } from './notebookMath';
 import ExamKeyboard from './ExamKeyboard';
+import SolutionPlan, { PinnedFinding } from './SolutionPlan';
 
 const MATH_SYMBOL_GROUPS = [
   {
@@ -264,7 +265,8 @@ function AccordionMathBox({
   const nameFieldId = `notebook-name-${box.id}`;
   const panelId = `notebook-panel-${box.id}`;
 
-  const [isCollapsed, setIsCollapsed] = useState(Boolean(box.collapsed));
+  const [collapsed, setIsCollapsed] = useState(Boolean(box.collapsed));
+  const isCollapsed = paged ? Boolean(box.collapsed) : collapsed;
   const columns = box.tableColumns;
   const snapshot = { segments, columns };
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -381,7 +383,7 @@ function AccordionMathBox({
       text: width ? tableText(nextSegments, width) : serializeSegmentsToText(nextSegments),
     }, command);
     if (nextFocus) {
-      setIsCollapsed(false);
+      if (!paged) setIsCollapsed(false);
       setFocusTarget(nextFocus);
     }
   };
@@ -771,7 +773,7 @@ function AccordionMathBox({
     onSelect();
     research?.lifecycle('box_toggle', box, { collapsed: !isCollapsed });
     if (paged) onUpdateBox({ collapsed: !isCollapsed });
-    setIsCollapsed(!isCollapsed);
+    else setIsCollapsed(!isCollapsed);
   };
 
   function resizeTable(axis, step, target) {
@@ -964,7 +966,7 @@ function AccordionMathBox({
           aria-label={displayName}
           dir={text ? 'auto' : 'rtl'}
           rows={Math.max(4, text.split('\n').length + 1)}
-          placeholder="כתבו כאן את דרך הפתרון…"
+          placeholder={paged && isDraftBox ? 'כתבו כאן, או התחילו בחלוקה לשאלות קטנות…' : 'כתבו כאן את דרך הפתרון…'}
           {...field}
         />
       );
@@ -1143,11 +1145,13 @@ function AccordionMathBox({
             aria-expanded={!isCollapsed}
             aria-controls={panelId}
             data-button-id="draft.toggle"
-            data-button-label="טיוטה"
+            data-button-label={displayName}
             data-next-value={JSON.stringify(!isCollapsed)}
             onClick={toggle}
           >
-            <strong className="function-notebook-collapsed-title">{displayName}</strong>
+            <strong className="function-notebook-collapsed-title" title={displayName}>
+              טיוטה{box.name?.trim() && <> · <bdi>{displayName}</bdi></>}
+            </strong>
             {isCollapsed && (
               <span className="function-notebook-collapsed-preview">
                 {getPreviewText(box.text)}
@@ -1218,7 +1222,7 @@ function AccordionMathBox({
             className="function-notebook-remove-box"
             aria-label={`מחיקת ${displayName}`}
             onClick={() => {
-              if ((box.text || '').trim()) setIsConfirmingDelete(true);
+              if (box.text?.trim() || box.finding?.trim() || (paged && box.name?.trim())) setIsConfirmingDelete(true);
               else onRemoveBox();
             }}
           >
@@ -1431,6 +1435,8 @@ function FunctionNotebook({
   const research = useResearch();
   const boxes = Array.isArray(workspace.boxes) ? workspace.boxes : [];
   const hasTable = boxes.some(box => box.tableColumns);
+  const [planning, setPlanning] = useState(false);
+  const pinned = paged && boxes.find(box => box.pinned);
   const [newlyAddedBoxId, setNewlyAddedBoxId] = useState(null);
   const [activeBoxId, setActiveBoxId] = useState(
     workspace.selectedBoxId || boxes[0]?.id || null,
@@ -1494,10 +1500,33 @@ function FunctionNotebook({
       width: null,
       height: 420,
     };
-    research?.lifecycle('box_create', box);
+    research?.lifecycle('box_create', box, planning ? { source: 'plan' } : {});
     setNewlyAddedBoxId(box.id);
     setActiveBoxId(box.id);
-    updateBoxes([...boxes, box], box.id);
+    updateBoxes([...boxes, box], box.id, planning ? 'plan_part' : undefined);
+  };
+
+  const editPlan = (box, field, value) => {
+    if (field === 'name') research?.rename(box, value);
+    const patch = { [field]: value };
+    if (field === 'finding' && box.pinned && !value.trim()) patch.pinned = false;
+    updateBoxes(boxes.map(page => page === box ? { ...page, ...patch } : page),
+      workspace.selectedBoxId, field === 'name' ? 'plan_title' : 'finding');
+  };
+
+  const togglePin = box => {
+    const next = boxes.map(page => page === box || page.pinned
+      ? { ...page, pinned: page === box && !box.pinned } : page);
+    updateBoxes(next, workspace.selectedBoxId, box.pinned ? 'unpin' : 'pin');
+  };
+
+  const openPlanPage = box => {
+    setPlanning(false);
+    if (box.collapsed) {
+      research?.lifecycle('box_toggle', box, { collapsed: false });
+      setActiveBoxId(box.id);
+      updateBox(box.id, { collapsed: false });
+    } else selectBox(box.id);
   };
 
   const removeBox = (boxId) => {
@@ -1520,7 +1549,7 @@ function FunctionNotebook({
   const currentTab = useRef(null);
   useLayoutEffect(() => {
     currentTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [activeBox?.id, activeBox?.name]);
+  }, [activeBox?.id, activeBox?.name, planning]);
 
   return (
     <section
@@ -1529,8 +1558,19 @@ function FunctionNotebook({
       aria-label="סביבת הכתיבה"
     >
       <header className="function-notebook-heading">
-        <h2>מחברת הפתרון</h2>
-        {paged && boxes.length > 1 && (
+        {(!paged || planning || boxes.length === 1) && <h2>{planning ? 'חלקי הפתרון' : 'מחברת הפתרון'}</h2>}
+        {paged && <button type="button" className="btn plan-toggle" data-button-group="plan"
+          data-button-id={planning ? 'plan.close' : 'plan.open'} aria-expanded={planning}
+          onClick={() => { setNewlyAddedBoxId(null); setPlanning(!planning); }}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+            <rect x="9" y="2" width="6" height="5" rx="1" />
+            <path d="M12 7v5m-7 5v-5h14v5" />
+            <rect x="2" y="17" width="6" height="5" rx="1" /><rect x="16" y="17" width="6" height="5" rx="1" />
+          </svg>
+          {planning ? 'חזרה למחברת' : 'חלוקה לחלקים'}
+        </button>}
+        {paged && !planning && boxes.length > 1 && (
           <nav className="notebook-pages" aria-label="דפי המחברת">
             {boxes.map((page, index) => {
               const current = page.id === activeBox?.id;
@@ -1559,7 +1599,7 @@ function FunctionNotebook({
             })}
           </nav>
         )}
-        <button
+        {!planning && <button
           type="button"
           className="btn btn-secondary"
           data-button-id="box.add"
@@ -1567,20 +1607,23 @@ function FunctionNotebook({
           aria-label="הוספת דף כתיבה"
         >
           + דף חדש
-        </button>
-        {paged && !hasTable && <button type="button" className="btn btn-secondary" data-button-id="table.add"
+        </button>}
+        {paged && !planning && !hasTable && <button type="button" className="btn btn-secondary" data-button-id="table.add"
           aria-label="הוספת דף טבלה" onClick={() => addBox(true)}>+ טבלה</button>}
       </header>
 
+      {planning && <SolutionPlan boxes={boxes} focusId={newlyAddedBoxId}
+        onAdd={() => addBox()} onOpen={openPlanPage} onEdit={editPlan} onPin={togglePin} />}
       {boxes.length > 0 ? (
-        <div className="function-notebook-boxes">
+        <div className="function-notebook-boxes" hidden={planning}>
+          {!planning && pinned && <PinnedFinding box={pinned} onPin={togglePin} />}
           {boxes.map((box) => (
             <AccordionMathBox
               key={box.id}
               box={box}
-              isSelected={activeBox?.id === box.id}
+              isSelected={!planning && activeBox?.id === box.id}
               paged={paged}
-              autoFocusOnMount={box.id === newlyAddedBoxId}
+              autoFocusOnMount={!planning && box.id === newlyAddedBoxId}
               defaultFraction={defaultFraction}
               lastFraction={lastFraction}
               onSelect={() => selectBox(box.id)}

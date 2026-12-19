@@ -10,7 +10,7 @@ const elapsed = (a, b) => Number.isFinite(a) && Number.isFinite(b) && b >= a ? b
 
 // Only count observable changes to a solution. Focus, zoom, page selection and
 // the researcher's interpretation of a change are separate sources of evidence.
-export function processMeasures({ frames, events, start, end, submission, issues }) {
+export function processMeasures({ frames, events, start, end, submission, issues, planningFromStart, planningAtSubmit }) {
   const steps = [];
   const intervals = [];
   const pageNumbers = new Map();
@@ -18,6 +18,9 @@ export function processMeasures({ frames, events, start, end, submission, issues
   let previous, lastEdit;
   let firstAction = Infinity;
   let pagesCreated = 0;
+  let openings = 0, pins = 0;
+  const titles = new Set();
+  const findings = new Set();
   let transitions = 0;
   let returns = 0;
   let interrupted = false;
@@ -33,6 +36,7 @@ export function processMeasures({ frames, events, start, end, submission, issues
     const time = Date.parse(e.timestamp);
     if (!Number.isFinite(time) || (start != null && time < start) || (end != null && time > end)) continue;
     recordTime(time);
+    if (e.event_type === 'button_click' && e.button_id === 'plan.open') openings++;
     if (e.event_type !== 'box_exit') firstAction = Math.min(firstAction, time);
   }
 
@@ -52,7 +56,10 @@ export function processMeasures({ frames, events, start, end, submission, issues
       seen.clear();
       lastEdit = null;
     }
-    if (['create','table'].includes(r.kind)) pagesCreated++;
+    if (['create','table','plan_part'].includes(r.kind)) pagesCreated++;
+    if (r.kind === 'plan_title' && frame.boxes.find(b => b.id === r.boxId)?.name.trim()) titles.add(r.boxId);
+    if (r.kind === 'finding' && frame.boxes.find(b => b.id === r.boxId)?.finding?.trim()) findings.add(r.boxId);
+    if (r.kind === 'pin') pins++;
     if (edits.has(r.kind) && r.boxId) {
       const graph = r.boxId === 'graph';
       const page = graph ? null : frame.boxes.find(b => b.id === r.boxId);
@@ -92,7 +99,13 @@ export function processMeasures({ frames, events, start, end, submission, issues
     covered = Math.max(covered, until);
   }
   const hasFrames = frames.length > 0;
+  // Count tool use separately from mathematical edits, including pages later removed.
+  const planning = planningFromStart || planningAtSubmit || openings || titles.size || findings.size || pins ? {
+    availability: planningFromStart && (!submission || planningAtSubmit) ? 'from_start' : 'partial',
+    openings, titled_pages: titles.size, finding_pages: findings.size, pins,
+  } : null;
   return {
+    planning,
     start: start == null ? null : new Date(start).toISOString(),
     end: end == null ? null : new Date(end).toISOString(),
     elapsed_ms: elapsed(start, end), first_action_ms: elapsed(start, firstAction),
@@ -112,7 +125,8 @@ export function sameScoreGroups(sessions) {
     const score = session.scores.preAssessment;
     if (!task?.expression || !activity?.steps.length || !Number.isFinite(score?.total) ||
         !Number.isFinite(score.maxScore) || !Number.isInteger(score.rubricVersion)) return;
-    const key = JSON.stringify([task.expression, task.variant, score.rubricVersion, score.maxScore, score.total]);
+    const key = JSON.stringify([task.expression, task.variant, activity.planning?.availability,
+      score.rubricVersion, score.maxScore, score.total]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ number: i + 1, session });
   });
